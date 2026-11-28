@@ -5,7 +5,7 @@
 
 อัปเดตอัตโนมัติจากฐานข้อมูล ZCode ทุกครั้งที่ AI ตอบจบรอบ (ใหม่→เก่า, สูงสุด 120 รายการ) — แชตไหนหายจาก UI ให้ยก session id ในรายการนี้ให้ AI เพื่อกู้คืนเนื้อหาเต็มจากฐานข้อมูล
 
-- 28 พ.ย. 19:13 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "เป็นไงบ้าง"
+- 28 พ.ย. 21:46 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ช่วยดูหน่อย"
 - 28 พ.ย. 00:32 · `d1a85620` · "บีบอัดขนาดไฟล์วิดีโอ VALORANT" · ✅ · ↳ "https://youtu.be/eSEgL5c8Z2o ตั้นแบบครับที่ผมอยากได้"
 - 17 พ.ย. 22:31 · `2b8116b8` · "ทำต่อหน่อย" · ⚠️ · ↳ "ระบบตรวจ ai locel มันยังจับได้ไม่หมด และยังมีรอยจุดๆๆๆ เราพอจะแก้ได้ไหม [$pstack-poteto-mode](C:\\Users\\PC\\.zcode\\skills\\pstack-poteto-…"
 - 15 พ.ย. 01:40 · `2b7e562b` · "ทำให้ระบบตรวจดีขึ้นอีกได้ไหมครับ ยังจับได้ไม่ครบ" · ⚠️
@@ -34,6 +34,16 @@
 กติกา: จบ session ไหนให้เพิ่ม entry ใหม่ **ด้านบนสุด** ของรายการ โดยระบุสิ่งที่ทำ หลักฐาน/ผลตรวจ สถานะ commit และลิงก์เอกสารละเอียดถ้ามี
 
 ---
+
+## รวม patch 2 ตัวจาก Muse: lint warning contracts + fit golden-master (poteto-mode, merge playbook) — 2026-11-28
+
+### Status: **push แล้ว** commit `1d22037` (lint contracts) + `2494e54` (characterization) ตั้งบน 8d0ecfb แม้ patch ประกาศ base eaca1f3 (HEAD เดินหน้า 1 commit) CI รอยืนยันตอนจด
+
+- **lint-warning-contracts (1d22037):** comments-only 4 จุด เขียน eslint-disable-next-line พร้อมเหตุผลที่ warning ที่เหลือคือพฤติกรรมที่จูนไว้จริง (useVirtualizer ไม่ memo ได้ / performTranslation ตั้งใจไม่ useCallback / glossary คือ refresh trigger / bubbleCacheRef เป็น ref เสถียร) → npm run lint 0 findings by declaration แก้พฤติกรรมต่อไปต้องลบ suppression ที่มีเหตุผลเขียนไว้ชัด
+- **fit-characterization (2494e54):** golden-master 28 เคส pin ผล fitBubbleTextWithinBounds ตรงทั้ง object (fixture 617 บรรทัดจาก eaca1f3 deterministic sha256 ซ้ำตรง) + GENERATE_FIT_FIXTURES=1 gate + meta-test กันเคสไม่มี fixture — ปิดจุดอ่อนเดิมที่เทสต์แบบ property ผ่านได้แม้ geometry ขยับ
+- **จัดการ base เหลื่อม:** patch base eaca1f3 แต่ HEAD 8d0ecfb ยืนยัน lib/bubbleLayoutOptimizer ไม่โดนระหว่างนั้น → golden ยังตรง (พิสูจน์ 54 passed + 1 skipped generator ตรงรายงานผู้แต่งเป๊ะ); PageViewer/useTranslation ใช้ context matching ได้ offset อัตโนมัติ; ตัด hunk docs/AI-WORKING-NOTES.md ตามกฎห้ามแตะไฟล์นั้น
+- **พิสูจน์:** tsc 0 / npm run lint 0 findings / characterization 29+optimizer 25 / ครอบคลุม 5 กลุ่ม noise 1 เคสรอบแรกหายเมื่อรันซ้ำ / เต็มชุด **2495 ผ่าน 0 ล้ม**
+- **ค้าง:** entry ของ Muse ใน AI-WORKING-NOTES.md ไม่ได้รวมตามกฎ (ผู้เขียนโน้ตรวมเองได้เมื่อไรก็ได้) / ผู้ใช้ทดสอบจริงหน้าโทน + หน้า organize เพี้ยนยังรอ
 
 ## รวม 5-phase upgrades จาก superk-c7bde73-pstack-5phase-upgrades-v2.zip (poteto-mode, merge playbook) — 2026-11-28
 
