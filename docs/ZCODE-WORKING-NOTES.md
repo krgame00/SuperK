@@ -5,7 +5,7 @@
 
 อัปเดตอัตโนมัติจากฐานข้อมูล ZCode ทุกครั้งที่ AI ตอบจบรอบ (ใหม่→เก่า, สูงสุด 120 รายการ) — แชตไหนหายจาก UI ให้ยก session id ในรายการนี้ให้ AI เพื่อกู้คืนเนื้อหาเต็มจากฐานข้อมูล
 
-- 28 พ.ย. 23:18 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "เริ่ม Wave 0"
+- 28 พ.ย. 23:59 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ทำ Phase 2"
 - 28 พ.ย. 00:32 · `d1a85620` · "บีบอัดขนาดไฟล์วิดีโอ VALORANT" · ✅ · ↳ "https://youtu.be/eSEgL5c8Z2o ตั้นแบบครับที่ผมอยากได้"
 - 17 พ.ย. 22:31 · `2b8116b8` · "ทำต่อหน่อย" · ⚠️ · ↳ "ระบบตรวจ ai locel มันยังจับได้ไม่หมด และยังมีรอยจุดๆๆๆ เราพอจะแก้ได้ไหม [$pstack-poteto-mode](C:\\Users\\PC\\.zcode\\skills\\pstack-poteto-…"
 - 15 พ.ย. 01:40 · `2b7e562b` · "ทำให้ระบบตรวจดีขึ้นอีกได้ไหมครับ ยังจับได้ไม่ครบ" · ⚠️
@@ -34,6 +34,17 @@
 กติกา: จบ session ไหนให้เพิ่ม entry ใหม่ **ด้านบนสุด** ของรายการ โดยระบุสิ่งที่ทำ หลักฐาน/ผลตรวจ สถานะ commit และลิงก์เอกสารละเอียดถ้ามี
 
 ---
+
+## Wave 0 Phase 3 — batch orchestration ย้ายไป batchOrchestrator.ts พร้อมเกต cancel ผ่าน (poteto-mode, god-file split) — 2026-11-29
+
+### Status: **push แล้ว** commit `210b4d0` (CI รอยืนยันตอนจด) — useTranslation.ts 3,833 → **3,175** (สามเฟสรวม 4,604 → 3,175 = −1,429) `lib/translation/batchOrchestrator.ts` 858 บรรทัดใหม่
+
+- **ของที่ย้าย (คำต่อคำ):** handleTranslateAll (~555 บรรทัด วงจรแปลทั้งเล่ม), prepareSafely, executeConcurrentRetry, retryFailedPages, retryFailureGroup, cancelTranslateAll — เป็น `useBatchTranslationOrchestrator(deps 43 ชื่อ)` โดย **state/ref ทั้งหมดคงอยู่ใน hook** (isTranslatingAll, translateAllProgress, translationStopwatchRef, batchFailures, quotaCooldownByGroup, translationAbortRef ฯลฯ) และส่งผ่าน deps เพราะ isTranslatingAll ถูกอ้างใน deps array ตั้งแต่บรรทัด ~714 — ย้าย state ลง factory จะเกิด TDZ ตอน render
+- **เกตเหล็กของแผนผ่าน:** เทสต์ cancel `useTranslation.atomicCancel` + `useTranslation.batchConcurrency` **3/3 ผ่าน** ก่อนรวม ตามข้อ 5 ของแผน
+- **deps array 3 จุดเพิ่มชื่อที่ eslint ร้องขอ** (retryFailedPages/retryFailureGroup/executeConcurrentRetry) ทั้งหมดเป็น ref/setter เสถียรหรือค่า prop — พฤติกรรมไม่เปลี่ยน และผมไม่ใช้ eslint-disable สำหรับกลุ่มนี้ (ใช้เฉพาะเมื่อ deps array ถูกจูนด้วยเหตุผลจริง)
+- **จุดเรียนรู้:** deps array ของ effect ที่ 707 โดน script trim ลบ markPageDirty/activeBubbles ไปด้วย (match 4-space ทั้งไฟล์) — ตรวจด้วยการนับ entry 4-space เทียบ HEAD แล้วคืนครบ; สคริปต์ normalize call block สองบล็อกต้องกำหนดชุดชื่อรายบล็อก ไม่หว่างทั่วไป
+- **พิสูจน์:** เกต cancel 3/3 / tsc 0 / lint 0 findings / เต็มชุด **2503 ผ่าน 0 ล้ม** / e2e 8/8
+- **ต่อไป:** Wave 0 สิ้นสุด (เฟส 4 performTranslation ladder ต้องมี live baseline หน้า blocked ก่อน, เฟส 5 session persistence ท้ายสุด ตามเงื่อนไข gate เดิม) — ถัดไปคือ Wave 1 (WorkspaceHeaderHost → SettingsModal → MaskEditor) รอ gate ผู้ใช้
 
 ## Wave 0 Phase 2 — กลุ่มตรวจ/ซ่อมย้ายไป reviewRepair.ts (poteto-mode, god-file split) — 2026-11-28
 
