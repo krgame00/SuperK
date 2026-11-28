@@ -5,7 +5,7 @@
 
 อัปเดตอัตโนมัติจากฐานข้อมูล ZCode ทุกครั้งที่ AI ตอบจบรอบ (ใหม่→เก่า, สูงสุด 120 รายการ) — แชตไหนหายจาก UI ให้ยก session id ในรายการนี้ให้ AI เพื่อกู้คืนเนื้อหาเต็มจากฐานข้อมูล
 
-- 28 พ.ย. 22:11 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "[$poteto-mode](F:\\Projects\\manga-translator\\.agents\\skills\\poteto-mode\\SKILL.md)"
+- 28 พ.ย. 22:41 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ช่วยดูหน่อยครับ [$poteto-mode](F:\\Projects\\manga-translator\\.agents\\skills\\poteto-mode\\SKILL.md)"
 - 28 พ.ย. 00:32 · `d1a85620` · "บีบอัดขนาดไฟล์วิดีโอ VALORANT" · ✅ · ↳ "https://youtu.be/eSEgL5c8Z2o ตั้นแบบครับที่ผมอยากได้"
 - 17 พ.ย. 22:31 · `2b8116b8` · "ทำต่อหน่อย" · ⚠️ · ↳ "ระบบตรวจ ai locel มันยังจับได้ไม่หมด และยังมีรอยจุดๆๆๆ เราพอจะแก้ได้ไหม [$pstack-poteto-mode](C:\\Users\\PC\\.zcode\\skills\\pstack-poteto-…"
 - 15 พ.ย. 01:40 · `2b7e562b` · "ทำให้ระบบตรวจดีขึ้นอีกได้ไหมครับ ยังจับได้ไม่ครบ" · ⚠️
@@ -34,6 +34,17 @@
 กติกา: จบ session ไหนให้เพิ่ม entry ใหม่ **ด้านบนสุด** ของรายการ โดยระบุสิ่งที่ทำ หลักฐาน/ผลตรวจ สถานะ commit และลิงก์เอกสารละเอียดถ้ามี
 
 ---
+
+## Wave 0 แผนแยก God Files — เฟส 1 ของ useTranslation ลงแล้ว (poteto-mode, merge playbook) — 2026-11-28
+
+### Status: **push แล้ว** commit `9432184` (CI รอยืนยันตอนจด) — useTranslation.ts 4,604 → **4,310** ตามแผน Downloads/plan.md (แผนแยก God Files ทั้งระบบ รีวิวแล้วตรงทุกตัว 19/19 ไฟล์)
+
+- **ของที่ย้าย:** helper กลุ่ม runtime ออกจาก useTranslation → `lib/translation/runtimeHelpers.ts` (formatElapsedClock, waitForRetry, deduplicateBubbleSFX, sendDesktopNotification, waitForImageReady, enrichBubblesWithColorProfiles) + `lib/translation/types.ts` (type กลุ่ม batch/summary/review) + เทสต์ migration `tests/state/useTranslationStoreMigration.test.ts`; sfxMode/สอง setting อื่น migrated ใช้ useWorkspaceSetting ผ่าน store
+- **conflict-aware merge:** patch ฝัง event bus/store ฉบับตัวเองซึ่งชนกับที่รวมไปแล้วใน 8aff084 — ตัดสินเก็บฉบับที่ commit แล้ว (10-key store + legacy migration) และยอมรับ 3 semantics จาก patch: emit รับ payload `X | undefined` ได้ (undefined extends P), boolean serialize ราย key (autoFitContour = /, ตัวอื่น = 	rue/alse ทั้ง canonical+legacy), และ **set แบบชัดเจนต้อง persist เสมอแม้ค่าซ้ำ** (dedupe เฉพาะ notification)
+- **จับ regression จริงจาก patch:** sfxLiveToggle ล้มเพราะ store ยุค e2e ของผม dedupe การเขียนตั้งแต่ต้น → set ซ้ำค่าเดิมไม่ persist ผิดสัญญาแอป — แก้ด้วยย้าย early-return ไปหลัง write block (ยืนยันเทสต์เดิม idempotent-notification ยังผ่าน)
+- **เทสต์ใหม่ 2 ไฟล์ต้อง polyfill localStorage ตาม idiom useCleaning (jsdom ของ repo ไม่มี localStorage จริง)**
+- **พิสูจน์:** tsc 0 / lint 0 findings / tests/state 8 เคส + sfxLiveToggle 2 เคส / เต็มชุด **2503 ผ่าน 0 ล้ม** (5 เฟล์รอบแรก = 3 noise เดิม + 1 regression ที่แก้ + 1 noise) / e2e 8/8 / madge เขียว
+- **ต่อไปตามแผน:** Wave 0 เฟส 2 (กลุ่มตรวจ/ซ่อม ~580 บรรทัด → lib/translation/reviewRepair.ts) เสี่ยงต่ำสุดที่เหลือ — รอ gate ผู้ใช้
 
 ## รวม patch e2e + state store จาก Muse พร้อมแก้บั๊ก 2 จุด (poteto-mode, merge playbook) — 2026-11-28
 
@@ -104,7 +115,7 @@
 
 ### Status: **push แล้ว** commit `019611b` (CI `45051443976` success ทั้ง Frontend+Backend) — wireBubbleResizeChrome (997 บรรทัด) ถูกตัดเป็น composer ~16 บรรทัด lib/overlay/* มี 13 โมดูลแล้ว เหลือ Phase 5 (bubbleMove) กับ Phase 6 (ลบ shim)
 
-- **bubbleResizeHandles.ts (618 บรรทัด):** drag geometry ทั้งชุด rotate/scale/width/move + rAF width previews + undo/redo ครบทุก id — deps 15 ฟิลด์ คืน { chromeHandles } ให้ toolbar ใช้ anchor; substitution เดียวคือ adj → state.adj 12 จุด (lookbehind กัน state.adj และ adjSx ปลอดภัย)
+- **bubbleResizeHandles.ts (618 บรรทัด):** drag geometry ทั้งชุด rotate/scale/width/move + rAF width previews + undo/redo ครบทุก id — deps 15 ฟิลด์ คืน { chromeHandles } ให้ toolbar ใช้ anchor; substitution เดียวคือ adj → state.adj 12 จุด (lookbehind กัน state.adj และ adjSx ปลอดภัย)
 - **bubbleToolbar.ts (464 บรรทัด):** floating toolbar (A-/A+/แก้ไข/italic/tilt/warp/bw-contrast/ลบ) + positionChromeControls + setChromeVisible + chromeControlsByWrapper.set จบด้วยการลงทะเบียน {toolbar, handles, position, setVisible} เหมือนเดิม — deps 17 ฟิลด์ รับ chromeHandles จาก handles ผ่าน composer
 - **composer ใน bubbleInteraction.ts:** wireBubbleResizeChrome แค่ spread deps ให้ทั้งสอง factory (เติม cancelDragPreviews และ chromeControlsByWrapper จาก chrome facade) และคง return { toggleBubbleItalic, applyBubbleRotationAndSlant } จาก styleActions เดิม ผู้เรียกและ BubbleResizeChromeDeps ไม่เปลี่ยน effectiveTarget ไม่ forward เพราะยูนิตใหม่ไม่ใช้ (จาก inventory 0 จุด)
 - **เก็บกวาด:** ลบ import ใน bubbleInteraction 12 ชื่อที่ตาม body ย้ายบ้าน (eslint 0 warning ทั้ง 3 ไฟล์ที่แตะ)
