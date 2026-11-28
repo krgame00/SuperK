@@ -5,7 +5,7 @@
 
 อัปเดตอัตโนมัติจากฐานข้อมูล ZCode ทุกครั้งที่ AI ตอบจบรอบ (ใหม่→เก่า, สูงสุด 120 รายการ) — แชตไหนหายจาก UI ให้ยก session id ในรายการนี้ให้ AI เพื่อกู้คืนเนื้อหาเต็มจากฐานข้อมูล
 
-- 28 พ.ย. 21:46 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ช่วยดูหน่อย"
+- 28 พ.ย. 22:11 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "[$poteto-mode](F:\\Projects\\manga-translator\\.agents\\skills\\poteto-mode\\SKILL.md)"
 - 28 พ.ย. 00:32 · `d1a85620` · "บีบอัดขนาดไฟล์วิดีโอ VALORANT" · ✅ · ↳ "https://youtu.be/eSEgL5c8Z2o ตั้นแบบครับที่ผมอยากได้"
 - 17 พ.ย. 22:31 · `2b8116b8` · "ทำต่อหน่อย" · ⚠️ · ↳ "ระบบตรวจ ai locel มันยังจับได้ไม่หมด และยังมีรอยจุดๆๆๆ เราพอจะแก้ได้ไหม [$pstack-poteto-mode](C:\\Users\\PC\\.zcode\\skills\\pstack-poteto-…"
 - 15 พ.ย. 01:40 · `2b7e562b` · "ทำให้ระบบตรวจดีขึ้นอีกได้ไหมครับ ยังจับได้ไม่ครบ" · ⚠️
@@ -34,6 +34,17 @@
 กติกา: จบ session ไหนให้เพิ่ม entry ใหม่ **ด้านบนสุด** ของรายการ โดยระบุสิ่งที่ทำ หลักฐาน/ผลตรวจ สถานะ commit และลิงก์เอกสารละเอียดถ้ามี
 
 ---
+
+## รวม patch e2e + state store จาก Muse พร้อมแก้บั๊ก 2 จุด (poteto-mode, merge playbook) — 2026-11-28
+
+### Status: **push แล้ว** commit `8aff084` (CI รอยืนยันตอนจด) — patch 7 ไฟล์ตั้งบน 8d0ecfb ตรง HEAD-context จับบั๊กจริงได้ 2 จุด (ต่างจากรอบก่อนที่ patch ผ่านมาสะอาด)
+
+- **ของที่ landed:** (1) Playwright e2e `e2e/workspace.spec.mjs` 4 เทสต์ invariant จริงบนเบราว์เซอร์ ×2 viewport (boot ไร้ pageerror, Settings modal hit-test ผ่าน z-layer, toolbar ไม่ทับ dialog, focus-mode ไม่ทับ export) เรียกด้วย `npm run test:e2e` ไม่อยู่ใน CI (2) `lib/state/workspaceEventBus.ts` typed event bus `superk:*` (ยังไม่มีผู้เรียก = ศูนย์ผลกระทบ runtime) (3) `lib/state/workspaceSettingsStore.ts` settings store ผ่าน useSyncExternalStore canonical keys + legacy migration (gemini_allow_preview_models, manga_clean_toolbar_*, remnantPanelSide) + storage event sync (4) eslint ignore e2e/** + script test:e2e
+- **บั๊ก 1 TS2345:** `readRawFromStorage(spec: KeySpec<keyof Snapshot>)` — KeySpec<K> method-invariant ส่ง KeySpec<sfxPolicy> ไม่ได้ แก้เป็น structural `{ canonicalKey; legacyKeys? }` พร้อมคอมเมนต์เหตุผล variance
+- **บั๊ก 2 jsdom ไม่มี localStorage (probe ยืนยัน window.localStorage undefined):** เทสต์ของ patch ล้ม 3/4 — แก้ด้วย polyfill idiom เดียวกับ useCleaning.test.tsx ในไฟล์เทสต์ → 4/4 ผ่าน
+- **เพิ่มนอก patch:** `npm i -D @playwright/test@1.65.1` + chromium (patch เพิ่มแค่ script ค้างเดิมจะรันไม่ได้)
+- **พิสูจน์:** e2e **8 passed** (4×2 viewport) กับ dev server :3000 จริง / tsc 0 / lint 0 findings / เต็มชุด **2499 ผ่าน 0 ล้ม**
+- **หมายเหตุ:** store/eventBus เป็น foundation ยังไม่มี component ใช้จริง — งาน migrate component เดิมไปใช้เป็นจุดต่อยอดถัดไปของฝั่ง Muse
 
 ## รวม patch 2 ตัวจาก Muse: lint warning contracts + fit golden-master (poteto-mode, merge playbook) — 2026-11-28
 
