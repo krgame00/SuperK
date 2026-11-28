@@ -5,7 +5,7 @@
 
 อัปเดตอัตโนมัติจากฐานข้อมูล ZCode ทุกครั้งที่ AI ตอบจบรอบ (ใหม่→เก่า, สูงสุด 120 รายการ) — แชตไหนหายจาก UI ให้ยก session id ในรายการนี้ให้ AI เพื่อกู้คืนเนื้อหาเต็มจากฐานข้อมูล
 
-- 28 พ.ย. 22:41 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ช่วยดูหน่อยครับ [$poteto-mode](F:\\Projects\\manga-translator\\.agents\\skills\\poteto-mode\\SKILL.md)"
+- 28 พ.ย. 23:18 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "เริ่ม Wave 0"
 - 28 พ.ย. 00:32 · `d1a85620` · "บีบอัดขนาดไฟล์วิดีโอ VALORANT" · ✅ · ↳ "https://youtu.be/eSEgL5c8Z2o ตั้นแบบครับที่ผมอยากได้"
 - 17 พ.ย. 22:31 · `2b8116b8` · "ทำต่อหน่อย" · ⚠️ · ↳ "ระบบตรวจ ai locel มันยังจับได้ไม่หมด และยังมีรอยจุดๆๆๆ เราพอจะแก้ได้ไหม [$pstack-poteto-mode](C:\\Users\\PC\\.zcode\\skills\\pstack-poteto-…"
 - 15 พ.ย. 01:40 · `2b7e562b` · "ทำให้ระบบตรวจดีขึ้นอีกได้ไหมครับ ยังจับได้ไม่ครบ" · ⚠️
@@ -34,6 +34,16 @@
 กติกา: จบ session ไหนให้เพิ่ม entry ใหม่ **ด้านบนสุด** ของรายการ โดยระบุสิ่งที่ทำ หลักฐาน/ผลตรวจ สถานะ commit และลิงก์เอกสารละเอียดถ้ามี
 
 ---
+
+## Wave 0 Phase 2 — กลุ่มตรวจ/ซ่อมย้ายไป reviewRepair.ts (poteto-mode, god-file split) — 2026-11-28
+
+### Status: **push แล้ว** commit `54318af` (CI รอยืนยันตอนจด) — useTranslation.ts 4,310 → **3,833** (รวมสองเฟส 4,604 → 3,833 = −771) `lib/translation/reviewRepair.ts` 585 บรรทัดใหม่
+
+- **ของที่ย้าย (7 actions คำต่อคำ):** inspectReviewIssues, confirmPointReview, applyRepairEntries (+interface RepairEntry), repairWholeBook (พร้อมสัญญา eslint glossary-deps ย้ายตาม), cancelWholeBookRepair, applyAllSuggestedReviews, confirmAllPageReviews, replaceBubbleText — เป็น custom hook `useReviewRepairActions(deps)` (ตั้งชื่อขึ้น use เพื่อกฎ react-hooks) state isRepairingBook ย้ายเข้า factory, bookRepairAbortRef คงอยู่ใน hook (unmount effect ใช้) แล้วส่งเป็นพารามิเตอร์
+- **deps 28 ชื่อ:** refs/values ทั้งหมดจาก hook รวม pagesRef, renderAndCacheTranslation, getPageTargetLanguage, setCacheRevision, translationOperationLockRef, getCleanedPageUrlRef, glossary, isTranslating/isTranslatingAll — destructure ให้ชื่อตรงเดิมเพื่อคง deps array เดิมทุกบรรทัด; deps array 7 จุดมี eslint-disable พร้อมเหตุผล (refs จาก deps object ไม่โดนแยก stable เหมือน useRef ตรง scope)
+- **จุดเรียนรู้กระบวนการ:** สแกน identifier สองรอบยังตก (renderAndCacheTranslation ฯลฯ) ใช้ tsc เป็นตัวระบุชื่อที่ขาดครบกว่า; return-type ที่เขียนเองผิด (replaceBubbleText จริงเป็น options-object) จึงให้ TS infer ล้วน; node อ่าน /tmp ต้องใช้ path Windows เต็ม; ไฟล์ CRLF ทำ string-equality ไม่ match ต้อง normalize ก่อนแทนที่
+- **พิสูจน์:** tsc 0 / lint 0 findings / ชุดครอบคลุม 148 ไฟล์ 1396 เคสเขียว / เต็มชุด **2503 ผ่าน 0 ล้ม** / e2e 8/8
+- **ต่อไป:** Wave 0 เฟส 3 (batch orchestration ~780 บรรทัด) ระวัง cancel ต้องหยุดจริง เทสต์ cancel ต้องผ่านก่อนรวม รอ gate ผู้ใช้
 
 ## Wave 0 แผนแยก God Files — เฟส 1 ของ useTranslation ลงแล้ว (poteto-mode, merge playbook) — 2026-11-28
 
