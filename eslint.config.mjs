@@ -39,6 +39,7 @@ const eslintConfig = defineConfig([
     ".agents/**",
     ".worktrees/**",
     "scratch/**",
+    "e2e/**",
     // Vendored/minified static assets copied by scripts/copy-pdf-worker.mjs
     "public/**",
   ]),

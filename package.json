@@ -11,6 +11,7 @@
     "lint": "eslint",
     "test": "vitest run --root .",
     "test:watch": "vitest --root .",
+    "test:e2e": "playwright test -c e2e/playwright.config.mjs",
     "push:verify": "powershell -ExecutionPolicy Bypass -File scripts/push-and-verify.ps1",
     "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-desktop-shortcut.ps1"
   },
@@ -28,6 +29,7 @@
     "react-rnd": "^10.5.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^7.0.1",
