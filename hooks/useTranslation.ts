@@ -1,5 +1,5 @@
 import type { PageExportSource } from "@/lib/export/pageSource";
-import { outsideProtectedAreas, withinTranslationScope, type TranslationScope } from "@/lib/cleaning/textAuthorization";
+import { outsideProtectedAreas, withinTranslationScope } from "@/lib/cleaning/textAuthorization";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   getTranslationRetryDelay,
@@ -40,7 +40,7 @@ import {
 import { LRUMap } from "@/lib/lruMap";
 import { resolveTranslationOutcome } from "@/lib/translationPipeline";
 import { parseLLMJSON } from "@/lib/parseLLMJSON";
-import { deduplicateOverlappingTranslations, deduplicateTranslations, excludeDeletedTranslations, findMissingTranslationRegions, recoverMissingTranslations } from "@/lib/translation/completeness";
+import { deduplicateOverlappingTranslations, excludeDeletedTranslations, findMissingTranslationRegions, recoverMissingTranslations } from "@/lib/translation/completeness";
 import { reviewTranslatedBubbles, type ReviewFailure } from "@/lib/translation/qualityReviewClient";
 import { showSupplementFailureToast } from "@/lib/notify/supplementFailureToast";
 import {
@@ -55,14 +55,8 @@ import { undoManager } from "@/lib/undoManager";
 import { LANGUAGE_POLICY_VERSION, inspectTargetText, normalizeTargetTranslationPayload, formatOffendingCharacters, repairExcludedScriptText } from "@/lib/languagePolicy";
 import { createPageTargetIdentity, inspectPageOutputEligibility, type PageTargetIdentity } from "@/lib/translation/pageEligibility";
 import { sampleBubbleRegion } from "@/lib/colorMatching/canvasSampler";
-import { extractTextColors } from "@/lib/colorMatching/sampleTextColors";
 import { needsSourceOutlineRefresh, refreshSourceOutline } from "@/lib/colorMatching/outlineMigration";
-import { analyzeImageElementMonochrome } from "@/lib/colorMatching/monochromePage";
 import { auditBubbleWithPersona } from "@/lib/proofreading/personaGuard";
-import {
-  applyNearbyStyleFallbacks,
-  inferTextStyleCategory,
-} from "@/lib/colorMatching/nearbyStyleFallback";
 import { type GlossaryEntry, extractGlossaryCandidatesFromBubbles, mergeGlossaryEntries } from "@/lib/translation/glossary";
 import { type PronounRelation } from "@/lib/translation/pronounMatrix";
 import { runAdaptiveSlicing, type SliceTranslator } from "@/lib/translation/adaptiveSlicing";
@@ -72,7 +66,6 @@ import {
   type DiagnosticDetail,
 } from "@/lib/translation/diagnostics";
 import { CleaningClientError, isCleaningClientError } from "@/lib/cleaning/client";
-import type { CleaningMode } from "@/lib/cleaning/types";
 import type { PageCleaningResult } from "./useCleaning";
 import {
   buildFailureGroups,
@@ -88,106 +81,48 @@ import {
 } from "@/lib/webtoon";
 import { logError, logWarn, logInfo } from "@/lib/logger/clientLogger";
 
-export type SaveStatus = "idle" | "saving" | "saved" | "error";
-export type TranslationWorkflowPhase = "cleaning" | "translating";
-
-export interface BatchPageFailure {
-  failureGroupId: string;
-  pageIndex: number;
-  pageUrl: string;
-  stage: "cleaning" | "translation";
-  message: string;
-  diagnostic?: DiagnosticDetail;
-}
-
-export interface PageTranslationFailure {
-  status: "failed";
-  code?: string;
-  message: string;
-  at: number;
-  cropOutcome?: string;
-}
-
-export interface PageTranslationSuccess {
-  status: "translated";
-  model?: string;
-  ladderStep?: string;
-  cropOutcome?: string;
-  totalTokens?: number;
-  elapsedMs?: number;
-  at: number;
-}
-
-export interface BatchPerformanceMetrics {
-  recordedAt: number;
-  wallClockMs: number;
-  pageDurationsMs: number[];
-  medianPageMs?: number;
-  p95PageMs?: number;
-  completedPages: number;
-  failedPages: number;
-  cancelled: boolean;
-}
-
-export interface TranslateAllSummary {
-  cancelled: boolean;
-  total: number;
-  succeeded: number;
-  failed: number;
-  failedPages: number[];
-}
-
-/** One actionable finding for the per-point review list. */
-export interface ReviewIssuePoint {
-  /** Bubble index within the page's cached array. */
-  index: number;
-  /** 1-based display id used by the review list. */
-  pointId: string;
-  kind: "script" | "unverified";
-  hasSource: boolean;
-  /** Script failures are never human-confirmable; only clean text with source evidence is. */
-  humanConfirmable: boolean;
-  characters?: string;
-  status?: TranslationReview["status"];
-  reason?: string;
-  suggestion?: string;
-}
-
-export interface PageReviewIssues {
-  pageUrl: string;
-  pageIndex: number;
-  pageTotal: number;
-  targetId?: string;
-  targetUnconfirmed: boolean;
-  scriptIssues: ReviewIssuePoint[];
-  unverified: ReviewIssuePoint[];
-}
-
-export interface LegacyTargetPage {
-  pageUrl: string;
-  pageIndex: number;
-}
-
-export interface WholeBookRepairSummary {
-  pagesRepaired: number;
-  pointsRepaired: number;
-  cancelled: boolean;
-  unresolved: Array<{ pageIndex: number; pageUrl: string; points: number }>;
-  skipped: Array<{ pageIndex: number; pageUrl: string; reason: "target-unconfirmed" }>;
-}
-
-export interface PreparedTranslationPage {
-  sourceFingerprint?: string;
-  cleaningMode?: CleaningMode;
-  textScope?: TranslationScope;
-  recognitionUrl: string;
-  backgroundUrl: string;
-  maskUrl?: string;
-  preparedIdentity?: string;
-  awaitingReview?: boolean;
-  isLongStrip?: boolean;
-}
-
+export type {
+  SaveStatus,
+  TranslationWorkflowPhase,
+  BatchPageFailure,
+  PageTranslationFailure,
+  PageTranslationSuccess,
+  BatchPerformanceMetrics,
+  TranslateAllSummary,
+  ReviewIssuePoint,
+  PageReviewIssues,
+  LegacyTargetPage,
+  WholeBookRepairSummary,
+  PreparedTranslationPage,
+} from "@/lib/translation/types";
+import type {
+  TranslationWorkflowPhase,
+  BatchPageFailure,
+  PageTranslationFailure,
+  PageTranslationSuccess,
+  BatchPerformanceMetrics,
+  TranslateAllSummary,
+  ReviewIssuePoint,
+  PageReviewIssues,
+  LegacyTargetPage,
+  WholeBookRepairSummary,
+  PreparedTranslationPage,
+} from "@/lib/translation/types";
+import {
+  formatElapsedClock,
+  waitForRetry,
+  deduplicateBubbleSFX,
+  sendDesktopNotification,
+  waitForImageReady,
+  enrichBubblesWithColorProfiles,
+} from "@/lib/translation/runtimeHelpers";
+import { onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
+import {
+  getWorkspaceSetting,
+  setWorkspaceSetting,
+  useWorkspaceSetting,
+} from "@/lib/state/workspaceSettingsStore";
+export { deduplicateBubbleSFX, sendDesktopNotification, enrichBubblesWithColorProfiles };
 interface UseTranslationProps {
   pageSourceFingerprints?: Map<string,string>;
   currentPage: number;
@@ -222,182 +157,11 @@ interface UseTranslationProps {
 
 const TRANSLATED_IMAGE_CACHE_LIMIT = 8;
 
-/** m:ss for progress text — the recovery pass can run for minutes. */
-function formatElapsedClock(elapsedMs: number): string {
-  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
-
-/** Abortable pause between recovery attempts. */
-function waitForRetry(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException("Cancelled", "AbortError"));
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException("Cancelled", "AbortError"));
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 const RECOVERY_MAX_ATTEMPTS = 3;
 const RECOVERY_SLOW_NOTICE_MS = 15_000;
 
-export const deduplicateBubbleSFX = (
-  bubbles: TranslatedBubble[],
-  ..._legacyLimit: number[]
-): TranslatedBubble[] => {
-  void _legacyLimit;
-  return deduplicateTranslations(bubbles);
-};
-
 import { preserveManualStyleProfiles } from "@/lib/colorMatching/resolveTextStyle";
 export { preserveManualStyleProfiles };
-
-export function sendDesktopNotification(title: string, body: string): void {
-  if (typeof window === "undefined") return;
-
-  // 1. Electron Desktop IPC notification
-  const desktopApi = (
-    window as unknown as {
-      superkDesktop?: {
-        notify?: (payload: { title: string; body: string }) => void;
-      };
-    }
-  ).superkDesktop;
-
-  if (typeof desktopApi?.notify === "function") {
-    try {
-      desktopApi.notify({ title, body });
-      return;
-    } catch {
-      // Fallback to Web Notification if IPC fails
-    }
-  }
-
-  // 2. Web Notification fallback
-  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-    try {
-      new Notification(title, { body });
-    } catch {
-      // Ignore notification errors in restricted environments
-    }
-  }
-}
-
-const waitForImageReady = (src: string, timeoutMs = 3000): Promise<HTMLImageElement> =>
-  new Promise((resolve, reject) => {
-    if (typeof Image === "undefined") {
-      reject(new Error("Image constructor unavailable"));
-      return;
-    }
-    const image = new Image();
-    if (src.startsWith("http://") || src.startsWith("https://")) {
-      image.crossOrigin = "anonymous";
-    }
-
-    // In node/JSDOM test environment without layout engine, resolve immediately
-    if (typeof process !== "undefined" && process.env?.NODE_ENV === "test") {
-      image.onload = () => resolve(image);
-      image.onerror = () => resolve(image);
-      image.src = src;
-      resolve(image);
-      return;
-    }
-
-    if (image.complete && (image.naturalWidth > 0 || image.width > 0)) {
-      resolve(image);
-      return;
-    }
-    let settled = false;
-    const watchdog = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      image.onload = null;
-      image.onerror = null;
-      if (image.naturalWidth > 0 || image.width > 0) {
-        resolve(image);
-      } else {
-        reject(new Error("โหลดรูปภาพไม่สำเร็จ"));
-      }
-    }, timeoutMs);
-
-    const cleanup = () => {
-      clearTimeout(watchdog);
-      image.onload = null;
-      image.onerror = null;
-    };
-    image.onload = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve(image);
-    };
-    image.onerror = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(new Error("โหลดรูปภาพไม่สำเร็จ"));
-    };
-    image.src = src;
-    if (image.complete && (image.naturalWidth > 0 || image.width > 0)) {
-      settled = true;
-      cleanup();
-      resolve(image);
-    }
-  });
-
-export const enrichBubblesWithColorProfiles = async (
-  bubbles: TranslatedBubble[],
-  recognitionUrl: string,
-): Promise<TranslatedBubble[]> => {
-  if (!bubbles || bubbles.length === 0 || !recognitionUrl) return bubbles;
-  try {
-    const img = await waitForImageReady(recognitionUrl, 2000);
-    const pageAnalysis = analyzeImageElementMonochrome(img);
-
-    for (const b of bubbles) {
-      if (b.styleProfile && b.styleProfile.source === "manual") continue;
-      if (!b.box || b.box.length < 4 || b.isInvalidBox) continue;
-
-      // Sample the original pre-clean image only. The cleaning mask is a
-      // text-removal mask, not a glyph mask, and using it here can leak skin,
-      // clothing, or background colors into the recovered source style.
-      const sample = sampleBubbleRegion(img, b.box);
-      if (sample) {
-        const profile = extractTextColors(sample);
-        profile.category = inferTextStyleCategory(b);
-        if (profile.source === "global" && !profile.fallbackReason) {
-          profile.fallbackReason = "low-confidence";
-        }
-        profile.isMonochromePage = pageAnalysis.isMonochrome;
-        profile.monochromeConfidence = pageAnalysis.confidence;
-        b.styleProfile = profile;
-      }
-    }
-    applyNearbyStyleFallbacks(bubbles);
-
-    // Propagate page monochrome evidence to any non-manual bubbles that received fallbacks
-    for (const b of bubbles) {
-      if (b.styleProfile && b.styleProfile.source !== "manual") {
-        b.styleProfile.isMonochromePage = pageAnalysis.isMonochrome;
-        b.styleProfile.monochromeConfidence = pageAnalysis.confidence;
-      }
-    }
-  } catch (err) {
-    console.warn("Failed to sample color profiles for bubbles:", err);
-  }
-  return bubbles;
-};
 
 export function useTranslation({
   pageSourceFingerprints,
@@ -509,23 +273,10 @@ export function useTranslation({
   const [quotaClockMs, setQuotaClockMs] = useState(() => Date.now());
   const [workflowPhase, setWorkflowPhase] =
     useState<TranslationWorkflowPhase | null>(null);
-  const [autoProceedOnReview, setAutoProceedOnReviewState] = useState<boolean>(() => {
-    if (typeof localStorage !== "undefined") {
-      const saved = localStorage.getItem("superk:auto-proceed-review");
-      if (saved !== null) return saved === "true";
-    }
-    return false;
-  });
+  const [autoProceedOnReview, setAutoProceedOnReview] = useWorkspaceSetting("autoProceedReview");
   const [reviewFlaggedPages, setReviewFlaggedPages] = useState<Set<string>>(new Set());
   const userApprovedReviewPagesRef = useRef<Set<string>>(new Set());
   const inFlightConcurrentPagesRef = useRef<Set<number>>(new Set());
-
-  const setAutoProceedOnReview = useCallback((value: boolean) => {
-    setAutoProceedOnReviewState(value);
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("superk:auto-proceed-review", String(value));
-    }
-  }, []);
 
   useEffect(() => {
     const hasActiveCooldown = Object.values(quotaCooldownByGroup).some(
@@ -581,12 +332,7 @@ export function useTranslation({
     setModelPreferenceState(pref);
     writePersistedModelPreference(pref);
   };
-  const [allowPreviewModels, setAllowPreviewModelsState] = useState<boolean>(() => {
-    if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-      return localStorage.getItem("gemini_allow_preview_models") === "true";
-    }
-    return false;
-  });
+  const [allowPreviewModels, setAllowPreviewModels] = useWorkspaceSetting("allowPreviewModels");
   const [textStyle, setTextStyleState] = useState<{
     fontFamily: string;
     textColor: string;
@@ -600,13 +346,7 @@ export function useTranslation({
     fontSizeMultiplier: 1.0,
     categoryFonts: {},
   });
-  const [sfxMode, setSfxModeState] = useState<SfxMode>(() => {
-    if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-      const saved = localStorage.getItem("superk:sfx-policy");
-      if (saved === "preserve" || saved === "translate" || saved === "ignore") return saved;
-    }
-    return "ignore";
-  });
+  const [sfxMode, setSfxModeState] = useState<SfxMode>(() => getWorkspaceSetting("sfxPolicy"));
   const sfxModeRef = useRef<SfxMode>(sfxMode);
   sfxModeRef.current = sfxMode;
 
@@ -668,29 +408,11 @@ export function useTranslation({
     glossaryRef.current = glossary;
   }, [glossary]);
 
-  const [autoLearnGlossary, setAutoLearnGlossary] = useState<boolean>(() => {
-    try {
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("superk:auto-learn-glossary");
-        if (saved !== null) return saved === "true";
-      }
-    } catch {}
-    return true;
-  });
-
+  const [autoLearnGlossary, updateAutoLearnGlossary] = useWorkspaceSetting("autoLearnGlossary");
   const autoLearnGlossaryRef = useRef(autoLearnGlossary);
   useEffect(() => {
     autoLearnGlossaryRef.current = autoLearnGlossary;
   }, [autoLearnGlossary]);
-
-  const updateAutoLearnGlossary = useCallback((enabled: boolean) => {
-    setAutoLearnGlossary(enabled);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("superk:auto-learn-glossary", String(enabled));
-      } catch {}
-    }
-  }, []);
 
   const updateGlossary = useCallback((newGlossary: GlossaryEntry[]) => {
     glossaryRef.current = newGlossary;
@@ -727,30 +449,19 @@ export function useTranslation({
     }
   }, []);
 
-  const [autoFitBubbleContour, setAutoFitBubbleContour] = useState<boolean>(() => {
-    try {
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("superk:auto-fit-contour");
-        if (saved !== null) return saved === "1" || saved === "true";
-      }
-    } catch {}
-    return true;
-  });
-
+  const [autoFitBubbleContour, setAutoFitBubbleContourStore] = useWorkspaceSetting("autoFitContour");
   const autoFitBubbleContourRef = useRef<boolean>(autoFitBubbleContour);
   useEffect(() => {
     autoFitBubbleContourRef.current = autoFitBubbleContour;
   }, [autoFitBubbleContour]);
 
-  const updateAutoFitBubbleContour = useCallback((enabled: boolean) => {
-    autoFitBubbleContourRef.current = enabled;
-    setAutoFitBubbleContour(enabled);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("superk:auto-fit-contour", enabled ? "1" : "0");
-      } catch {}
-    }
-  }, []);
+  const updateAutoFitBubbleContour = useCallback(
+    (enabled: boolean) => {
+      autoFitBubbleContourRef.current = enabled;
+      setAutoFitBubbleContourStore(enabled);
+    },
+    [setAutoFitBubbleContourStore],
+  );
 
   const [batchParallelPages, setBatchParallelPages] = useState<number>(() => {
     try {
@@ -903,9 +614,7 @@ export function useTranslation({
     (mode: SfxMode) => {
       sfxModeRef.current = mode;
       setSfxModeState(mode);
-      if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-        localStorage.setItem("superk:sfx-policy", mode);
-      }
+      setWorkspaceSetting("sfxPolicy", mode);
 
       // 1. Immediately apply policy across all pages in the bubble cache
       for (const [pageUrl, bubbles] of bubbleCacheRef.current.entries()) {
@@ -1045,10 +754,13 @@ export function useTranslation({
       }
     };
 
-    window.addEventListener("superk:request-overlay-refresh", handleOverlayRefresh);
+    const unsubscribeOverlayRefresh = onWorkspaceEvent(
+      "superk:request-overlay-refresh",
+      handleOverlayRefresh,
+    );
     return () => {
       if (timer) clearTimeout(timer);
-      window.removeEventListener("superk:request-overlay-refresh", handleOverlayRefresh);
+      unsubscribeOverlayRefresh();
     };
   }, [
     pages,
@@ -4514,12 +4226,7 @@ async function compressImageForTranslation(
     sourceLang, setSourceLang,
     modelPreference, setModelPreference,
     allowPreviewModels,
-    setAllowPreviewModels: (enabled: boolean) => {
-      setAllowPreviewModelsState(enabled);
-      if (typeof localStorage !== "undefined") {
-        localStorage.setItem("gemini_allow_preview_models", String(enabled));
-      }
-    },
+    setAllowPreviewModels,
     textStyle, setTextStyle,
     sfxMode, setSfxMode,
     buildPreviousPagesContext,

@@ -40,9 +40,12 @@ interface KeySpec<K extends keyof WorkspaceSettingsSnapshot> {
   serialize: (val: WorkspaceSettingsSnapshot[K]) => string;
 }
 
+// Booleans: autoFitContour persists in the compact "1"/"0" wire format (the
+// Wave-1 migration contract); the other boolean keys keep "true"/"false".
+// Both formats are readable everywhere for migration.
 const parseBool = (fallback: boolean) => (raw: string | null): boolean => {
-  if (raw === "true") return true;
-  if (raw === "false") return false;
+  if (raw === "true" || raw === "1") return true;
+  if (raw === "false" || raw === "0") return false;
   return fallback;
 };
 
@@ -70,7 +73,7 @@ const KEY_SPECS: { [K in keyof WorkspaceSettingsSnapshot]: KeySpec<K> } = {
   autoFitContour: {
     canonicalKey: "superk:auto-fit-contour",
     parse: parseBool(DEFAULTS.autoFitContour),
-    serialize: (v) => String(v),
+    serialize: (v) => (v ? "1" : "0"),
   },
   allowPreviewModels: {
     canonicalKey: "superk:allow-preview-models",
@@ -184,14 +187,17 @@ export function setWorkspaceSetting<K extends keyof WorkspaceSettingsSnapshot>(
   value: WorkspaceSettingsSnapshot[K],
 ): void {
   const current = getWorkspaceSettingsSnapshot();
-  if (current[key] === value) return;
-
   const spec = KEY_SPECS[key];
   const serialized = spec.serialize(value);
+  // An explicit set ALWAYS persists, even when the value is unchanged —
+  // callers rely on the key existing after every user action. Only the
+  // listener notification is deduplicated to avoid pointless re-renders.
   if (typeof window !== "undefined" && window.localStorage) {
     try {
       window.localStorage.setItem(spec.canonicalKey, serialized);
-      // Keep legacy keys in sync while callers migrate incrementally
+      // Keep legacy keys in sync while callers migrate incrementally.
+      // Every legacy key keeps the pre-migration String(value) format, so any
+      // legacy reader keeps parsing mirrored values correctly.
       if (spec.legacyKeys) {
         for (const legacy of spec.legacyKeys) {
           window.localStorage.setItem(legacy, serialized);
@@ -201,6 +207,7 @@ export function setWorkspaceSetting<K extends keyof WorkspaceSettingsSnapshot>(
       // Quota or private-mode failure: keep state live in memory
     }
   }
+  if (current[key] === value) return;
   cachedSnapshot = { ...current, [key]: value };
   notifyListeners();
 }

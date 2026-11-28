@@ -28,7 +28,12 @@ export type WorkspaceEventName = keyof WorkspaceEventMap;
 
 export function emitWorkspaceEvent<K extends WorkspaceEventName>(
   name: K,
-  ...args: WorkspaceEventMap[K] extends undefined ? [detail?: undefined] : [detail: WorkspaceEventMap[K]]
+  // `undefined extends P` (not `P extends undefined`) so payloads typed
+  // `X | undefined` may be omitted at the call site — required by events
+  // like "superk:request-overlay-refresh".
+  ...args: undefined extends WorkspaceEventMap[K]
+    ? [detail?: WorkspaceEventMap[K]]
+    : [detail: WorkspaceEventMap[K]]
 ): void {
   if (typeof window === "undefined") return;
   const detail = args[0];
