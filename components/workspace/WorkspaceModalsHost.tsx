@@ -769,7 +769,7 @@ export function WorkspaceModalsHost(props: WorkspaceModalsHostProps): ReactNode 
           role="dialog"
           aria-modal="true"
           aria-label="ยืนยันการแปลและจัดหน้าทั้งเล่ม"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
           onClick={onCloseTranslateBookConfirm}
         >
           <div

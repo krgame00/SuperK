@@ -13,6 +13,7 @@ import {
   Type,
   Upload,
   User,
+  X,
 } from "lucide-react";
 import type { TextLayer } from "@/lib/editing/commands";
 import {
@@ -36,6 +37,7 @@ export interface TextPropertiesPanelProps {
   onScopeChange?: (scope: "this-page" | "all-pages") => void;
   onBatchApplyTypography?: (updates: { fontFamily?: string; isBold?: boolean; isItalic?: boolean }) => void;
   onAutoFitBubble?: () => void;
+  onClose?: () => void;
 }
 
 export function TextPropertiesPanel({
@@ -47,6 +49,7 @@ export function TextPropertiesPanel({
   onScopeChange,
   onBatchApplyTypography,
   onAutoFitBubble,
+  onClose,
 }: TextPropertiesPanelProps): ReactElement | null {
   const [activeTab, setActiveTab] = useState<"typography" | "appearance" | "box">("typography");
   const [customFonts, setCustomFonts] = useState<CustomUploadedFont[]>([]);
@@ -89,7 +92,7 @@ export function TextPropertiesPanel({
       aria-label="คุณสมบัติข้อความ"
       data-testid="text-properties-panel"
       data-inspector-panel="true"
-      className="flex flex-col gap-3 bg-surface/90 backdrop-blur-md border border-surface-hover rounded-xl p-3 shadow-xl w-64 sm:w-72 text-foreground select-none text-xs"
+      className="flex flex-col gap-3 bg-surface/95 border border-surface-hover rounded-xl p-3 shadow-xl w-full sm:w-72 text-foreground select-none text-xs"
     >
       {/* Header & Quick Action Buttons */}
       <div className="flex items-center justify-between border-b border-surface-hover/60 pb-2">
@@ -118,6 +121,17 @@ export function TextPropertiesPanel({
               aria-label="ลบกล่องข้อความ"
             >
               <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg hover:bg-surface-hover text-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+              title="ปิดแผงแก้ไขข้อความ"
+              aria-label="ปิดแผงแก้ไขข้อความ"
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>

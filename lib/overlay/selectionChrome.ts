@@ -83,7 +83,7 @@ export const createSelectionChrome = (deps: SelectionChromeDeps): SelectionChrom
     scheduleChromeSync = scheduleChromeSyncNow;
 
     const stageObserver = chromeRoot && typeof MutationObserver !== "undefined"
-      ? new MutationObserver(() => scheduleChromeSyncNow(12))
+      ? new MutationObserver(() => scheduleChromeSyncNow(2))
       : null;
     stageObserver?.observe(container, { attributes: true, attributeFilter: ["style", "class"] });
 

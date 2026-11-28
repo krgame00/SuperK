@@ -371,24 +371,24 @@ export function RemnantReviewPanel({
   const maxHeightClass = isCollapsed
     ? ""
     : toolbarPosition === "bottom"
-      ? "max-h-[calc(100vh-8.5rem)]"
+      ? "max-h-[calc(100dvh-18.5rem)]"
       : isPageReviewRequired
-        ? "max-h-[calc(100vh-14rem)]"
-        : "max-h-[calc(100vh-10.5rem)]";
+        ? "max-h-[calc(100dvh-25rem)]"
+        : "max-h-[calc(100dvh-22rem)]";
 
   const innerListMaxHeightClass =
     toolbarPosition === "bottom"
-      ? "max-h-[calc(100vh-12rem)]"
+      ? "max-h-[calc(100dvh-22.5rem)]"
       : isPageReviewRequired
-        ? "max-h-[calc(100vh-18rem)]"
-        : "max-h-[calc(100vh-15rem)]";
+        ? "max-h-[calc(100dvh-29rem)]"
+        : "max-h-[calc(100dvh-26rem)]";
 
   return (
     <div
       role="region"
       aria-label="รายการจุดตรวจข้อความที่เหลือ"
-      className={`fixed ${topPositionClass} z-40 flex flex-col overflow-hidden rounded-2xl transition-all duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-        effectiveSide === "right" ? "right-3 sm:right-4 origin-top-right" : "left-3 sm:left-4 xl:left-20 origin-top-left"
+      className={`fixed ${topPositionClass} z-40 flex flex-col overflow-hidden rounded-2xl transition-[opacity,transform] duration-150 ease-out ${
+        effectiveSide === "right" ? "right-3 sm:right-4 origin-top-right" : "left-3 sm:left-4 lg:left-20 origin-top-left"
       } ${
         isCollapsed
           ? "w-auto max-w-[280px] border border-[#e61972]/50 bg-surface/95 px-3 py-1.5 shadow-lg backdrop-blur-md"

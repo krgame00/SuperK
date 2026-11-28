@@ -389,10 +389,12 @@ export const wireBubbleToolbar = (deps: BubbleToolbarDeps): void => {
     const prevChromeZoom = Number(toolbar.style.zoom) || 1;
     const baseToolbarWidth = toolbar.offsetWidth > 0 ? toolbar.offsetWidth / prevChromeZoom : 210;
     const baseToolbarHeight = toolbar.offsetHeight > 0 ? toolbar.offsetHeight / prevChromeZoom : 46;
-    toolbar.style.zoom = String(chromeScale);
-    chromeHandles.forEach((handle) => {
-      handle.style.zoom = String(chromeScale);
-    });
+    if (Math.abs(prevChromeZoom - chromeScale) > 0.001) {
+      toolbar.style.zoom = String(chromeScale);
+      chromeHandles.forEach((handle) => {
+        handle.style.zoom = String(chromeScale);
+      });
+    }
     const scaledWidth = baseToolbarWidth * chromeScale;
     const scaledHeight = baseToolbarHeight * chromeScale;
     const rootWidth = rootRect.width || Math.max(right + 16, baseToolbarWidth + 16);
@@ -408,14 +410,17 @@ export const wireBubbleToolbar = (deps: BubbleToolbarDeps): void => {
     const padY = isCompactH ? Math.round(Math.max(6, (85 - boxH) / 2) / chromeScale) : 0;
     const padEastY = isCompactH ? Math.round(Math.max(12, (95 - boxH) / 2) / chromeScale) : 0;
 
-    const placeBelow = top < scaledHeight + 14;
+    const topClearance = isCompactBox
+      ? top - padY * chromeScale - 12 * chromeScale
+      : top;
+    const placeBelow = topClearance < scaledHeight + 14;
     const minCenter = scaledWidth / 2 + 8;
     const maxCenter = Math.max(minCenter, rootWidth - scaledWidth / 2 - 8);
     const toolbarX = Math.max(minCenter, Math.min(maxCenter, centerX));
     const bottomClearance = isCompactBox
       ? Math.max(bottom + padY * chromeScale, (top + bottom) / 2 + padEastY * chromeScale) + 12 * chromeScale
       : bottom;
-    const toolbarY = placeBelow ? bottomClearance + 10 : top - 10;
+    const toolbarY = placeBelow ? bottomClearance + 10 : topClearance - 10;
     toolbar.style.left = `${toolbarX / chromeScale}px`;
     toolbar.style.top = `${toolbarY / chromeScale}px`;
     toolbar.style.transformOrigin = placeBelow ? "center top" : "center bottom";
@@ -450,7 +455,7 @@ export const wireBubbleToolbar = (deps: BubbleToolbarDeps): void => {
     toolbar.style.opacity = visible ? "1" : "0";
     toolbar.style.pointerEvents = visible ? "auto" : "none";
     chromeHandles.forEach((handle) => {
-      handle.style.display = visible ? "block" : "none";
+      handle.style.display = visible ? "flex" : "none";
       handle.style.opacity = visible ? "1" : "0";
       handle.style.pointerEvents = visible ? "auto" : "none";
     });

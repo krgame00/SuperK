@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deduplicateTranslations, findMissingTranslationRegions, recoveryTargets, recoverMissingTranslations } from '@/lib/translation/completeness';
+import { deduplicateOverlappingTranslations, deduplicateTranslations, findMissingTranslationRegions, recoveryTargets, recoverMissingTranslations } from '@/lib/translation/completeness';
 import type { TranslatedBubble } from '@/lib/translationOverlay';
 import { TranslationRequestError } from '@/lib/translation/requestError';
 
@@ -137,5 +137,16 @@ describe('translation completeness', () => {
       {allowed:[],excluded:[protectedZone],sfxExcluded:[[0,0,530,530]]},
       async ()=>[text(protectedZone,'HIDDEN')]);
     expect(result.bubbles).toEqual([]);
+  });
+  it('deduplicates differently worded bubbles that heavily overlap in the same balloon', () => {
+    const first = text([100, 100, 220, 240], 'ขอโทษจริงๆ ค่ะ~');
+    const second = text([105, 104, 218, 236], 'ต้องขออภัยจริงๆ นะคะ~');
+    expect(deduplicateOverlappingTranslations([first, second])).toEqual([first]);
+  });
+  it('prevents recovery candidates from stacking on existing bubbles inside the same target or sfx tile', async () => {
+    const existing = text([15, 15, 95, 35], 'ไม่เป็นไรครับ...');
+    const reworded = text([18, 36, 92, 96], 'ไม่เป็นไร... ฉันไม่เป็นไรมากหรอก...');
+    const result = await recoverMissingTranslations([existing], { allowed: [a], excluded: [] }, async () => [reworded]);
+    expect(result.bubbles).toEqual([reworded]);
   });
 });

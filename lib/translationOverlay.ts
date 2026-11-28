@@ -688,7 +688,7 @@ export async function applyTranslationOverlay(
         layoutOverflow = textLayoutOverflow || currentBx < 0 || currentBx + currentBw > iw ||
           currentBy < 0 || currentBy + currentBh > ih;
         wrapper.dataset.layoutOverflow = layoutOverflow ? "true" : "false";
-        overflowNotice.hidden = !layoutOverflow;
+        overflowNotice.hidden = true;
         wrapper.title = [scriptNotice, layoutOverflow ? "ข้อความล้นพื้นที่หน้า กรุณาขยายพื้นที่หรือแก้ข้อความ" : ""].filter(Boolean).join('; ');
         wrapper.setAttribute("aria-label", [baseAriaLabel, scriptNotice, layoutOverflow ? "ข้อความล้นพื้นที่หน้า" : ""].filter(Boolean).join('; '));
         const sizingNotice = b.sourceSizing?.status === 'fallback' ? b.sourceSizing.fallbackLabel : b.sourceSizing?.readabilityWarning;

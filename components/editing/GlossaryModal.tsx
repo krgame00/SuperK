@@ -147,7 +147,7 @@ export function GlossaryModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-3 sm:p-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-xs p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="คลังคำศัพท์เฉพาะเรื่อง (Glossary)"

@@ -433,7 +433,7 @@ export function PageViewer({
           className="relative w-full h-full min-h-0 overflow-auto scroll-smooth focus:outline-none"
         >
           <div
-            className={`relative mx-auto transition-all duration-200 ${
+            className={`relative mx-auto ${
               zoom.scrollZoomMode === "actual-size"
                 ? "w-full max-w-none px-4 flex flex-col items-center"
                 : "w-full max-w-3xl sm:max-w-4xl lg:max-w-5xl"

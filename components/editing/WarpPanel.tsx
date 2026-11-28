@@ -29,7 +29,7 @@ export function WarpPanel({
   return (
     <aside
       aria-label="แผงดัดตัวอักษรและรูปภาพ"
-      className="flex flex-col gap-3 bg-surface/90 backdrop-blur-md border border-surface-hover rounded-xl p-3 shadow-xl w-64 text-foreground select-none text-xs"
+      className="flex flex-col gap-3 bg-surface/95 border border-surface-hover rounded-xl p-3 shadow-xl w-full sm:w-64 text-foreground select-none text-xs"
     >
       <div className="flex items-center justify-between border-b border-surface-hover/60 pb-2">
         <div className="flex items-center gap-1.5 font-medium text-sm">

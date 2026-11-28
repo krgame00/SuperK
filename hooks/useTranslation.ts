@@ -40,7 +40,7 @@ import {
 import { LRUMap } from "@/lib/lruMap";
 import { resolveTranslationOutcome } from "@/lib/translationPipeline";
 import { parseLLMJSON } from "@/lib/parseLLMJSON";
-import { deduplicateTranslations, excludeDeletedTranslations, findMissingTranslationRegions, recoverMissingTranslations } from "@/lib/translation/completeness";
+import { deduplicateOverlappingTranslations, deduplicateTranslations, excludeDeletedTranslations, findMissingTranslationRegions, recoverMissingTranslations } from "@/lib/translation/completeness";
 import { reviewTranslatedBubbles, type ReviewFailure } from "@/lib/translation/qualityReviewClient";
 import { showSupplementFailureToast } from "@/lib/notify/supplementFailureToast";
 import {
@@ -2223,7 +2223,9 @@ async function compressImageForTranslation(
         }
         }
 
-        allBubbles = applySfxPolicyToBubbles(deduplicateBubbleSFX(allBubbles, 3)).filter(b =>
+        allBubbles = applySfxPolicyToBubbles(
+          deduplicateOverlappingTranslations(deduplicateBubbleSFX(allBubbles, 3)),
+        ).filter(b =>
           withinTranslationScope(b.box, textScope) || outsideProtectedAreas(b.box, textScope));
         const completeness = await recoverDetectedOmissions(allBubbles);
         console.info("[Translation Coverage]", {page:pageIndex+1, detected:textScope?.allowed.length ?? null,
@@ -2768,7 +2770,7 @@ async function compressImageForTranslation(
         });
       }
 
-      const dedupedBubbles = deduplicateBubbleSFX(pageBubbles, 3);
+      const dedupedBubbles = deduplicateOverlappingTranslations(deduplicateBubbleSFX(pageBubbles, 3));
       const withPolicy = applySfxPolicyToBubbles(dedupedBubbles);
       const filteredParsed = withPolicy.filter(
         (b) => isSfxBubble(b) || withinTranslationScope(b.box, textScope) ||

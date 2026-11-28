@@ -588,7 +588,10 @@ describe("translation overlay live editor and keyboard controls", () => {
     const top = 150 + 80 * parseFloat(frame.style.top) / 100;
     const right = left + 120 * parseFloat(frame.style.width) / 100;
     const bottom = top + 80 * parseFloat(frame.style.height) / 100;
-    expect(parseFloat(toolbar.style.top)).toBeCloseTo((top - 10) / .6);
+    const boxH = bottom - top;
+    const padY = Math.round(Math.max(6, (85 - boxH) / 2) / 0.6);
+    const expectedTopClearance = top - padY * 0.6 - 12 * 0.6;
+    expect(parseFloat(toolbar.style.top)).toBeCloseTo((expectedTopClearance - 10) / 0.6);
     expect(toolbar.style.transform).toBe("translate(-50%, -100%)");
 
     const rotate = chromeRoot.querySelector<HTMLElement>(".action-handle--rotate")!;
@@ -1927,7 +1930,7 @@ test("reports text overflow when fixed-font reflow reaches the bottom of the pag
   firePointer(handle, "pointermove", 340, 500);
 
   expect(wrapper.dataset.layoutOverflow).toBe("true");
-  expect(wrapper.querySelector<HTMLElement>(".bubble-layout-overflow")?.hidden).toBe(false);
+  expect(wrapper.querySelector<HTMLElement>(".bubble-layout-overflow")?.hidden).toBe(true);
   expect(wrapper.title).toContain("ข้อความล้นพื้นที่หน้า");
 });
 
@@ -1993,7 +1996,7 @@ test("keeps an undersized saved frame, reports word overflow, and exports the in
 
   expect(canvas.width).toBe(40);
   expect(wrapper.dataset.layoutOverflow).toBe("true");
-  expect(wrapper.querySelector<HTMLElement>(".bubble-layout-overflow")?.hidden).toBe(false);
+  expect(wrapper.querySelector<HTMLElement>(".bubble-layout-overflow")?.hidden).toBe(true);
   expect(fillTextSpy.mock.calls.map((call) => String(call[0]))).toContain(text);
 
   const exportDataUrl = downloadTranslatedImage("single", 0, "", true, container);

@@ -59,7 +59,7 @@ export const openBubbleLiveEditor = (deps: BubbleEditorDeps): void => {
   textarea.value = openingText;
   textarea.setAttribute("aria-label", "แก้ไขข้อความแปล");
   textarea.className = "translation-editor-input";
-  textarea.style.cssText = `display:block; width:100%; min-width:320px; min-height:48px; max-height:160px; box-sizing:border-box; resize:none; overflow-y:auto; background:#27272a; color:#f4f4f5; border:1px solid #52525b; border-radius:9px; padding:10px 12px; font-size:16px; line-height:1.45; font-family:inherit; outline:none;`;
+  textarea.style.cssText = `display:block; width:100%; min-width:0; min-height:48px; max-height:160px; box-sizing:border-box; resize:none; overflow-y:auto; background:#27272a; color:#f4f4f5; border:1px solid #52525b; border-radius:9px; padding:10px 12px; font-size:16px; line-height:1.45; font-family:inherit; outline:none;`;
 
   editor.appendChild(textarea);
 

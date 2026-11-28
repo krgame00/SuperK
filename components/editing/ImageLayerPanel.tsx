@@ -1,43 +1,58 @@
 "use client";
 
 import { type ReactElement } from "react";
-import { FlipHorizontal, FlipVertical, Image as ImageIcon, Trash2 } from "lucide-react";
+import { FlipHorizontal, FlipVertical, Image as ImageIcon, Trash2, X } from "lucide-react";
 import type { ImageLayer } from "@/lib/editing/commands";
 
 export interface ImageLayerPanelProps {
   layer: ImageLayer | null;
   onChange: (updates: Partial<ImageLayer>) => void;
   onDelete?: (id: string) => void;
+  onClose?: () => void;
 }
 
 export function ImageLayerPanel({
   layer,
   onChange,
   onDelete,
+  onClose,
 }: ImageLayerPanelProps): ReactElement | null {
   if (!layer) return null;
 
   return (
     <aside
       aria-label="แผงควบคุมเลเยอร์รูปภาพ"
-      className="flex flex-col gap-3 bg-surface/90 backdrop-blur-md border border-surface-hover rounded-xl p-3 shadow-xl w-64 text-foreground select-none text-xs"
+      className="flex flex-col gap-3 bg-surface/95 border border-surface-hover rounded-xl p-3 shadow-xl w-full sm:w-64 text-foreground select-none text-xs"
     >
       <div className="flex items-center justify-between border-b border-surface-hover/60 pb-2">
         <div className="flex items-center gap-1.5 font-medium text-sm">
           <ImageIcon className="w-5 h-5 text-primary" />
           <span>เลเยอร์รูปภาพ</span>
         </div>
-        {onDelete && (
-          <button
-            type="button"
-            onClick={() => onDelete(layer.id)}
-            className="p-1 rounded hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors"
-            title="ลบเลเยอร์รูปนี้"
-            aria-label="ลบเลเยอร์รูปนี้"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          {onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(layer.id)}
+              className="p-1 rounded hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors cursor-pointer"
+              title="ลบเลเยอร์รูปนี้"
+              aria-label="ลบเลเยอร์รูปนี้"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 rounded hover:bg-surface-hover text-muted hover:text-foreground transition-colors cursor-pointer"
+              title="ปิดแผงเลเยอร์รูปภาพ"
+              aria-label="ปิดแผงเลเยอร์รูปภาพ"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-col gap-2.5">

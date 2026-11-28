@@ -19,6 +19,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  SlidersHorizontal,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -27,7 +28,6 @@ import {
   CleaningToolbar,
   type WorkspaceLayer,
 } from "@/components/cleaning/CleaningToolbar";
-import { PageReviewNotice } from "@/components/cleaning/PageReviewNotice";
 import { PageViewer } from "@/components/workspace/PageViewer";
 import { StudioToolbar, type StudioTool } from "@/components/editing/StudioToolbar";
 import { OcrAreaTool, type PixelRect as OcrPixelRect } from "@/components/editing/OcrAreaTool";
@@ -230,7 +230,6 @@ export function WorkspaceCanvasHost({
   onApplyBwContrastCurrentPage,
   onApplyBwContrastAllPages,
   isPageReviewRequired,
-  onConfirmPageReview,
   batchFailures,
   pageTranslationFailures,
   onTranslateCurrentPage,
@@ -260,6 +259,7 @@ export function WorkspaceCanvasHost({
   const [isBwContrastMenuOpen, setIsBwContrastMenuOpen] = useState(false);
   const bwContrastMenuRef = useRef<HTMLDivElement>(null);
   const [activeStudioTool, setActiveStudioTool] = useState<StudioTool>("select");
+  const [isInspectorExpanded, setIsInspectorExpanded] = useState(false);
   const [warpFlash, setWarpFlash] = useState(false);
   const [warpHint, setWarpHint] = useState<string | null>(null);
   const warpFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -270,12 +270,20 @@ export function WorkspaceCanvasHost({
       warpFlashTimerRef.current = setTimeout(() => setWarpHint(null), 2600);
       return;
     }
-    const section = document.getElementById("warp-panel-section");
-    if (section) {
-      section.scrollIntoView({ behavior: "smooth", block: "center" });
-      setWarpFlash(true);
-      if (warpFlashTimerRef.current) clearTimeout(warpFlashTimerRef.current);
-      warpFlashTimerRef.current = setTimeout(() => setWarpFlash(false), 1600);
+    const triggerWarpScroll = () => {
+      const section = document.getElementById("warp-panel-section");
+      if (section) {
+        section.scrollIntoView({ behavior: "smooth", block: "center" });
+        setWarpFlash(true);
+        if (warpFlashTimerRef.current) clearTimeout(warpFlashTimerRef.current);
+        warpFlashTimerRef.current = setTimeout(() => setWarpFlash(false), 1600);
+      }
+    };
+    if (!isInspectorExpanded) {
+      setIsInspectorExpanded(true);
+      requestAnimationFrame(triggerWarpScroll);
+    } else {
+      triggerWarpScroll();
     }
   };
   const [isTranscriptModalOpen, setIsTranscriptModalOpen] = useState(false);
@@ -366,12 +374,12 @@ export function WorkspaceCanvasHost({
   }, []);
 
   useEffect(() => {
-    const isOpen = Boolean(selectedBubbleBridge || selectedImageLayer);
+    const isOpen = Boolean((selectedBubbleBridge || selectedImageLayer) && isInspectorExpanded);
     onInspectorOpenChange?.(isOpen);
     window.dispatchEvent(
       new CustomEvent("superk:inspector-toggle", { detail: { isOpen } })
     );
-  }, [selectedBubbleBridge, selectedImageLayer, onInspectorOpenChange]);
+  }, [selectedBubbleBridge, selectedImageLayer, isInspectorExpanded, onInspectorOpenChange]);
 
   useEffect(() => {
     if (!isOrganizeMenuOpen && !isBwContrastMenuOpen) return;
@@ -511,7 +519,7 @@ export function WorkspaceCanvasHost({
 
       {pages.length > 0 ? (
         <div
-          className={`w-full flex-1 min-h-0 flex flex-col items-center relative overflow-hidden transition-all duration-200 ${
+          className={`w-full flex-1 min-h-0 flex flex-col items-center relative overflow-hidden transition-[padding] duration-150 ${
             isFocusMode
               ? "p-0"
               : isThumbnailsCollapsed
@@ -1002,12 +1010,6 @@ export function WorkspaceCanvasHost({
                       </div>
                     )}
                   </CleaningToolbar>
-                  {isPageReviewRequired && (
-                    <PageReviewNotice
-                      key={`${activePage?.url ?? ""}:${currentCleaningResult?.jobId ?? ""}`}
-                      onConfirm={onConfirmPageReview}
-                    />
-                  )}
                   {(() => {
                     const activeFailure = activePage?.url ? pageTranslationFailures?.[activePage.url] : undefined;
                     if (!activeFailure) return null;
@@ -1163,7 +1165,29 @@ export function WorkspaceCanvasHost({
                 />
               </div>
             )}
-            {!isFocusMode && (selectedBubbleBridge || selectedImageLayer) && (
+            {!isFocusMode && (selectedBubbleBridge || selectedImageLayer) && sidePanel !== "remnants" && !isInspectorExpanded && (
+              <button
+                type="button"
+                data-inspector-panel="true"
+                data-testid="open-inspector-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsInspectorExpanded(true);
+                }}
+                className={`fixed ${
+                  isThumbnailsCollapsed ? "bottom-16" : "bottom-34"
+                } right-3 ${
+                  toolbarPosition === "top" && !isToolbarCollapsed ? "sm:top-28" : "sm:top-16"
+                } sm:bottom-auto sm:right-3 z-[58] inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-xl hover:bg-surface-hover active:scale-95 transition-transform cursor-pointer`}
+                aria-label={selectedBubbleBridge ? "เปิดแผงแก้ไขข้อความ" : "เปิดแผงเลเยอร์รูปภาพ"}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                <span>{selectedBubbleBridge ? "แก้ไขข้อความ" : "เลเยอร์รูปภาพ"}</span>
+              </button>
+            )}
+            {!isFocusMode && (selectedBubbleBridge || selectedImageLayer) && isInspectorExpanded && (
               <div
                 data-inspector-panel="true"
                 data-testid="workspace-inspector-panel"
@@ -1172,10 +1196,14 @@ export function WorkspaceCanvasHost({
                 onClick={(e) => e.stopPropagation()}
                 aria-label="คุณสมบัติข้อความ"
                 style={{ display: sidePanel === "remnants" ? "none" : undefined }}
-                className={`fixed right-2 sm:right-3 z-50 flex flex-col gap-2 max-w-[calc(100vw-1rem)] sm:max-w-none overflow-y-auto pr-0.5 transition-all duration-200 ${
+                className={`fixed inset-x-2 ${
+                  isThumbnailsCollapsed ? "bottom-16" : "bottom-32"
+                } sm:inset-x-auto sm:bottom-auto sm:right-3 z-[58] flex flex-col gap-2 max-h-[42dvh] sm:max-w-none overflow-y-auto overscroll-contain pr-0.5 ${
                   isFocusMode
-                    ? "top-3 max-h-[calc(100dvh-1.5rem)]"
-                    : "top-14 max-h-[calc(100dvh-8.5rem)]"
+                    ? "sm:top-3 sm:max-h-[calc(100dvh-5.5rem)]"
+                    : toolbarPosition === "top" && !isToolbarCollapsed
+                      ? "sm:top-28 sm:max-h-[calc(100dvh-21rem)]"
+                      : "sm:top-16 sm:max-h-[calc(100dvh-18rem)]"
                 }`}
               >
                 {selectedBubbleBridge && (
@@ -1232,6 +1260,9 @@ export function WorkspaceCanvasHost({
                       onDelete={() => {
                         selectedBubbleBridge.deleteBubble();
                         setSelectedBubbleBridge(null);
+                      }}
+                      onClose={() => {
+                        setIsInspectorExpanded(false);
                       }}
                     />
                     <div
@@ -1291,6 +1322,7 @@ export function WorkspaceCanvasHost({
                 {selectedImageLayer && activePage && (
                   <ImageLayerPanel
                     layer={selectedImageLayer}
+                    onClose={() => setIsInspectorExpanded(false)}
                     onChange={(updates) => {
                       const prevLayers = imageLayersByPage[activePage.url] ?? [];
                       const updated = prevLayers.map((item) =>
@@ -1387,7 +1419,7 @@ export function WorkspaceCanvasHost({
               />
             )}
             {onQuickExport && isFocusMode && isFocusToolbarVisible && (
-              <div className="fixed bottom-4 right-4 z-40">
+              <div className="fixed bottom-16 right-4 z-40">
                 <WorkspaceExportButtons
                   disabled={isExportBusy || pages.length === 0}
                   onExport={onQuickExport}
@@ -1462,7 +1494,7 @@ export function WorkspaceCanvasHost({
           </div>
 
           {isDragging && (
-            <div className="fixed inset-0 z-50 bg-background/80 flex items-center justify-center">
+            <div className="fixed inset-0 z-[100] bg-background/80 flex items-center justify-center">
               <div className="text-xl text-primary font-medium flex items-center gap-3">
                 <Upload className="w-6 h-6" /> Drop images to add
               </div>

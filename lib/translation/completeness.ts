@@ -34,6 +34,41 @@ export function deduplicateTranslations(bubbles: TranslatedBubble[]): Translated
   return result;
 }
 
+/** Suppresses duplicate translations in the same bubble even when worded differently
+ *  (e.g., across overlapping adaptive slices or recovery passes). */
+export function deduplicateOverlappingTranslations(bubbles: TranslatedBubble[]): TranslatedBubble[] {
+  const result: TranslatedBubble[] = [];
+  for (const bubble of bubbles) {
+    if (bubble.deleted || bubble.isInvalidBox || !validBox(bubble.box) || !textOf(bubble)) {
+      result.push(bubble);
+      continue;
+    }
+    const bBox = bubble.box;
+    const bArea = area(bBox);
+    const index = result.findIndex((existing) => {
+      if (existing.deleted || existing.isInvalidBox || !validBox(existing.box) || !textOf(existing)) {
+        return false;
+      }
+      const eBox = existing.box;
+      const eArea = area(eBox);
+      const inter = overlap(eBox, bBox);
+      if (inter <= 0) return false;
+      const union = eArea + bArea - inter;
+      const iou = union > 0 ? inter / union : 0;
+      const minArea = Math.min(eArea, bArea);
+      const maxArea = Math.max(eArea, bArea);
+      const containment = minArea > 0 ? inter / minArea : 0;
+      return iou >= 0.45 || (containment >= 0.7 && maxArea / minArea <= 6);
+    });
+    if (index < 0) {
+      result.push(bubble);
+    } else if (manual(bubble) && !manual(result[index])) {
+      result[index] = bubble;
+    }
+  }
+  return result;
+}
+
 function covers(bubble: TranslatedBubble, target: number[]): boolean {
   if (bubble.isInvalidBox || !validBox(bubble.box)) return false;
   if (!bubble.deleted && !textOf(bubble)) return false;
@@ -128,11 +163,20 @@ export function findMissingTranslationRegions(bubbles: TranslatedBubble[], scope
 
 /** A recovered target was not adequately translated before, so the fresh result
  *  must not stack on the partial rendering that triggered the recovery. */
-function supersedes(candidate: TranslatedBubble, existing: TranslatedBubble): boolean {
+function supersedes(candidate: TranslatedBubble, existing: TranslatedBubble, targetBox?: number[]): boolean {
   if (existing.deleted || existing.isInvalidBox || manual(existing) || !textOf(existing)) return false;
   if (!validBox(existing.box) || !validBox(candidate.box)) return false;
   if (area(existing.box)/area(candidate.box) > 8) return false;
-  return overlap(existing.box,candidate.box!)/area(existing.box) >= .5;
+  if (overlap(existing.box,candidate.box!)/area(existing.box) >= .35) return true;
+  if (
+    targetBox &&
+    validBox(targetBox) &&
+    overlap(existing.box, targetBox) / area(existing.box) >= 0.5 &&
+    overlap(candidate.box!, targetBox) / area(candidate.box!) >= 0.5
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export async function recoverMissingTranslations(
@@ -154,9 +198,21 @@ export async function recoverMissingTranslations(
         !b.deleted && !!textOf(b) &&
         (target.fromSfx ? mostlyInsideCrop(b.box,target.box) : anchorsToTarget(b.box,target.box)) &&
         (withinTranslationScope(b.box,scope) ||
-          (target.fromSfx && outsideProtectedAreas(b.box,scope)))),combined.filter(b=>b.deleted));
+          (target.fromSfx && outsideProtectedAreas(b.box,scope)))),combined.filter(b=>b.deleted))
+        .filter((candidate) => {
+          if (!target.fromSfx || !validBox(candidate.box)) return true;
+          return !combined.some((existing) => {
+            if (existing.deleted || existing.isInvalidBox || !validBox(existing.box) || !textOf(existing)) {
+              return false;
+            }
+            const inter = overlap(existing.box, candidate.box!);
+            if (inter <= 0) return false;
+            const minArea = Math.min(area(existing.box), area(candidate.box!));
+            return minArea > 0 && inter / minArea >= 0.45;
+          });
+        });
       combined = deduplicateTranslations([
-        ...combined.filter(existing => !admitted.some(candidate => supersedes(candidate,existing))),
+        ...combined.filter(existing => !admitted.some(candidate => supersedes(candidate, existing, target.fromSfx ? undefined : target.box))),
         ...admitted,
       ]);
     } catch (error) {

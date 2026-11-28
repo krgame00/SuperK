@@ -86,6 +86,7 @@ export const wireBubbleSelectionAndMove = (deps: BubbleSelectionMoveDeps): {
   wrapper.addEventListener('mouseleave', () => { if (getSelectedBubble() !== wrapper) selectionFrame.style.outline = "none"; });
 
   let isDragging = false;
+  let hasDragged = false;
   let dragStartX = 0, dragStartY = 0;
   let initialBx = 0, initialBy = 0;
   let initialBw = 0, initialBh = 0;
@@ -111,6 +112,7 @@ export const wireBubbleSelectionAndMove = (deps: BubbleSelectionMoveDeps): {
     e.stopPropagation();
     setSelectedBubble(wrapper);
     isDragging = true;
+    hasDragged = false;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     initialBx = state.currentBx;
@@ -127,6 +129,10 @@ export const wireBubbleSelectionAndMove = (deps: BubbleSelectionMoveDeps): {
   wrapper.addEventListener('pointermove', (e) => {
     if (!isDragging) return;
     e.stopPropagation();
+    if (!hasDragged) {
+      if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) < 3) return;
+      hasDragged = true;
+    }
     pendingMovePointer = {clientX:e.clientX,clientY:e.clientY};
     if (pendingMoveFrame === null) pendingMoveFrame = window.requestAnimationFrame(() => {
       pendingMoveFrame = null;
@@ -140,15 +146,19 @@ export const wireBubbleSelectionAndMove = (deps: BubbleSelectionMoveDeps): {
     if (isDragging) {
       e.stopPropagation();
       cancelMovePreview();
-      applyMovePosition(e.clientX,e.clientY);
+      if (hasDragged) {
+        applyMovePosition(e.clientX,e.clientY);
+      }
       isDragging = false;
+      const moved = hasDragged;
+      hasDragged = false;
       try {
         wrapper.releasePointerCapture(e.pointerId);
       } catch {
         // ignore
       }
       // A selection click must leave legacy layout and adaptive styles untouched.
-      if (state.currentBx === initialBx && state.currentBy === initialBy) return;
+      if (!moved || (state.currentBx === initialBx && state.currentBy === initialBy)) return;
       // One final layout settles page-edge constraints for preview/export parity.
       renderBubble();
       saveAdjustment();

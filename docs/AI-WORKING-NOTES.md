@@ -5881,3 +5881,136 @@ Status: **VERIFIED WORKING (Applied on top of 173be43, full suite green, pushed 
   - ESLint (`npm run lint`): 0 errors / 4 warnings.
   - TypeScript (`npx tsc --noEmit`): exited 0.
   - Full vitest suite (`npx vitest run`): 2,452 passed / 1 skipped / 0 failed (296 files passed, 1 skipped).
+
+## Full-Screen Modals Z-Index Normalization (MaskEditor & Siblings Behind Header/Dock) — 2026-11-26
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, unit tests passed; pushed to origin/main and rebuilt standalone)**.
+
+- **Root cause**: `MaskEditor.tsx` and 8 other full-screen `fixed inset-0` modals/overlays still used `z-50`, placing them below `data-page-controls-dock` (`z-[55]`) and `<header>` (`z-[60]`). When `MaskEditor` opened, its top header and toolbar (`ภาพเดิม | ภาพที่คลีนแล้ว` / `AI ตรวจ/เทียบ Mask`) were covered by the workspace header, dock, and `PageReviewNotice`.
+- **Fix**: Normalized all remaining `fixed inset-0` modals/overlays (`MaskEditor.tsx`, `ExportReportModal.tsx`, `RemnantReviewPanel.tsx` whole-image & diagnostic modals, `SystemLogsModal.tsx`, `TranslationDiagnosticModal.tsx`, `GlossaryModal.tsx`, `WorkspaceModalsHost.tsx` confirm modal, `WorkspaceCanvasHost.tsx` drag-drop overlay) from `z-50` to `z-[100]` (`Z_LAYERS.modal`).
+
+## Responsive Inspector Bottom Sheet on Small Screens — 2026-11-26
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 55 editing/workspace Vitest files passed; standalone rebuilt)**.
+
+- **Root cause**: `workspace-inspector-panel` (`TextPropertiesPanel` + `WarpPanel` / `ImageLayerPanel`) rendered as a fixed right-side column (`right-2 top-14 max-h-[calc(100dvh-8.5rem)]`) even on narrow mobile viewports (`< 640px`), covering the selected speech bubble and floating canvas actions with no close button.
+- **Fix**:
+  - Updated `components/workspace/WorkspaceCanvasHost.tsx` so `workspace-inspector-panel` renders as a bottom sheet (`inset-x-2 bottom-16 max-h-[46dvh] z-[58]`) on `< sm` viewports while preserving the right-side dock (`sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-14`) on `sm:` and larger screens.
+  - Updated `components/editing/TextPropertiesPanel.tsx`, `components/editing/WarpPanel.tsx`, and `components/editing/ImageLayerPanel.tsx` to use `w-full sm:w-72` / `w-full sm:w-64` and added optional `onClose` buttons on `TextPropertiesPanel` and `ImageLayerPanel`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npm run lint`: 0 errors / 4 intentional warnings.
+  - `npx vitest run tests/editing/ tests/workspace/`: 55 passed / 0 failed (271 tests passed).
+
+## Text Selection Stutter & Global UI Jank Audit — 2026-11-26
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and targeted Vitest suites passed; standalone rebuilt)**.
+
+- **Root causes**:
+  1. `lib/overlay/bubbleMove.ts` initiated drag immediately on `pointerdown` with 0px threshold and called `applyMovePosition()` on `pointerup`, causing micro-jitter on simple selection clicks.
+  2. `lib/overlay/selectionChrome.ts` `stageObserver` scheduled `scheduleChromeSyncNow(12)` (12 consecutive layout/chrome sync frames) on container style/class mutations.
+  3. `lib/overlay/bubbleToolbar.ts` unconditionally rewrote `toolbar.style.zoom` and handle `style.zoom` on every `position()` call, forcing layout recalculation even when scale was unchanged.
+  4. `WorkspaceCanvasHost.tsx`, `PageViewer.tsx`, and `RemnantReviewPanel.tsx` used `transition-all` on large layout containers alongside stacked `backdrop-blur-md` layers inside `TextPropertiesPanel`, `WarpPanel`, and `ImageLayerPanel`.
+  5. `lib/overlay/bubbleEditor.ts` set `min-width: 320px` on the inline textarea, risking overflow on narrow mobile screens.
+- **Fix**:
+  - Added a 3px drag threshold (`hasDragged`) in `lib/overlay/bubbleMove.ts` before moving bubbles.
+  - Reduced `stageObserver` sync burst in `lib/overlay/selectionChrome.ts` from 12 frames to 2 frames.
+  - Guarded `style.zoom` updates in `lib/overlay/bubbleToolbar.ts` to only write when `chromeScale` changes.
+  - Changed `textarea` `min-width` from `320px` to `0` in `lib/overlay/bubbleEditor.ts`.
+  - Replaced `transition-all` on `WorkspaceCanvasHost.tsx`, `PageViewer.tsx`, and `RemnantReviewPanel.tsx` with targeted transitions (or removed on the inspector sheet) and removed redundant `backdrop-blur-md` from `TextPropertiesPanel.tsx`, `WarpPanel.tsx`, and `ImageLayerPanel.tsx`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npm run lint`: 0 errors / 4 intentional warnings.
+
+## Compact Bubble Quick-Toolbar Top Clearance — 2026-11-26
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 100 translationOverlay tests passed; standalone rebuilt)**.
+
+- **Root cause**: `lib/overlay/bubbleToolbar.ts` applied `bottomClearance` (`padY * chromeScale + 12 * chromeScale`) when placing the quick toolbar below compact bubbles, but placed it at `top - 10` when above the bubble, causing the toolbar to overlap the top-outset `nw` (rotate) and `ne` (scale) handles.
+- **Fix**: Added symmetric `topClearance` (`top - padY * chromeScale - 12 * chromeScale` when `isCompactBox`) for both `placeBelow` detection and `toolbarY` calculation in `lib/overlay/bubbleToolbar.ts`, and updated the compact-bubble assertion in `tests/cleaning/translationOverlay.test.ts`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet lib/overlay/bubbleToolbar.ts tests/cleaning/translationOverlay.test.ts`: exited 0.
+  - `npx vitest run tests/cleaning/translationOverlay.test.ts`: 100 passed / 0 failed.
+
+## Collapsed-by-Default Inspector with Manual Toggle Pill — 2026-11-26
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and inspector Vitest tests passed; standalone rebuilt)**.
+
+- **Behavior change**: By user request, the text/image inspector panel (`workspace-inspector-panel`) now stays collapsed by default (`isInspectorExpanded = false`) when selecting a bubble or image layer. A compact floating pill button (`data-testid="open-inspector-btn"`) appears instead so the user can open the full inspector panel on demand, and pressing `X` collapses the panel back to the pill without deselecting the bubble. Clicking the toolbar Warp button also expands the inspector and scrolls to `#warp-panel-section`.
+- **Files changed**: `components/workspace/WorkspaceCanvasHost.tsx`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet components/workspace/WorkspaceCanvasHost.tsx`: exited 0.
+  - `npx vitest run tests/workspace/WorkspaceCanvasHost.test.tsx tests/editing/TextPropertiesPanel.test.tsx`: 18 passed / 0 failed (2 files).
+
+## Action Handle Icon Centering Fix — 2026-11-26
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 100 translationOverlay tests passed; standalone rebuilt)**.
+
+- **Root cause**: `setChromeVisible(true)` in `lib/overlay/bubbleToolbar.ts` set `handle.style.display = "block"`, overriding the `display: flex; align-items: center; justify-content: center;` declared on each handle in `lib/overlay/bubbleResizeHandles.ts` and shifting the SVG icons to the top-left of the circular handle.
+- **Fix**: Updated `setChromeVisible` in `lib/overlay/bubbleToolbar.ts` to use `display: "flex"` when visible and added `box-sizing: border-box` on handles in `lib/overlay/bubbleResizeHandles.ts`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet lib/overlay/bubbleToolbar.ts lib/overlay/bubbleResizeHandles.ts`: exited 0.
+  - `npx vitest run tests/cleaning/translationOverlay.test.ts`: 100 passed / 0 failed.
+
+## Hide Canvas Overflow Badge & Remove PageReviewNotice Banner — 2026-11-26
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 108 overlay/workspace tests passed; standalone rebuilt)**.
+
+- **Changes**:
+  - Kept `.bubble-layout-overflow` hidden (`overflowNotice.hidden = true`) in `lib/translationOverlay.ts` so the orange "ข้อความล้นพื้นที่หน้า" badge no longer obscures manga artwork on the canvas while preserving `dataset.layoutOverflow` and `title`/`aria-label` metadata.
+  - Removed `<PageReviewNotice>` rendering from `components/workspace/WorkspaceCanvasHost.tsx` so the amber "หน้านี้มีจุดคลีนหรือคำแปลที่ต้องการการตรวจทาน" banner no longer occupies space above the canvas.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet lib/translationOverlay.ts components/workspace/WorkspaceCanvasHost.tsx tests/cleaning/translationOverlay.test.ts`: exited 0.
+  - `npx vitest run tests/cleaning/translationOverlay.test.ts tests/workspace/WorkspaceCanvasHost.test.tsx`: 108 passed / 0 failed (2 files).
+
+## Duplicate Bubble Prevention Across Slices & Recovery — 2026-11-26
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 21 completeness tests passed; standalone rebuilt)**.
+
+- **Root cause**:
+  1. `deduplicateTranslations` in `lib/translation/completeness.ts` only deduplicated bubbles when `textOf(existing) === textOf(bubble)` (exact text match), so differently worded translations from overlapping adaptive slices or recovery passes remained stacked inside the same balloon.
+  2. `supersedes` in `recoverMissingTranslations` required 50% overlap of `existing.box` and ignored whether both `existing` and `candidate` belonged to the same `target` region, while `fromSfx` tiles could re-admit overlapping candidates onto already-translated bubbles.
+- **Fix**:
+  - Added `deduplicateOverlappingTranslations` in `lib/translation/completeness.ts` (IoU >= 0.45 or containment >= 0.70 with area ratio <= 6) and wired it into `hooks/useTranslation.ts` for both adaptive slicing merges and primary translation deduplication.
+  - Updated `supersedes` in `lib/translation/completeness.ts` to replace partial/offset translations inside the same `target` box (overlap >= 0.35 or both >= 0.50 inside `targetBox`), and blocked `fromSfx` recovery candidates from stacking on existing translations (>= 0.45 overlap).
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet lib/translation/completeness.ts hooks/useTranslation.ts tests/translation/completeness.test.ts`: exited 0.
+  - `npx vitest run tests/translation/completeness.test.ts`: 21 passed / 0 failed.
+
+## Merge Remaining UI Collision Fixes from `superk-7faaa1a-pstack-ui-collision-fixes.zip` — 2026-11-27
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 37 Vitest tests passed; standalone rebuilt)**.
+
+- **Merged changes** (z-index `z-[100]` modal normalizations were already present; merged the 4 remaining collision fixes without overwriting newer work):
+  - `components/cleaning/RemnantReviewPanel.tsx`: changed left-docked offset from `xl:left-20` to `lg:left-20` so it clears `StudioToolbar` on `lg` screens (1024px–1279px).
+  - `components/editing/FindReplaceDialog.tsx`: changed `left-4` to `left-4 lg:left-20` to clear `StudioToolbar` and removed `backdrop-blur-md`.
+  - `components/editing/KeyboardShortcutsDialog.tsx`: changed `left-4` to `left-4 lg:left-20` to clear `StudioToolbar` and removed `backdrop-blur-md`.
+  - `components/workspace/WorkspaceCanvasHost.tsx`: shifted focus-mode quick-export button from `bottom-4` to `bottom-16` so it clears `PageZoomToolbar`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet components/cleaning/RemnantReviewPanel.tsx components/editing/FindReplaceDialog.tsx components/editing/KeyboardShortcutsDialog.tsx components/workspace/WorkspaceCanvasHost.tsx`: exited 0.
+  - `npx vitest run tests/cleaning/RemnantReviewPanel.docking.test.tsx tests/cleaning/RemnantReviewPanel.test.tsx tests/workspace/WorkspaceCanvasHost.test.tsx`: 37 passed / 0 failed (3 files).
+
+## Live Browser Verification & Collision Fixes — 2026-11-27
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, 37 Vitest tests, Next.js build, and live browser verification across 1280x800 / 1024x768 / 375x812 all passed)**.
+
+- **Issues found during live browser run (`http://127.0.0.1:3000`)**:
+  1. Desktop `open-inspector-btn` (`sm:top-14 sm:z-50`) sat underneath `data-page-controls-dock="top"` (`z-[55]`), causing clicks to deselect the bubble instead of opening the inspector.
+  2. `KeyboardShortcutsDialog` and `FindReplaceDialog` (`z-40`) sat below floating page nav arrows (`z-50`) at `1024x768`, allowing `<` to cover shortcut labels.
+  3. Expanded `RemnantReviewPanel` (`max-h-[calc(100vh-10.5rem)]`) extended into `PageZoomToolbar` and thumbnails at `1280x800`.
+  4. Mobile `open-inspector-btn` (`bottom-16`) overlapped the `"ซ่อนหน้าตัวอย่าง"` toggle and top edge of bottom thumbnails when expanded.
+- **Fixes applied**:
+  - `components/workspace/WorkspaceCanvasHost.tsx`: raised `open-inspector-btn` and `workspace-inspector-panel` to `z-[58]` across all breakpoints, positioned desktop pill/panel below the top dock (`sm:top-28` when expanded top dock, `sm:top-16` otherwise), and positioned mobile pill/sheet at `bottom-34`/`bottom-32` when thumbnails are open.
+  - `components/editing/KeyboardShortcutsDialog.tsx` & `components/editing/FindReplaceDialog.tsx`: raised `z-40` -> `z-[58]` and used `w-[calc(100vw-2rem)] sm:w-96`.
+  - `components/cleaning/RemnantReviewPanel.tsx`: tightened `maxHeightClass` (`max-h-[calc(100dvh-22rem)]` / `18.5rem` / `25rem`) and `innerListMaxHeightClass` (`26rem` / `22.5rem` / `29rem`) to clear `PageZoomToolbar` and bottom thumbnails; `workspace-inspector-panel` desktop `max-h` tightened to `calc(100dvh-21rem)` / `18rem` / `5.5rem`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet` on edited files: exited 0.
+  - `npx vitest run tests/cleaning/RemnantReviewPanel.docking.test.tsx tests/cleaning/RemnantReviewPanel.test.tsx tests/workspace/WorkspaceCanvasHost.test.tsx`: 37 passed / 0 failed.
+  - Live browser (`http://127.0.0.1:3000`): 0 uncaught console/page errors; desktop pill mouse click opens inspector without deselecting bubble; `KeyboardShortcutsDialog` & `FindReplaceDialog` clear `StudioToolbar` and `<` nav arrow at `1024x768`; expanded `RemnantReviewPanel` (`bottom=572px`) and `workspace-inspector-panel` (`bottom=576px`) clear `PageZoomToolbar` (`top=586px`); mobile (`375x812`) pill clears zoom bar (`18px`) and thumbnails (`19px`).
