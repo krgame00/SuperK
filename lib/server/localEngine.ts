@@ -71,6 +71,7 @@ const DEFAULT_PROBE_TIMEOUT_MS = 3_000;
  */
 export async function probeLocalEngine(options: {
   baseUrl: string;
+  apiKey?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<LocalProbeResult> {
@@ -97,8 +98,13 @@ export async function probeLocalEngine(options: {
   try {
     let response: Response;
     try {
+      const headers: Record<string, string> = {};
+      if (options.apiKey && options.apiKey.trim()) {
+        headers.Authorization = `Bearer ${options.apiKey.trim()}`;
+      }
       response = await fetchImpl(`${normalized}/models`, {
         method: "GET",
+        headers,
         cache: "no-store",
         signal: controller.signal,
       });

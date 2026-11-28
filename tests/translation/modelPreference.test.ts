@@ -68,10 +68,10 @@ describe("parseModelPreference", () => {
     expect(parseModelPreference(true)).toBeNull();
   });
 
-  it("ignores unknown keys inside the object (forward headroom)", () => {
+  it("preserves apiKey and ignores unknown keys inside the object (forward headroom)", () => {
     expect(
-      parseModelPreference({ engine: "local", baseUrl: "http://h:1", model: "m", apiKey: "k", numCtx: 8192 }),
-    ).toEqual({ engine: "local", baseUrl: "http://h:1/v1", model: "m" });
+      parseModelPreference({ engine: "local", baseUrl: "http://h:1", model: "m", apiKey: "k", numCtx: 8192, extraFutureFlag: true }),
+    ).toEqual({ engine: "local", baseUrl: "http://h:1/v1", model: "m", apiKey: "k" });
   });
 });
 

@@ -11,6 +11,7 @@ import { TARGET_LANGUAGES, resolveTargetLanguage, getAllowedThaiTokens, saveCust
 import { MANUAL_IMAGE_MODEL_IDS } from "@/lib/translation/imageModelChoices";
 import {
   AUTO_MODEL_PREFERENCE,
+  OPENAI_COMPATIBLE_PRESETS,
   isVisionModelName,
   normalizeLocalBaseUrl,
   type ModelPreference,
@@ -238,6 +239,9 @@ export function SettingsModal({
   const [localBaseUrlInput, setLocalBaseUrlInput] = useState(() =>
     modelPreference.engine === "local" ? modelPreference.baseUrl : DEFAULT_LOCAL_BASE_URL,
   );
+  const [localApiKeyInput, setLocalApiKeyInput] = useState(() =>
+    modelPreference.engine === "local" ? (modelPreference.apiKey ?? "") : "",
+  );
   const [localEngineStatus, setLocalEngineStatus] = useState<LocalEngineStatus>({ state: "idle" });
   const localProbeSeqRef = useRef(0);
   const [fontPickerOpen, setFontPickerOpen] = useState(false);
@@ -352,14 +356,15 @@ export function SettingsModal({
   const onModelPreferenceChangeRef = useRef(onModelPreferenceChange);
   onModelPreferenceChangeRef.current = onModelPreferenceChange;
 
-  const probeLocalEngineStatus = useCallback(async (rawBaseUrl: string) => {
+  const probeLocalEngineStatus = useCallback(async (rawBaseUrl: string, rawApiKey?: string) => {
     const seq = ++localProbeSeqRef.current;
     setLocalEngineStatus({ state: "checking" });
     try {
+      const trimmedKey = rawApiKey?.trim() || "";
       const response = await fetch("/api/translate/local-models", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baseUrl: rawBaseUrl }),
+        body: JSON.stringify({ baseUrl: rawBaseUrl, ...(trimmedKey ? { apiKey: trimmedKey } : {}) }),
       });
       const data = await response.json() as { ok?: boolean; models?: Array<{ id: string }>; error?: string };
       if (seq !== localProbeSeqRef.current) return;
@@ -388,26 +393,35 @@ export function SettingsModal({
   const commitLocalBaseUrl = () => {
     const normalized = normalizeLocalBaseUrl(localBaseUrlInput);
     if (!normalized) return;
-    if (modelPreference.engine !== "local" || modelPreference.baseUrl !== normalized) {
+    const trimmedKey = localApiKeyInput.trim();
+    const prevKey = modelPreference.engine === "local" ? (modelPreference.apiKey ?? "") : "";
+    if (
+      modelPreference.engine !== "local" ||
+      modelPreference.baseUrl !== normalized ||
+      prevKey !== trimmedKey
+    ) {
       onModelPreferenceChange({
         engine: "local",
         baseUrl: normalized,
         model: modelPreference.engine === "local" ? modelPreference.model : "",
+        ...(trimmedKey ? { apiKey: trimmedKey } : {}),
       });
     }
-    void probeLocalEngineStatus(normalized);
+    void probeLocalEngineStatus(normalized, trimmedKey);
   };
 
   const selectLocalPreference = () => {
     const normalized = normalizeLocalBaseUrl(localBaseUrlInput) ?? "";
+    const trimmedKey = localApiKeyInput.trim();
     onModelPreferenceChange({
       engine: "local",
       baseUrl: normalized,
       model: modelPreference.engine === "local" ? modelPreference.model : "",
+      ...(trimmedKey ? { apiKey: trimmedKey } : {}),
     });
     setModelPickerOpen(false);
     setModelSearch("");
-    if (normalized) void probeLocalEngineStatus(normalized);
+    if (normalized) void probeLocalEngineStatus(normalized, trimmedKey);
   };
 
   const loadGeminiCatalog = useCallback(async (force: boolean) => {
@@ -2206,6 +2220,28 @@ export function SettingsModal({
                     {localEngineStatus.state === "checking" ? "กำลังตรวจสอบ..." : "รีเฟรช"}
                   </button>
                 </div>
+                <div className="mb-1.5 flex flex-wrap gap-1">
+                  {OPENAI_COMPATIBLE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setLocalBaseUrlInput(preset.baseUrl);
+                        const trimmedKey = localApiKeyInput.trim();
+                        onModelPreferenceChange({
+                          engine: "local",
+                          baseUrl: preset.baseUrl,
+                          model: preset.defaultModel,
+                          ...(trimmedKey ? { apiKey: trimmedKey } : {}),
+                        });
+                        void probeLocalEngineStatus(preset.baseUrl, trimmedKey);
+                      }}
+                      className="rounded border border-surface-hover bg-background px-1.5 py-0.5 text-[10px] text-muted hover:border-primary/50 hover:text-foreground"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
                 <input
                   id="settings-local-base-url"
                   type="text"
@@ -2220,6 +2256,22 @@ export function SettingsModal({
                   }}
                   placeholder={DEFAULT_LOCAL_BASE_URL}
                   className="w-full rounded-md border border-surface-hover bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+                <input
+                  id="settings-local-api-key"
+                  type="password"
+                  aria-label="API Key สำหรับ OpenAI-Compatible Endpoint"
+                  value={localApiKeyInput}
+                  onChange={(event) => setLocalApiKeyInput(event.target.value)}
+                  onBlur={commitLocalBaseUrl}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      commitLocalBaseUrl();
+                    }
+                  }}
+                  placeholder="API Key (เว้นว่างได้สำหรับ Ollama / LM Studio)"
+                  className="mt-1.5 w-full rounded-md border border-surface-hover bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
                 />
                 <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted">
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${localStatusView.dot}`} />

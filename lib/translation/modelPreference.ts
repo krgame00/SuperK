@@ -1,7 +1,24 @@
 export type ModelPreference =
   | { engine: "auto" }
   | { engine: "gemini"; model: string }
-  | { engine: "local"; baseUrl: string; model: string };
+  | { engine: "local"; baseUrl: string; model: string; apiKey?: string };
+
+export interface OpenAICompatiblePreset {
+  id: string;
+  label: string;
+  baseUrl: string;
+  requiresApiKey: boolean;
+  defaultModel: string;
+}
+
+export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAICompatiblePreset[] = [
+  { id: "ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", requiresApiKey: false, defaultModel: "qwen3-vl:8b" },
+  { id: "lmstudio", label: "LM Studio", baseUrl: "http://127.0.0.1:1234/v1", requiresApiKey: false, defaultModel: "qwen2.5-vl-7b-instruct" },
+  { id: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", requiresApiKey: true, defaultModel: "google/gemma-4-31b-it:free" },
+  { id: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", requiresApiKey: true, defaultModel: "qwen-3.8-27b" },
+  { id: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1", requiresApiKey: true, defaultModel: "pixtral-12b-2409" },
+  { id: "nvidia", label: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1", requiresApiKey: true, defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
+] as const;
 
 /** What may appear on the wire: legacy string or canonical object. */
 export type ModelPreferenceWire = string | ModelPreference;
@@ -21,7 +38,13 @@ export function isVisionModelName(modelName: string): boolean {
     lower.includes("vision") ||
     lower.includes("llava") ||
     lower.includes("minicpm-v") ||
-    lower.includes("pixtral")
+    lower.includes("pixtral") ||
+    lower.includes("gemma-4") ||
+    lower.includes("gemma4") ||
+    lower.includes("gpt-4o") ||
+    lower.includes("grok-4") ||
+    lower.includes("claude-3") ||
+    lower.includes("claude-4")
   );
 }
 
@@ -64,7 +87,7 @@ export function parseModelPreference(raw: unknown): ModelPreference | null {
     return { engine: "gemini", model: trimmed };
   }
   if (typeof raw !== "object" || Array.isArray(raw)) return null;
-  const record = raw as { engine?: unknown; baseUrl?: unknown; model?: unknown };
+  const record = raw as { engine?: unknown; baseUrl?: unknown; model?: unknown; apiKey?: unknown };
   if (record.engine === "auto") return AUTO_MODEL_PREFERENCE;
   if (record.engine === "gemini") {
     const model = typeof record.model === "string" ? record.model.trim() : "";
@@ -73,10 +96,12 @@ export function parseModelPreference(raw: unknown): ModelPreference | null {
   }
   if (record.engine === "local") {
     const baseUrl = typeof record.baseUrl === "string" ? record.baseUrl : "";
+    const apiKey = typeof record.apiKey === "string" ? record.apiKey.trim() : "";
     return {
       engine: "local",
       baseUrl: baseUrl.trim() ? normalizeLocalBaseUrl(baseUrl) ?? "" : "",
       model: typeof record.model === "string" ? record.model.trim() : "",
+      ...(apiKey ? { apiKey } : {}),
     };
   }
   return null;

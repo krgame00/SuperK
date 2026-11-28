@@ -6,6 +6,7 @@ import { normalizeLocalBaseUrl } from "@/lib/translation/modelPreference";
 
 interface LocalModelsRequestBody {
   baseUrl?: string;
+  apiKey?: string;
 }
 
 export async function POST(req: Request) {
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
   }
   // "Daemon not found" is a successful status check with a negative result,
   // so both probe outcomes answer 200 and the UI reads ok/code.
-  const result = await probeLocalEngine({ baseUrl: raw });
+  const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : undefined;
+  const result = await probeLocalEngine({ baseUrl: raw, ...(apiKey ? { apiKey } : {}) });
   return NextResponse.json(result);
 }

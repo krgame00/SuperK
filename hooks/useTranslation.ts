@@ -48,6 +48,8 @@ import {
   writePersistedModelPreference,
   type ModelPreference,
 } from "@/lib/translation/modelPreference";
+import { canvasToBase64Async } from "@/lib/translation/canvasEncode";
+import { computeStopwatchSnapshot } from "@/lib/translation/stopwatch";
 import { invalidateQualityReview, isReviewCurrent, needsQualityReview, withReviewIdentity, type TranslationReview } from "@/lib/translation/qualityReview";
 import { undoManager } from "@/lib/undoManager";
 import { LANGUAGE_POLICY_VERSION, inspectTargetText, normalizeTargetTranslationPayload, formatOffendingCharacters, repairExcludedScriptText } from "@/lib/languagePolicy";
@@ -558,24 +560,8 @@ export function useTranslation({
     if (!isTranslatingAll || isTestRuntime) return;
 
     const timerId = window.setInterval(() => {
-      const now = Date.now();
-      const stopwatch = translationStopwatchRef.current;
-      const pageClockNow = stopwatch.pagePausedAt ?? now;
-      const pageElapsedMs = stopwatch.pageStartedAt > 0
-        ? Math.max(
-            0,
-            pageClockNow - stopwatch.pageStartedAt - stopwatch.pageExcludedMs,
-          )
-        : (stopwatch.lastPageDurationMs ?? 0);
-
-      setTranslateAllProgress((previous) => previous
-        ? {
-            ...previous,
-            elapsedMs: Math.max(0, now - stopwatch.batchStartedAt),
-            pageElapsedMs,
-            lastPageDurationMs: stopwatch.lastPageDurationMs,
-          }
-        : previous);
+      const snapshot = computeStopwatchSnapshot(translationStopwatchRef.current, Date.now());
+      setTranslateAllProgress((previous) => (previous ? { ...previous, ...snapshot } : previous));
     }, 250);
 
     return () => window.clearInterval(timerId);
@@ -1894,7 +1880,7 @@ async function compressImageForTranslation(
           try {
             // JPEG 0.95 keeps the crop visually lossless for the retry prompt
             // while cutting the upload payload ~60% vs PNG.
-            cropBase64 = crop.toDataURL("image/jpeg", 0.95).split(",")[1];
+            cropBase64 = await canvasToBase64Async(crop, "image/jpeg", 0.95);
           } finally {
             crop.width = 0;
             crop.height = 0;
@@ -2056,7 +2042,7 @@ async function compressImageForTranslation(
               throw new Error("Canvas 2D context is unavailable for Webtoon chunk slicing");
             }
             ctx.drawImage(imgEl, 0, chunk.sourceY, chunk.width, chunk.height, 0, 0, chunk.width, chunk.height);
-            const chunkBase64 = canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
+            const chunkBase64 = await canvasToBase64Async(canvas, "image/jpeg", 0.95);
             canvas.width = 0;
             canvas.height = 0;
             chunkSlices.push({ chunk, base64: chunkBase64 });
@@ -2155,7 +2141,7 @@ async function compressImageForTranslation(
               throw new Error("Canvas 2D context is unavailable for adaptive slicing");
             }
             ctx.drawImage(imgEl, slice.sx, slice.sy, slice.sWidth, slice.sHeight, 0, 0, slice.sWidth, slice.sHeight);
-            const sliceBase64 = canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
+            const sliceBase64 = await canvasToBase64Async(canvas, "image/jpeg", 0.95);
             canvas.width = 0;
             canvas.height = 0;
 
@@ -2721,7 +2707,7 @@ async function compressImageForTranslation(
           }
         }
         if (!enhancedBase64) {
-          enhancedBase64 = canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
+          enhancedBase64 = await canvasToBase64Async(canvas, "image/jpeg", 0.95);
           enhancedMime = "image/jpeg";
         }
         canvas.width = 0;

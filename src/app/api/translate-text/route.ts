@@ -105,6 +105,7 @@ export async function POST(req: Request) {
         targetLang,
         promptText,
         preference: parsedPreference,
+        apiKey: parsedPreference.apiKey || (typeof apiKey === "string" ? apiKey.trim() : ""),
         signal: req.signal,
       });
     }
@@ -220,11 +221,13 @@ async function handleLocalTextTranslate({
   targetLang,
   promptText,
   preference,
+  apiKey = "",
   signal,
 }: {
   targetLang?: string;
   promptText: string;
-  preference: { engine: "local"; baseUrl: string; model: string };
+  preference: { engine: "local"; baseUrl: string; model: string; apiKey?: string };
+  apiKey?: string;
   signal?: AbortSignal;
 }) {
   if (!preference.baseUrl || !preference.model) {
@@ -253,7 +256,7 @@ async function handleLocalTextTranslate({
       }>;
     }>({
       baseUrl: preference.baseUrl,
-      apiKey: "",
+      apiKey: preference.apiKey || apiKey,
       model: preference.model,
       payload,
       // A cold daemon may need to load the model into VRAM before the first token.

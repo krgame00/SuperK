@@ -937,7 +937,7 @@ async function handleLocalTranslate({
   policy?: Partial<TranslationPolicy>;
   glossary?: FlexibleGlossaryEntry[];
   pronounMatrix?: PronounRelation[];
-  preference: { engine: "local"; baseUrl: string; model: string };
+  preference: { engine: "local"; baseUrl: string; model: string; apiKey?: string };
   signal?: AbortSignal;
 }) {
   if (!preference.baseUrl || !preference.model) {
@@ -987,7 +987,7 @@ async function handleLocalTranslate({
       }>;
     }>({
       baseUrl: preference.baseUrl,
-      apiKey: "",
+      apiKey: preference.apiKey || "",
       model: preference.model,
       payload,
       // A cold daemon must load a multi-GB vision model into VRAM before the
