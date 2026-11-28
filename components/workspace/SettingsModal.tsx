@@ -8,10 +8,12 @@ import {
   mergePronounRelations,
 } from "@/lib/translation/pronounMatrix";
 import { TARGET_LANGUAGES, resolveTargetLanguage, getAllowedThaiTokens, saveCustomAllowedThaiTokens, removeAllowedThaiTokens } from "@/lib/languagePolicy";
-import { MANUAL_IMAGE_MODEL_IDS } from "@/lib/translation/imageModelChoices";
+import { MANUAL_IMAGE_MODEL_IDS, catalogModelMeta, isUnstableImageModel, type GeminiCatalogModelView } from "@/lib/translation/imageModelChoices";
 import {
   AUTO_MODEL_PREFERENCE,
+  joinApiKeySlots,
   OPENAI_COMPATIBLE_PRESETS,
+  splitApiKeySlots,
   isVisionModelName,
   normalizeLocalBaseUrl,
   type ModelPreference,
@@ -58,24 +60,6 @@ export interface WorkspaceTextStyle {
   categoryFonts?: Partial<Record<string, string>>;
 }
 
-interface GeminiCatalogModelView {
-  id: string;
-  displayName: string;
-  description?: string;
-  releaseChannel: "stable" | "preview" | "experimental";
-  availabilityCount: number;
-  totalKeys: number;
-  cooldownKeys: number;
-  status: "ready" | "partial_quota" | "quota_cooldown" | "high_demand" | "recovery";
-  overloadUntil?: number;
-  nextRetryAt?: number;
-  recoveryInFlight: boolean;
-  compatibility: {
-    text: "unverified" | "compatible" | "incompatible";
-    image: "unverified" | "compatible" | "incompatible";
-  };
-}
-
 interface GeminiCatalogView {
   owner: "user" | "server" | "mixed";
   source: "live" | "cache" | "bootstrap";
@@ -91,48 +75,6 @@ interface GeminiCatalogView {
     errorCode?: string;
   }>;
   models: GeminiCatalogModelView[];
-}
-
-function splitApiKeySlots(raw: string, limit = 10): string[] {
-  const safeLimit = Math.max(1, Math.floor(limit));
-  const values = raw
-    .split(/[,;\n]+/)
-    .map((value) => value.trim())
-    .filter(Boolean)
-    .slice(0, safeLimit);
-  return Array.from({ length: safeLimit }, (_, index) => values[index] ?? "");
-}
-
-function joinApiKeySlots(values: string[], limit = 10): string {
-  return values
-    .map((value) => value.trim())
-    .filter(Boolean)
-    .slice(0, Math.max(1, Math.floor(limit)))
-    .join(",");
-}
-
-const UNSTABLE_IMAGE_MODEL_IDS = new Set(["gemini-3.6-flash"]);
-
-function isUnstableImageModel(modelId: string): boolean {
-  return UNSTABLE_IMAGE_MODEL_IDS.has(modelId);
-}
-
-function catalogModelMeta(model: GeminiCatalogModelView): string {
-  const tags = [`${model.availabilityCount}/${model.totalKeys} Keys`];
-  const healthLabel: Record<GeminiCatalogModelView["status"], string> = {
-    ready: "Ready",
-    partial_quota: "Quota limited",
-    quota_cooldown: "Quota cooldown",
-    high_demand: "High demand",
-    recovery: "Recovery",
-  };
-  tags.push(healthLabel[model.status]);
-  if (model.releaseChannel !== "stable") tags.push(model.releaseChannel === "preview" ? "Preview" : "Experimental");
-  if (isUnstableImageModel(model.id)) tags.push("Experimental / Unstable");
-  if (model.compatibility.image === "compatible") tags.push("Compatible");
-  else if (model.compatibility.image === "incompatible") tags.push("Incompatible");
-  else tags.push("Unverified");
-  return tags.join(" · ");
 }
 
 export interface SettingsModalProps {

@@ -27,3 +27,46 @@ const UNVERIFIED_MANUAL_MODELS = new Set(["gemini-3.6-flash"]);
 export const MANUAL_IMAGE_MODEL_IDS: ReadonlySet<string> = new Set(
   FIXED_IMAGE_MODELS.filter((id) => !UNVERIFIED_MANUAL_MODELS.has(id)),
 );
+
+export interface GeminiCatalogModelView {
+  id: string;
+  displayName: string;
+  description?: string;
+  releaseChannel: "stable" | "preview" | "experimental";
+  availabilityCount: number;
+  totalKeys: number;
+  cooldownKeys: number;
+  status: "ready" | "partial_quota" | "quota_cooldown" | "high_demand" | "recovery";
+  overloadUntil?: number;
+  nextRetryAt?: number;
+  recoveryInFlight: boolean;
+  compatibility: {
+    text: "unverified" | "compatible" | "incompatible";
+    image: "unverified" | "compatible" | "incompatible";
+  };
+}
+
+const UNSTABLE_IMAGE_MODEL_IDS = new Set(["gemini-3.6-flash"]);
+
+export function isUnstableImageModel(modelId: string): boolean {
+  return UNSTABLE_IMAGE_MODEL_IDS.has(modelId);
+}
+
+export function catalogModelMeta(model: GeminiCatalogModelView): string {
+  const tags = [`${model.availabilityCount}/${model.totalKeys} Keys`];
+  const healthLabel: Record<GeminiCatalogModelView["status"], string> = {
+    ready: "Ready",
+    partial_quota: "Quota limited",
+    quota_cooldown: "Quota cooldown",
+    high_demand: "High demand",
+    recovery: "Recovery",
+  };
+  tags.push(healthLabel[model.status]);
+  if (model.releaseChannel !== "stable") tags.push(model.releaseChannel === "preview" ? "Preview" : "Experimental");
+  if (isUnstableImageModel(model.id)) tags.push("Experimental / Unstable");
+  if (model.compatibility.image === "compatible") tags.push("Compatible");
+  else if (model.compatibility.image === "incompatible") tags.push("Incompatible");
+  else tags.push("Unverified");
+  return tags.join(" · ");
+}
+

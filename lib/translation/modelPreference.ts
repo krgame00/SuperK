@@ -138,3 +138,22 @@ export function writePersistedModelPreference(pref: ModelPreference, storage?: P
     // for this session and simply will not survive a reload.
   }
 }
+
+export function splitApiKeySlots(raw: string, limit = 10): string[] {
+  const safeLimit = Math.max(1, Math.floor(limit));
+  const values = raw
+    .split(/[,;\n]+/)
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .slice(0, safeLimit);
+  return Array.from({ length: safeLimit }, (_, index) => values[index] ?? "");
+}
+
+export function joinApiKeySlots(values: string[], limit = 10): string {
+  return values
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .slice(0, Math.max(1, Math.floor(limit)))
+    .join(",");
+}
+
