@@ -1756,6 +1756,7 @@ async function compressImageForTranslation(
     return undefined;
   }, []);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Intentional: performTranslation stays unmemoized so every call reads live refs/state across the translation ladder; the dependent useCallback re-creating on each render is accepted. Do not wrap it in useCallback without re-testing the full ladder.
   const performTranslation = async (
     preparedPage: PreparedTranslationPage,
     pageUrl: string,
@@ -4167,6 +4168,7 @@ async function compressImageForTranslation(
       translationOperationLockRef.current = false;
       setIsRepairingBook(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Intentional: 'glossary' stays in this dependency list as a refresh trigger so book-repair results recompute when the glossary changes, even though the callback does not read it directly. Do not remove it.
   }, [
     allowPreviewModels,
     applyRepairEntries,

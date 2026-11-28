@@ -201,6 +201,7 @@ export function PageViewer({
   const prevViewLayoutRef = useRef(viewLayout);
   const [naturalDimensionsMap, setNaturalDimensionsMap] = useState<Record<string, { width: number; height: number }>>({});
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- useVirtualizer (TanStack Virtual) cannot be memoized by the React Compiler; it is used as-is intentionally and its output is consumed read-only.
   const virtualizer = useVirtualizer({
     count: pages.length,
     getScrollElement: () => listRef.current,

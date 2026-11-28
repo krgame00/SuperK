@@ -670,6 +670,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
         toast.error("เกิดข้อผิดพลาดในการกระจายฟอนต์", { id: toastId });
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Intentional: bubbleCacheRef is a stable ref whose identity never changes, so it is deliberately omitted from this dependency list. Do not add it.
     [pages, currentPageUrl, dirtyExportPagesRef, setActiveBubbles, markPageDirty],
   );
 
