@@ -5,8 +5,8 @@
 
 อัปเดตอัตโนมัติจากฐานข้อมูล ZCode ทุกครั้งที่ AI ตอบจบรอบ (ใหม่→เก่า, สูงสุด 120 รายการ) — แชตไหนหายจาก UI ให้ยก session id ในรายการนี้ให้ AI เพื่อกู้คืนเนื้อหาเต็มจากฐานข้อมูล
 
+- 28 พ.ย. 19:13 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "เป็นไงบ้าง"
 - 28 พ.ย. 00:32 · `d1a85620` · "บีบอัดขนาดไฟล์วิดีโอ VALORANT" · ✅ · ↳ "https://youtu.be/eSEgL5c8Z2o ตั้นแบบครับที่ผมอยากได้"
-- 23 พ.ย. 01:42 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ครบยัง"
 - 17 พ.ย. 22:31 · `2b8116b8` · "ทำต่อหน่อย" · ⚠️ · ↳ "ระบบตรวจ ai locel มันยังจับได้ไม่หมด และยังมีรอยจุดๆๆๆ เราพอจะแก้ได้ไหม [$pstack-poteto-mode](C:\\Users\\PC\\.zcode\\skills\\pstack-poteto-…"
 - 15 พ.ย. 01:40 · `2b7e562b` · "ทำให้ระบบตรวจดีขึ้นอีกได้ไหมครับ ยังจับได้ไม่ครบ" · ⚠️
 - 15 พ.ย. 01:03 · `be1b25f1` · "superk-ui-redesign-proto Project Session" · ⚠️ · ↳ "เราทำให้ระบบตรวจมันจับให้ได้หมดเลยได้ไหม พอมีวิธีไหม"
@@ -34,6 +34,18 @@
 กติกา: จบ session ไหนให้เพิ่ม entry ใหม่ **ด้านบนสุด** ของรายการ โดยระบุสิ่งที่ทำ หลักฐาน/ผลตรวจ สถานะ commit และลิงก์เอกสารละเอียดถ้ามี
 
 ---
+
+## รวม 5-phase upgrades จาก superk-c7bde73-pstack-5phase-upgrades-v2.zip (poteto-mode, merge playbook) — 2026-11-28
+
+### Status: **push แล้ว** commit `5e00160` (CI รอยืนยันตอนจด) — patch 13 ไฟล์จาก AI ภายนอก ตั้งบน c7bde73 ตรง HEAD พอดี รีวิวเจาะจุดก่อนรวมและจับบั๊กได้ 1 จุด
+
+- **เนื้อหา 5 เฟส:** (1) provider OpenAI-compatible: ModelPreference เพิ่ม apiKey + presets 6 ค่าย (Ollama/LM Studio/OpenRouter/Groq/Mistral/NVIDIA NIM) + ช่อง API key ใน SettingsModal + probeLocalEngine ส่ง Authorization Bearer (2) stopwatch extraction: computeStopwatchSnapshot แยกเป็น lib/translation/stopwatch.ts (3) async canvas encode: canvasToBase64Async ใช้ toBlob + jsdom guard + timeout race แทน toDataURL sync 4 จุดใน useTranslation (4) benchmark_detector.py ใหม่ใน ocr-service (โหมด --dir จริง + --smoke) (5) CI เพิ่ม node --check chrome-extension/*.js
+- **รีวิวเทียบโค้ดจริง:** ยืนยัน chrome-extension มี 6 js / ซิกเนเจอร์ detector 6/7 ตรง (_merge_adjacent_blocks, from_model_store, LetterboxTransform, refine_mask, PixelRect, RefinedMask.mask) / เจอบั๊กจริง `ModelStore(settings.model_dir)` ขาด arg manifest = TypeError ตอนรัน --dir — แก้เป็น `ModelStore(settings.model_dir, {})` พร้อมคอมเมนต์เหตุผล (TextDetector อ่าน ctd-fp16.onnx ตรงจาก model_dir จึง manifest ว่างปลอดภัย)
+- **จัดการชนกับงานยังไม่ commit:** useTranslation.ts มีงาน dedup ของ session 26-27 พ.ย. ปนอยู่ — สเตจเฉพาะ hunk ของ patch ด้วย sub-patch + hash-object และยืนยัน blob hash = dd802a7 ตรงกับที่ผู้แต่ง patch ประกาศ (byte-identical) งานเก่ายังคงอยู่ใน working tree ไม่หาย
+- **เหตุดิสก์ชั่วคราว:** ระหว่าง staging ไดรฟ์ F: สร้างไฟล์ใหม่ไม่ได้ทั้งไดรฟ์ (No such device, แก้ไขไฟล์เดิมยังได้) ค้าง ~10 นาทีแล้วหายเอง ไม่กระทบข้อมูล รายงานไว้ให้ผู้ใช้เฝ้าสังเกต
+- **pre-push guard จับเพิ่ม:** ruff E501 บรรทัด print ยาว 144 ใน benchmark — ตัดสตริงแล้ว amend ก่อน push สำเร็จ
+- **พิสูจน์:** tsc 0 / eslint warnings เดิม 2 (baseline ยืนยันด้วย lint ไฟล์ HEAD) / ruff clean / py_compile ผ่าน / node --check 6 ไฟล์ผ่าน / เทสต์ใหม่ 30 เคส / ครอบคลุม 181 ไฟล์ 1681 เคส / เต็มชุด **2464 ผ่าน 0 ล้ม** / madge gate เขียว
+- **หมายเหตุ:** ชื่อโมเดลใน presets (เช่น gemma-4, nemotron-3.5-super-vl) เป็น default สมมติจากผู้แต่ง patch แก้ได้ใน UI ไม่กระทบ logic
 
 ## แก้จัดระเบียบไม่ตรงบับเบิ้ลต้นฉบับ — balloon snap จากพิกเซลภาพ (poteto-mode, systematic debugging) — 2026-11-28
 
