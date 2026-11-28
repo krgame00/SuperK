@@ -5,7 +5,7 @@
 
 อัปเดตอัตโนมัติจากฐานข้อมูล ZCode ทุกครั้งที่ AI ตอบจบรอบ (ใหม่→เก่า, สูงสุด 120 รายการ) — แชตไหนหายจาก UI ให้ยก session id ในรายการนี้ให้ AI เพื่อกู้คืนเนื้อหาเต็มจากฐานข้อมูล
 
-- 28 พ.ย. 23:59 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ทำ Phase 2"
+- 29 พ.ย. 00:34 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ทำ Phase 3"
 - 28 พ.ย. 00:32 · `d1a85620` · "บีบอัดขนาดไฟล์วิดีโอ VALORANT" · ✅ · ↳ "https://youtu.be/eSEgL5c8Z2o ตั้นแบบครับที่ผมอยากได้"
 - 17 พ.ย. 22:31 · `2b8116b8` · "ทำต่อหน่อย" · ⚠️ · ↳ "ระบบตรวจ ai locel มันยังจับได้ไม่หมด และยังมีรอยจุดๆๆๆ เราพอจะแก้ได้ไหม [$pstack-poteto-mode](C:\\Users\\PC\\.zcode\\skills\\pstack-poteto-…"
 - 15 พ.ย. 01:40 · `2b7e562b` · "ทำให้ระบบตรวจดีขึ้นอีกได้ไหมครับ ยังจับได้ไม่ครบ" · ⚠️
@@ -34,6 +34,16 @@
 กติกา: จบ session ไหนให้เพิ่ม entry ใหม่ **ด้านบนสุด** ของรายการ โดยระบุสิ่งที่ทำ หลักฐาน/ผลตรวจ สถานะ commit และลิงก์เอกสารละเอียดถ้ามี
 
 ---
+
+## Wave 1 เริ่มแล้ว — MaskEditor Phase 1 + SettingsModal Phase 1 ลงแล้ว (poteto-mode, god-file split) — 2026-11-29
+
+### Status: **push แล้ว** MaskEditor P1 `6e4358d` + SettingsModal P1 `b04e71e` (CI `46172332622` success และ CI ของ `6e4358d` เขียว) — ตามกฎเหล็กข้อ 2 ทีละไฟล์ทีละเฟส
+
+- **MaskEditor Phase 1 (`6e4358d`):** pure canvas/brush helpers 12 ฟังก์ชัน (maskHasPixels, maskOverflow, normalizeDisplayMask, loadMaskImage, cloneImageData, canvasToBlob, interpolateBrushPoints, applyEditorBrushInPlace, applyEditorBrush, isExcludedPixel, hasExcludedPixels, hasRestorePixels, isRecoveredResult, encodeAuthorizedMask) ย้ายไป `lib/cleaning/maskCanvas.ts` (272 บรรทัด ทั้งหมด export) — MaskEditor 2,442 → **2,179** ตรวจชื่อโมดูลซ้ำก่อนสร้างตามแผน (maskUtils/maskEdits มีอยู่ ไม่ชน); เทสต์ MaskEditor 46/46
+- **SettingsModal Phase 1 (`b04e71e`):** splitApiKeySlots/joinApiKeySlots → lib/translation/modelPreference.ts (export), interface GeminiCatalogModelView + isUnstableImageModel + catalogModelMeta → lib/translation/imageModelChoices.ts — SettingsModal 2,926 → **2,868**
+- **บทเรียน:** ย้าย declaration ด้วย node script ต้อง normalize CRLF ก่อน (match บรรทัดล้มเหลวเงียบ ๆ เมื่อไฟล์ CRLF); splice แบบบรรทัดเสี่ยงมองข้าม export line ของ component — พิสูจน์ด้วย tsc ทุกรอบและคืนไฟล์จาก HEAD เมื่อเนื้อหาเสียหาย
+- **พิสูจน์:** tsc 0 / lint 0 / เทสต์ MaskEditor 46 + Settings suites เขียว / เต็มชุด **2503 ผ่าน 0 ล้ม** (productionWatchdog noise 1 เคส เดี่ยวผ่าน 9/9)
+- **ค้างของ Wave 1:** HeaderHost split (JSX ยังไม่แตะ), MaskEditor เฟส 2-3 (useMaskEditorCanvas + side panel), SettingsModal เฟส 2-3 (แยก section ตาม state + useSettingsForm) — รอ gate ผู้ใช้
 
 ## Wave 0 Phase 3 — batch orchestration ย้ายไป batchOrchestrator.ts พร้อมเกต cancel ผ่าน (poteto-mode, god-file split) — 2026-11-29
 
