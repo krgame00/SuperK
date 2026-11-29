@@ -33,6 +33,10 @@ import {
 import { readPageImageLayers } from "@/lib/editing/imageLayerStore";
 import { shouldReuseCachedTranslatedRender } from "@/lib/export/renderFreshness";
 import {
+  buildExportReportRowsData,
+  computeExportInputSignature,
+} from "@/lib/export/exportReportHelpers";
+import {
   getAskExportDirectory,
   getOrPickExportDirectory,
   isDirectoryPickerSupported,
@@ -202,26 +206,15 @@ export function useExportOrchestrator({
   const reportScanGenerationRef = useRef(0);
   const [pendingReadabilityTarget, setPendingReadabilityTarget] = useState<ReadabilityFinding | null>(null);
 
-  const buildExportReportRows = useCallback((): ExportReportRow[] => {
-    const inspected = inspectTranslatedPages?.() ?? [];
-    return pages.map((page, pageIndex) => {
-      const source = normalizePageExportSource(page.exportSource);
-      const info = source === "translated" ? inspected.find((item) => item.pageIndex === pageIndex) : undefined;
-      const cleaning = cleaningResultsByPage.get(page.url);
-      return {
-        pageIndex,
-        exportSource: source,
-        translated: Boolean(info),
-        totalBubbles: info?.total ?? 0,
-        contaminated: info?.contaminated ?? 0,
-        invalidBoxes: info?.invalidBoxes ?? 0,
-        pendingCleaning:
-          source === "original"
-            ? 0
-            : cleaning?.regions.filter((region) => region.status === "needs_review").length ?? 0,
-      };
-    });
-  }, [pages, inspectTranslatedPages, cleaningResultsByPage]);
+  const buildExportReportRows = useCallback(
+    (): ExportReportRow[] =>
+      buildExportReportRowsData({
+        pages,
+        inspectedPages: inspectTranslatedPages?.() ?? [],
+        cleaningResultsByPage,
+      }),
+    [pages, inspectTranslatedPages, cleaningResultsByPage],
+  );
 
   const scanReadabilityPage = useCallback(
     async (pageIndex: number): Promise<PageGeometryResult> => {
@@ -517,31 +510,17 @@ export function useExportOrchestrator({
 
   const exportInputSignature = useCallback(
     (pageUrl: string) =>
-      JSON.stringify([
-        pageTargetCacheRef.current.get(pageUrl),
-        bubbleCacheRef.current.get(pageUrl)?.map((b) => [
-          b.id,
-          b.box,
-          b.t ?? b.translated,
-          b.deleted,
-          b.hidden,
-          b.rotation,
-          b.isItalic ?? b.italic,
-          b.layoutAdjustment,
-          b.fontSizeMultiplier,
-          b.targetFontSize,
-          b.styleProfile?.bwContrastMode,
-          b.styleProfile?.fill,
-          b.styleProfile?.outline,
-          b.styleProfile?.hasOutline,
-          b.warp,
-        ]),
-        textStyleRef.current,
-        getCurrentRemnantReview?.(pageUrl, getExpectedRemnantEvidence(pageUrl))?.inspection.revisionKey,
-        getPageSourceRevision?.(pageUrl),
-        cleaningResultsByPage.get(pageUrl)?.sourceFingerprint,
-        cleaningResultsByPage.get(pageUrl)?.cleanUrl,
-      ]),
+      computeExportInputSignature({
+        pageTarget: pageTargetCacheRef.current.get(pageUrl),
+        bubbles: bubbleCacheRef.current.get(pageUrl),
+        textStyle: textStyleRef.current,
+        remnantRevisionKey: getCurrentRemnantReview?.(
+          pageUrl,
+          getExpectedRemnantEvidence(pageUrl),
+        )?.inspection.revisionKey,
+        pageSourceRevision: getPageSourceRevision?.(pageUrl),
+        cleaningResult: cleaningResultsByPage.get(pageUrl),
+      }),
     [
       pageTargetCacheRef,
       bubbleCacheRef,

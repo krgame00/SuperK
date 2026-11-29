@@ -6109,3 +6109,13 @@ Status: **VERIFIED WORKING (TypeScript, targeted ESLint, and 15 export Vitest fi
   - `npx tsc --noEmit`: exited 0.
   - `npx eslint --quiet tests/workspace/useExportOrchestratorCharacterization.test.tsx`: exited 0 (0 errors).
   - `npx vitest run tests/workspace/useExportOrchestratorCharacterization.test.tsx tests/workspace/useExportOrchestrator.test.tsx tests/export/`: 15 passed / 0 failed (107 tests passed).
+
+## `useExportOrchestrator` Phase 3 Pure Helpers Split (`superk-39c64d5-pstack-export-orchestrator-phase3-pure-helpers-v2.patch`) — 2026-11-29
+
+Status: **VERIFIED WORKING (TypeScript, targeted ESLint, and 15 export Vitest files / 107 tests passed; committed and pushed)**.
+
+- **Scope**: Applied `superk-39c64d5-pstack-export-orchestrator-phase3-pure-helpers-v2.patch` (`master-plan.md` Wave 2 §5.2), extracting pure export report helpers from `hooks/useExportOrchestrator.ts` into `lib/export/exportReportHelpers.ts`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet hooks/useExportOrchestrator.ts lib/export/exportReportHelpers.ts`: exited 0 (0 errors).
+  - `npx vitest run tests/workspace/useExportOrchestratorCharacterization.test.tsx tests/workspace/useExportOrchestrator.test.tsx tests/export/`: 15 passed / 0 failed (107 tests passed).
