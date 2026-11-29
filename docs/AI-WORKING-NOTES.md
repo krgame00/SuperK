@@ -6088,3 +6088,14 @@ Status: **VERIFIED WORKING (TypeScript, targeted ESLint, and 64 MaskEditor Vites
   - `npx tsc --noEmit`: exited 0.
   - `npx eslint --quiet components/cleaning/MaskEditor.tsx components/cleaning/maskEditor/`: exited 0 (0 errors).
   - `npx vitest run tests/cleaning/MaskEditorCanvasCharacterization.test.tsx tests/cleaning/MaskEditorAllButtons.test.tsx tests/cleaning/MaskEditor.test.tsx`: 64 passed / 0 failed (3 files).
+
+## WorkspaceCanvasHost Split (`superk-28d0ead-pstack-workspace-canvas-host-split-v2.patch`) — 2026-11-29
+
+Status: **VERIFIED WORKING (TypeScript, targeted ESLint, 53 Vitest tests, and 8/8 Playwright E2E tests passed; committed and pushed)**.
+
+- **Scope**: Applied `superk-28d0ead-pstack-workspace-canvas-host-split-v2.patch` (`master-plan.md` Wave 2 §5.1), splitting `components/workspace/WorkspaceCanvasHost.tsx` into 4 focused subcomponents under `components/workspace/canvas/` (`CanvasEmptyUploadState.tsx`, `CanvasFocusAndStatusBar.tsx`, `CanvasStudioInspectorDrawer.tsx`, `CanvasTopControlsBar.tsx`) while preserving DOM layer/z-index order.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet components/workspace/WorkspaceCanvasHost.tsx components/workspace/canvas/`: exited 0 (0 errors).
+  - `npx vitest run` on 7 workspace/pageViewer/remnant files: 53 passed / 0 failed.
+  - `npm run test:e2e`: 8 passed / 0 failed (`laptop-lg-1024` and `desktop-xl-1440`).

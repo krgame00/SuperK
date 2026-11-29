@@ -1,0 +1,125 @@
+"use client";
+
+import type { ReactElement } from "react";
+import { Loader2, Upload } from "lucide-react";
+import type { WorkspaceCanvasHostProps } from "../WorkspaceCanvasHost";
+
+export type CanvasEmptyUploadStateProps = Pick<
+  WorkspaceCanvasHostProps,
+  | "isDragging"
+  | "isImporting"
+  | "importStatusMessage"
+  | "onImageUpload"
+  | "savedSessionData"
+  | "onRestoreSavedSession"
+  | "onClearSavedSession"
+>;
+
+export function CanvasEmptyUploadState({
+  isDragging,
+  isImporting,
+  importStatusMessage,
+  onImageUpload,
+  savedSessionData,
+  onRestoreSavedSession,
+  onClearSavedSession,
+}: CanvasEmptyUploadStateProps): ReactElement {
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center w-full max-w-2xl px-4 gap-4">
+      {savedSessionData && (
+        <div
+          className={`w-full ${
+            savedSessionData.hasUnrecoverableSources
+              ? "bg-amber-500/10 border-amber-500/30"
+              : "bg-primary/10 border-primary/30"
+          } border rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left animate-in fade-in slide-in-from-top-2 duration-300`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="text-2xl">
+              {savedSessionData.hasUnrecoverableSources ? "⚠️" : "💾"}
+            </div>
+            <div>
+              <h4 className="text-sm font-semibold text-foreground">
+                {savedSessionData.hasUnrecoverableSources
+                  ? `พบข้อมูลคำแปลค้างไว้ (${savedSessionData.pages.length} หน้า) แต่รูปต้นฉบับหมดอายุ`
+                  : `พบงานแปลค้างไว้ล่าสุด (${savedSessionData.pages.length} หน้า)`}
+              </h4>
+              <p className="text-xs text-muted">
+                {savedSessionData.hasUnrecoverableSources
+                  ? "ระบบจำข้อมูลคำแปลและตำแหน่งบอลลูนไว้ แต่รูปต้นฉบับ session เดิมหมดอายุแล้ว กรุณานำเข้ารูปภาพใหม่เพื่อทำต่อ"
+                  : "ระบบจำสถานะคำแปลและรูปภาพเดิมไว้ สามารถดึงกลับมาทำต่อได้ทันที"}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => void onRestoreSavedSession()}
+              className="bg-primary text-primary-content hover:bg-primary-hover px-3.5 py-1.5 rounded-md text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              📂 คืนค่างานเดิม
+            </button>
+            <button
+              type="button"
+              onClick={onClearSavedSession}
+              className="bg-surface hover:bg-surface-hover text-muted hover:text-foreground border border-surface-hover px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
+            >
+              ล้างแล้วเริ่มใหม่
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`w-full aspect-video rounded-xl border border-dashed flex flex-col items-center justify-center transition-colors duration-200 ${
+          isDragging
+            ? "border-primary bg-primary/5"
+            : "border-surface-hover hover:border-muted"
+        }`}
+      >
+        {isImporting ? (
+          <div className="flex flex-col items-center justify-center p-6 gap-3 animate-in fade-in duration-150">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            <p className="text-foreground text-base font-medium">
+              {importStatusMessage || "กำลังนำเข้าไฟล์..."}
+            </p>
+            <p className="text-muted text-xs">
+              กรุณารอสักครู่ ระบบกำลังประมวลผลหน้ามังงะ
+            </p>
+          </div>
+        ) : (
+          <>
+            <Upload
+              className={`w-8 h-8 mb-4 ${
+                isDragging ? "text-primary" : "text-muted"
+              }`}
+            />
+            <p className="text-foreground text-lg mb-1 font-medium">
+              Drag & Drop manga pages
+            </p>
+            <p className="text-muted text-sm mb-6">
+              Support for Images, ZIP, CBZ, and PDF
+            </p>
+
+            <label
+              htmlFor="file-upload-input"
+              className="bg-surface hover:bg-surface-hover text-foreground px-6 py-2 rounded-md text-sm font-medium cursor-pointer transition-colors duration-150 border border-surface-hover focus-within:ring-2 focus-within:ring-primary focus-within:outline-none inline-flex items-center gap-2"
+            >
+              <span>เลือกไฟล์มังงะ (Browse Files)</span>
+              <input
+                id="file-upload-input"
+                type="file"
+                multiple
+                accept="image/*,.zip,.cbz,.pdf"
+                className="sr-only"
+                tabIndex={0}
+                disabled={isImporting}
+                onChange={onImageUpload}
+              />
+            </label>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
