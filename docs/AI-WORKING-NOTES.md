@@ -6046,3 +6046,15 @@ Status: **VERIFIED WORKING (TypeScript, ESLint, and SettingsModal/WorkspaceModal
   - `npx tsc --noEmit`: exited 0.
   - `npm run lint`: exited 0 (0 errors).
   - `npx vitest run` on `WorkspaceModalsHost.test.tsx` (6 passed) and `SettingsModal*.test.tsx` suite.
+
+## `useSettingsForm` Hook Extraction & CI Playwright E2E Job — 2026-11-29
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 15 Vitest files / 53 tests passed)**.
+
+- **Scope**:
+  - Applied `superk-c9cd403-pstack-use-settings-form.patch`: extracted form/focus/picker/Escape/font-hydration state from `components/workspace/SettingsModal.tsx` into `components/workspace/settings/useSettingsForm.ts` and added `tests/workspace/useSettingsForm.test.ts`.
+  - Applied `superk-c9cd403-pstack-ci-playwright-e2e.patch`: added `e2e` (`E2E (Playwright Chromium)`) job to `.github/workflows/ci.yml` running `npm run test:e2e` with artifact upload on failure.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npm run lint`: exited 0 (0 errors).
+  - `npx vitest run` on `useSettingsForm.test.ts`, `WorkspaceModalsHost.test.tsx`, and 13 `SettingsModal*.test.tsx` files: 15 passed / 0 failed (53 tests passed).

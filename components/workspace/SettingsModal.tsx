@@ -1,13 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { Power, X } from "lucide-react";
-import {
-  hydrateStoredCustomFonts,
-  listCustomFonts,
-  subscribeCustomFonts,
-  type CustomUploadedFont,
-} from "@/lib/customFonts";
 import {
   SettingsLanguageCards,
   SettingsWhitelistAndSfxSection,
@@ -20,6 +14,7 @@ import { SettingsGlossarySection } from "./settings/SettingsGlossarySection";
 import { SettingsPronounMatrixSection } from "./settings/SettingsPronounMatrixSection";
 import { SettingsAiModelSection } from "./settings/SettingsAiModelSection";
 import { SettingsSystemAndExportSection } from "./settings/SettingsSystemAndExportSection";
+import { useSettingsForm } from "./settings/useSettingsForm";
 import type { SettingsModalProps, WorkspaceTextStyle } from "./settings/types";
 
 export type { SettingsModalProps, WorkspaceTextStyle };
@@ -61,104 +56,26 @@ export function SettingsModal({
   onAutoExtractGlossary,
   onOpenLogs,
 }: SettingsModalProps): ReactElement | null {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const apiKeyInputRef = useRef<HTMLInputElement>(null);
-  const previousActiveElementRef = useRef<HTMLElement | null>(null);
-
-  const [customFonts, setCustomFonts] = useState<CustomUploadedFont[]>([]);
-  const [fontPickerOpen, setFontPickerOpen] = useState(false);
-  const [fontSearch, setFontSearch] = useState("");
-  const [modelPickerOpen, setModelPickerOpen] = useState(false);
-  const [modelSearch, setModelSearch] = useState("");
-  const [isShutdownComplete, setIsShutdownComplete] = useState(false);
-
-  useEffect(() => {
-    void hydrateStoredCustomFonts().then((fonts) => {
-      setCustomFonts(fonts);
-    });
-    return subscribeCustomFonts(() => {
-      void listCustomFonts().then((fonts) => {
-        setCustomFonts(fonts);
-      });
-    });
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) {
-      previousActiveElementRef.current = document.activeElement as HTMLElement | null;
-      if (focusApiKey) {
-        const focusFrame = window.requestAnimationFrame(() => {
-          apiKeyInputRef.current?.focus();
-          apiKeyInputRef.current?.select();
-        });
-        return () => window.cancelAnimationFrame(focusFrame);
-      }
-
-      closeRef.current?.focus();
-      return;
-    }
-
-    if (previousActiveElementRef.current) {
-      previousActiveElementRef.current.focus?.();
-      previousActiveElementRef.current = null;
-    }
-  }, [isOpen, focusApiKey]);
-
-  // Document-level Escape (checklist P1-4): the dialog's own onKeyDown only
-  // fires for events that bubble through the dialog subtree, so Escape could
-  // appear broken when focus sat in a picker or another nested control.
-  // Layered order: close an open picker first, then the modal.
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleDocumentEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      if (fontPickerOpen) {
-        setFontPickerOpen(false);
-        setFontSearch("");
-        return;
-      }
-      if (modelPickerOpen) {
-        setModelPickerOpen(false);
-        setModelSearch("");
-        return;
-      }
-      onClose();
-    };
-    document.addEventListener("keydown", handleDocumentEscape);
-    return () => document.removeEventListener("keydown", handleDocumentEscape);
-  }, [isOpen, fontPickerOpen, modelPickerOpen, onClose]);
-
-  const handleCloseModelPicker = useCallback(() => {
-    setModelPickerOpen(false);
-  }, []);
-
-  const handleCloseFontPicker = useCallback(() => {
-    setFontPickerOpen(false);
-  }, []);
-
-  const handleShutdownComplete = useCallback(() => {
-    setIsShutdownComplete(true);
-  }, []);
-
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Tab") return;
-
-    const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    );
-    if (!focusable?.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
+  const {
+    dialogRef,
+    closeRef,
+    apiKeyInputRef,
+    customFonts,
+    setCustomFonts,
+    fontPickerOpen,
+    setFontPickerOpen,
+    fontSearch,
+    setFontSearch,
+    modelPickerOpen,
+    setModelPickerOpen,
+    modelSearch,
+    setModelSearch,
+    isShutdownComplete,
+    handleCloseModelPicker,
+    handleCloseFontPicker,
+    handleShutdownComplete,
+    handleKeyDown,
+  } = useSettingsForm({ isOpen, focusApiKey, onClose });
 
   if (!isOpen) return null;
 
