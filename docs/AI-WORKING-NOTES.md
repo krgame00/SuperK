@@ -6036,3 +6036,13 @@ Status: **VERIFIED WORKING (ESLint and Playwright E2E 8/8 passed across 1024x768
 - **Verification Evidence**:
   - `npx eslint --quiet e2e/workspace.spec.mjs`: exited 0.
   - `npm run test:e2e`: 8 passed / 0 failed (9.1s across `laptop-lg-1024` and `desktop-xl-1440`).
+
+## SettingsModal Split Refactor (`superk-d6498c6-pstack-settings-modal-split-v2.patch`) — 2026-11-29
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and SettingsModal/WorkspaceModalsHost Vitest suites passed)**.
+
+- **Scope**: Split `components/workspace/SettingsModal.tsx` into 7 focused modules under `components/workspace/settings/` (`types.ts`, `SettingsAiModelSection.tsx`, `SettingsGlossarySection.tsx`, `SettingsLanguageAndRulesSection.tsx`, `SettingsPronounMatrixSection.tsx`, `SettingsSystemAndExportSection.tsx`, `SettingsTypographySection.tsx`).
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npm run lint`: exited 0 (0 errors).
+  - `npx vitest run` on `WorkspaceModalsHost.test.tsx` (6 passed) and `SettingsModal*.test.tsx` suite.
