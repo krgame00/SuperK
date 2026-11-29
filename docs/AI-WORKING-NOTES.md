@@ -6078,3 +6078,13 @@ Status: **VERIFIED WORKING (TypeScript, ESLint, and 64 MaskEditor Vitest tests p
   - `npx tsc --noEmit`: exited 0.
   - `npm run lint`: exited 0 (0 errors).
   - `npx vitest run tests/cleaning/MaskEditorCanvasCharacterization.test.tsx tests/cleaning/MaskEditor.test.tsx tests/cleaning/MaskEditorAllButtons.test.tsx`: 64 passed / 0 failed (3 files).
+
+## MaskEditor Phase 2 Canvas & AI Audit Hooks (`superk-926eb29-pstack-mask-editor-phase2-canvas-hook-v3.patch`) — 2026-11-29
+
+Status: **VERIFIED WORKING (TypeScript, targeted ESLint, and 64 MaskEditor Vitest tests passed; committed and pushed)**.
+
+- **Scope**: Applied `superk-926eb29-pstack-mask-editor-phase2-canvas-hook-v3.patch` extracting canvas state/refs/pointer/brush/zoom/pan/dilation/undo bindings into `components/cleaning/maskEditor/useMaskEditorCanvas.ts` and AI audit/whole-region review logic into `components/cleaning/maskEditor/useMaskEditorAiAudit.ts`, completing `master-plan.md` Wave 1 Phase 2.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npx eslint --quiet components/cleaning/MaskEditor.tsx components/cleaning/maskEditor/`: exited 0 (0 errors).
+  - `npx vitest run tests/cleaning/MaskEditorCanvasCharacterization.test.tsx tests/cleaning/MaskEditorAllButtons.test.tsx tests/cleaning/MaskEditor.test.tsx`: 64 passed / 0 failed (3 files).
