@@ -3,6 +3,7 @@ import { emitWorkspaceEvent, onWorkspaceEvent } from "@/lib/state/workspaceEvent
 import {
   getWorkspaceSetting,
   getWorkspaceSettingsSnapshot,
+  hasStoredWorkspaceSetting,
   resetWorkspaceSettingsCache,
   setWorkspaceSetting,
   subscribeWorkspaceSettings,
@@ -85,9 +86,42 @@ describe("workspaceSettingsStore", () => {
     expect(window.localStorage.getItem("manga_clean_toolbar_position")).toBe("top");
   });
 
-  it("clamps invalid parallelPages values back to default", () => {
-    window.localStorage.setItem("superk:parallel-pages", "999");
+  it("clamps parallelPages strictly to 1..5 with default 1", () => {
+    expect(hasStoredWorkspaceSetting("parallelPages")).toBe(false);
+    expect(getWorkspaceSetting("parallelPages")).toBe(1);
+
+    window.localStorage.setItem("superk:parallel-pages", "6");
     resetWorkspaceSettingsCache();
-    expect(getWorkspaceSetting("parallelPages")).toBe(2);
+    expect(getWorkspaceSetting("parallelPages")).toBe(1);
+
+    window.localStorage.setItem("superk:parallel-pages", "5");
+    resetWorkspaceSettingsCache();
+    expect(hasStoredWorkspaceSetting("parallelPages")).toBe(true);
+    expect(getWorkspaceSetting("parallelPages")).toBe(5);
+  });
+
+  it("supports live exportImageFormat values (jpg/png/webp/auto) and normalizes jpeg -> jpg", () => {
+    expect(getWorkspaceSetting("exportImageFormat")).toBe("jpg");
+    window.localStorage.setItem("superk:export-image-format", "auto");
+    resetWorkspaceSettingsCache();
+    expect(getWorkspaceSetting("exportImageFormat")).toBe("auto");
+
+    window.localStorage.setItem("superk:export-image-format", "jpeg");
+    resetWorkspaceSettingsCache();
+    expect(getWorkspaceSetting("exportImageFormat")).toBe("jpg");
+  });
+
+  it("dispatches aligned remnant-state and focus-candidate-region payloads via bus", () => {
+    const states: Array<{ open: boolean; side: "left" | "right" }> = [];
+    const focuses: Array<{ id: string; rect: { x: number; y: number; width: number; height: number } }> = [];
+    const u1 = onWorkspaceEvent("superk:remnant-state", (d) => states.push(d));
+    const u2 = onWorkspaceEvent("superk:focus-candidate-region", (d) => focuses.push(d));
+
+    emitWorkspaceEvent("superk:remnant-state", { open: true, side: "left" });
+    emitWorkspaceEvent("superk:focus-candidate-region", { id: "r1", rect: { x: 1, y: 2, width: 3, height: 4 } });
+    expect(states).toEqual([{ open: true, side: "left" }]);
+    expect(focuses).toEqual([{ id: "r1", rect: { x: 1, y: 2, width: 3, height: 4 } }]);
+    u1();
+    u2();
   });
 });

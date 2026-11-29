@@ -4,6 +4,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import JSZip from "jszip";
 import { jsPDF } from "jspdf";
+import { getWorkspaceSetting, hasStoredWorkspaceSetting, setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 import {
   convertExportBlobToFormat,
   exportImageBlob,
@@ -176,13 +177,11 @@ export function useExportOrchestrator({
   const exportFormatExplicitRef = useRef(false);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("superk:export-image-format");
-      if (saved === "jpg" || saved === "png" || saved === "webp" || saved === "auto") {
-        setExportImageFormatState(saved);
-        exportImageFormatRef.current = saved;
-      }
-    } catch {}
+    if (hasStoredWorkspaceSetting("exportImageFormat")) {
+      const saved = getWorkspaceSetting("exportImageFormat");
+      setExportImageFormatState(saved);
+      exportImageFormatRef.current = saved;
+    }
   }, []);
 
   const setExportImageFormat = useCallback((nextFormat: ExportImageFormat) => {
@@ -190,9 +189,7 @@ export function useExportOrchestrator({
     exportFormatExplicitRef.current = true;
     exportImageFormatRef.current = normalized;
     setExportImageFormatState(normalized);
-    try {
-      localStorage.setItem("superk:export-image-format", normalized);
-    } catch {}
+    setWorkspaceSetting("exportImageFormat", normalized);
   }, []);
 
   const [isExportReportOpen, setIsExportReportOpen] = useState(false);

@@ -6014,3 +6014,16 @@ Status: **VERIFIED WORKING (TypeScript, ESLint, 37 Vitest tests, Next.js build, 
   - `npx eslint --quiet` on edited files: exited 0.
   - `npx vitest run tests/cleaning/RemnantReviewPanel.docking.test.tsx tests/cleaning/RemnantReviewPanel.test.tsx tests/workspace/WorkspaceCanvasHost.test.tsx`: 37 passed / 0 failed.
   - Live browser (`http://127.0.0.1:3000`): 0 uncaught console/page errors; desktop pill mouse click opens inspector without deselecting bubble; `KeyboardShortcutsDialog` & `FindReplaceDialog` clear `StudioToolbar` and `<` nav arrow at `1024x768`; expanded `RemnantReviewPanel` (`bottom=572px`) and `workspace-inspector-panel` (`bottom=576px`) clear `PageZoomToolbar` (`top=586px`); mobile (`375x812`) pill clears zoom bar (`18px`) and thumbnails (`19px`).
+
+## Wave 2 State & Event Bus Migration (`superk-d6498c6-pstack-state-migration-wave2-v2.patch`) — 2026-11-29
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 50 Vitest files / 374 tests passed)**.
+
+- **Scope**:
+  - Migrated direct `window.dispatchEvent` / `window.addEventListener` calls in `RemnantReviewPanel.tsx`, `PageViewer.tsx`, `WorkspaceCanvasHost.tsx`, and `lib/overlay/selectionChrome.ts` onto `workspaceEventBus` (`emitWorkspaceEvent`, `onWorkspaceEvent`) and aligned `WorkspaceEventMap` payload types.
+  - Migrated `localStorage` accesses in `RemnantReviewPanel.tsx`, `hooks/useExportOrchestrator.ts`, `hooks/useTranslation.ts`, and `hooks/useWorkspaceToolbarView.ts` onto `workspaceSettingsStore`.
+  - Aligned `workspaceSettingsStore.ts` schema (`ExportImageFormat` `jpg/png/webp/auto` with `jpeg -> jpg` normalization, `parallelPages` default `1` clamped `1..5`, added `hasStoredWorkspaceSetting`) and updated `tests/state/workspaceState.test.ts` and `tests/workspace/useWorkspaceToolbarView.test.tsx`.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npm run lint`: exited 0 (0 errors).
+  - `npx vitest run tests/state/ tests/workspace/ tests/cleaning/RemnantReviewPanel.test.tsx tests/cleaning/RemnantReviewPanel.docking.test.tsx tests/cleaning/translationOverlay.test.ts`: 50 passed / 0 failed (374 tests passed).

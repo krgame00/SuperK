@@ -109,6 +109,7 @@ import {
 import { onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
 import {
   getWorkspaceSetting,
+  hasStoredWorkspaceSetting,
   setWorkspaceSetting,
   useWorkspaceSetting,
 } from "@/lib/state/workspaceSettingsStore";
@@ -453,15 +454,9 @@ export function useTranslation({
   );
 
   const [batchParallelPages, setBatchParallelPages] = useState<number>(() => {
-    try {
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("superk:parallel-pages");
-        if (saved) {
-          const parsed = parseInt(saved, 10);
-          if (parsed >= 1 && parsed <= 5) return parsed;
-        }
-      }
-    } catch {}
+    if (hasStoredWorkspaceSetting("parallelPages")) {
+      return getWorkspaceSetting("parallelPages");
+    }
     return parallelPages ?? 1;
   });
 
@@ -474,11 +469,7 @@ export function useTranslation({
     const clamped = Math.max(1, Math.min(5, count));
     batchParallelPagesRef.current = clamped;
     setBatchParallelPages(clamped);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("superk:parallel-pages", String(clamped));
-      } catch {}
-    }
+    setWorkspaceSetting("parallelPages", clamped);
   }, []);
 
   const autoLearnCandidates = useCallback((bubbles: TranslatedBubble[]) => {

@@ -1,4 +1,5 @@
 // Selection state and document-lifecycle wiring for the overlay. This unit
+import { emitWorkspaceEvent } from "../state/workspaceEventBus";
 // owns the selection facade (WeakMaps, highlight, chrome sync) and
 // registers its detach function in the overlay lifecycle registry.
 
@@ -37,8 +38,8 @@ export const createSelectionChrome = (deps: SelectionChromeDeps): SelectionChrom
     }
     selectedBubbleWrapper = wrapper;
     if (!wrapper) {
-      if (viewMode !== "offscreen" && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("superk:bubble-selected", { detail: null }));
+      if (viewMode !== "offscreen") {
+        emitWorkspaceEvent("superk:bubble-selected", null);
       }
       return;
     }
@@ -51,11 +52,10 @@ export const createSelectionChrome = (deps: SelectionChromeDeps): SelectionChrom
     const controls = chromeControlsByWrapper.get(wrapper);
     controls?.position();
     controls?.setVisible(true);
-    if (viewMode !== "offscreen" && typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("superk:bubble-selected", {
-          detail: selectedBubbleBridgeByWrapper.get(wrapper) ?? null,
-        }),
+    if (viewMode !== "offscreen") {
+      emitWorkspaceEvent(
+        "superk:bubble-selected",
+        selectedBubbleBridgeByWrapper.get(wrapper) ?? null,
       );
     }
   };

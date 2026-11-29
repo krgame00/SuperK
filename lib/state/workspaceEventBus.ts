@@ -5,16 +5,16 @@
  */
 
 export interface WorkspaceEventMap {
-  "superk:bubble-selected": { bubbleId?: string; [key: string]: unknown } | null;
+  "superk:bubble-selected": unknown;
   "superk:inspector-toggle": { isOpen: boolean };
   "superk:remnant-toggle": { open: boolean };
-  "superk:remnant-state": { hasFindings: boolean; openCount?: number };
+  "superk:remnant-state": { open: boolean; side: "left" | "right" };
   "superk:overlay-adjustments": { pageKey?: string; action?: "save" | "clear" };
   "superk:request-overlay-refresh": { pageUrl?: string } | undefined;
-  "superk:focus-candidate-region": { candidateId?: string; box?: number[] };
+  "superk:focus-candidate-region": { id: string; rect: { x: number; y: number; width: number; height: number } };
   "superk:model-preference": { engine: string; model?: string };
   "superk:sfx-policy": "ignore" | "preserve" | "translate";
-  "superk:export-image-format": "png" | "jpeg" | "webp";
+  "superk:export-image-format": "jpg" | "png" | "webp" | "auto";
   "superk:auto-proceed-review": boolean;
   "superk:auto-learn-glossary": boolean;
   "superk:auto-fit-contour": boolean;

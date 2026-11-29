@@ -1,6 +1,7 @@
 import { renderHook, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceToolbarView } from "@/hooks/useWorkspaceToolbarView";
+import { resetWorkspaceSettingsCache } from "@/lib/state/workspaceSettingsStore";
 
 vi.mock("@/lib/customFonts", () => ({
   hydrateStoredCustomFonts: vi.fn(),
@@ -30,6 +31,7 @@ describe("useWorkspaceToolbarView", () => {
       writable: true,
       configurable: true,
     });
+    resetWorkspaceSettingsCache();
     vi.clearAllMocks();
   });
 

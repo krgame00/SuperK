@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { hydrateStoredCustomFonts } from "@/lib/customFonts";
+import { getWorkspaceSetting, setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 import type { WorkspaceLayer } from "@/components/cleaning/CleaningToolbar";
 
 export type ViewLayout = "single" | "scroll";
@@ -27,29 +28,17 @@ export function useWorkspaceToolbarView(options: WorkspaceToolbarViewOptions = {
   const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition>("top");
   const [isToolbarCollapsed, setIsToolbarCollapsed] = useState(false);
 
-  // Restore toolbar preferences from localStorage and hydrate custom fonts from IndexedDB
+  // Restore toolbar preferences from central settings store and hydrate custom fonts
   useEffect(() => {
     void hydrateStoredCustomFonts();
-    try {
-      const savedPos = localStorage.getItem("manga_clean_toolbar_position");
-      if (savedPos === "top" || savedPos === "bottom") {
-        setToolbarPosition(savedPos);
-      }
-      const savedCollapsed = localStorage.getItem("manga_clean_toolbar_collapsed");
-      if (savedCollapsed !== null) {
-        setIsToolbarCollapsed(savedCollapsed === "true");
-      }
-    } catch {
-      // ignore localStorage errors (e.g. incognito/disabled)
-    }
+    setToolbarPosition(getWorkspaceSetting("cleanToolbarPosition"));
+    setIsToolbarCollapsed(getWorkspaceSetting("cleanToolbarCollapsed"));
   }, []);
 
   const toggleToolbarPosition = useCallback(() => {
     setToolbarPosition((prev) => {
       const next: ToolbarPosition = prev === "top" ? "bottom" : "top";
-      try {
-        localStorage.setItem("manga_clean_toolbar_position", next);
-      } catch {}
+      setWorkspaceSetting("cleanToolbarPosition", next);
       return next;
     });
   }, []);
@@ -57,9 +46,7 @@ export function useWorkspaceToolbarView(options: WorkspaceToolbarViewOptions = {
   const toggleToolbarCollapsed = useCallback(() => {
     setIsToolbarCollapsed((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem("manga_clean_toolbar_collapsed", String(next));
-      } catch {}
+      setWorkspaceSetting("cleanToolbarCollapsed", next);
       return next;
     });
   }, []);

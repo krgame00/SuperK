@@ -10,6 +10,8 @@ import type {
 } from "@/lib/cleaning/backgroundRemnantInspection";
 import { findRegionForCandidate } from "@/lib/cleaning/remnantReview";
 import type { CleaningRegion } from "@/lib/cleaning/types";
+import { emitWorkspaceEvent, onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
+import { getWorkspaceSetting, setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 
 export function isSevereFinding(candidate: RemnantCandidate): boolean {
   return (
@@ -122,13 +124,13 @@ export function RemnantReviewPanel({
   pageTranslationSuccess,
   onRetryTranslation,
 }: RemnantReviewPanelProps) {
-  const [side, setSide] = useState<"right" | "left">(() => {
-    try { return (localStorage.getItem("remnantPanelSide") as "right" | "left") || "right"; } catch { return "right"; }
-  });
+  const [side, setSide] = useState<"right" | "left">(() => getWorkspaceSetting("remnantPanelSide"));
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isBubbleSelected, setIsBubbleSelected] = useState(false);
   const effectiveSide = isInspectorOpen || isBubbleSelected ? "left" : side;
-  useEffect(() => { try { localStorage.setItem("remnantPanelSide", side); } catch {} }, [side]);
+  useEffect(() => {
+    setWorkspaceSetting("remnantPanelSide", side);
+  }, [side]);
   const [busyCandidateId, setBusyCandidateId] = useState<string | null>(null);
   const [bulkCleaningProgress, setBulkCleaningProgress] = useState<{
     current: number;
@@ -146,27 +148,23 @@ export function RemnantReviewPanel({
   }, [isInspectorOpen]);
 
   useEffect(() => {
-    const handleBubbleSelected = (e: Event) => {
-      const custom = e as CustomEvent;
-      if (custom.detail) {
+    const unsubBubble = onWorkspaceEvent("superk:bubble-selected", (detail) => {
+      if (detail) {
         setIsCollapsed(true);
         setIsBubbleSelected(true);
       } else {
         // selectionChrome dispatches detail: null when the selection clears.
         setIsBubbleSelected(false);
       }
-    };
-    const handleInspectorToggle = (e: Event) => {
-      const custom = e as CustomEvent;
-      if (custom.detail?.isOpen) {
+    });
+    const unsubInspector = onWorkspaceEvent("superk:inspector-toggle", (detail) => {
+      if (detail?.isOpen) {
         setIsCollapsed(true);
       }
-    };
-    window.addEventListener("superk:bubble-selected", handleBubbleSelected);
-    window.addEventListener("superk:inspector-toggle", handleInspectorToggle);
+    });
     return () => {
-      window.removeEventListener("superk:bubble-selected", handleBubbleSelected);
-      window.removeEventListener("superk:inspector-toggle", handleInspectorToggle);
+      unsubBubble();
+      unsubInspector();
     };
   }, []);
 
@@ -181,13 +179,7 @@ export function RemnantReviewPanel({
   const closeComparison = () => { setComparison(undefined); returnFocus.current?.focus(); };
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("superk:remnant-state", {
-          detail: { open: !isCollapsed, side: effectiveSide },
-        }),
-      );
-    }
+    emitWorkspaceEvent("superk:remnant-state", { open: !isCollapsed, side: effectiveSide });
   }, [isCollapsed, effectiveSide]);
   if (!inspection) return null;
 
@@ -311,16 +303,10 @@ export function RemnantReviewPanel({
 
   const handleSelectCandidate = (candidate: RemnantCandidate) => {
     setHighlightedCandidateId(candidate.id);
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("superk:focus-candidate-region", {
-          detail: {
-            id: candidate.id,
-            rect: candidate.rect,
-          },
-        }),
-      );
-    }
+    emitWorkspaceEvent("superk:focus-candidate-region", {
+      id: candidate.id,
+      rect: candidate.rect,
+    });
   };
 
   const handleCleanAllSevere = async () => {
@@ -419,11 +405,7 @@ export function RemnantReviewPanel({
             onClick={() => {
               // Claim the side panel: the canvas host hides the inspector
               // while this panel is expanded, and restores it on collapse.
-              window.dispatchEvent(
-                new CustomEvent("superk:remnant-toggle", {
-                  detail: { open: true },
-                }),
-              );
+              emitWorkspaceEvent("superk:remnant-toggle", { open: true });
               setIsCollapsed(false);
             }}
             className="inline-flex items-center gap-1 rounded-xl bg-primary/15 hover:bg-primary/25 active:scale-95 text-primary px-2.5 py-0.5 font-semibold text-xs transition-all cursor-pointer ml-1"

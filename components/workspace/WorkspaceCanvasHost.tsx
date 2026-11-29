@@ -38,6 +38,7 @@ import { ImageLayerPanel } from "@/components/editing/ImageLayerPanel";
 import { ImageLayerCanvas } from "@/components/editing/ImageLayerCanvas";
 import { loadImageLayersFromIndexedDB, readAllImageLayers, savePageImageLayers } from "@/lib/editing/imageLayerStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
+import { emitWorkspaceEvent, onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
 import { TextPropertiesPanel } from "@/components/editing/TextPropertiesPanel";
 import { TextLayerCanvas } from "@/components/editing/TextLayerCanvas";
 import { ColorMatchStatus } from "@/components/colorMatching/ColorMatchStatus";
@@ -351,34 +352,29 @@ export function WorkspaceCanvasHost({
 
   const [sidePanel, setSidePanel] = useState<"none" | "inspector" | "remnants">("none");
   useEffect(() => {
-    const handleBubbleSelected = (e: Event) => {
-      const custom = e as CustomEvent;
-      setSelectedBubbleBridge(custom.detail ?? null);
-      if (custom.detail) {
+    const unsubBubble = onWorkspaceEvent("superk:bubble-selected", (detail) => {
+      const bridge = (detail as typeof selectedBubbleBridge) ?? null;
+      setSelectedBubbleBridge(bridge);
+      if (bridge) {
         setSelectedImageLayerId(null);
         setSidePanel("inspector");
       }
-    };
-    const handleRemnantToggle = (e: Event) => {
-      const custom = e as CustomEvent;
-      if (custom.detail?.open) {
+    });
+    const unsubRemnant = onWorkspaceEvent("superk:remnant-toggle", (detail) => {
+      if (detail?.open) {
         setSidePanel("remnants");
       }
-    };
-    window.addEventListener("superk:bubble-selected", handleBubbleSelected);
-    window.addEventListener("superk:remnant-toggle", handleRemnantToggle);
+    });
     return () => {
-      window.removeEventListener("superk:bubble-selected", handleBubbleSelected);
-      window.removeEventListener("superk:remnant-toggle", handleRemnantToggle);
+      unsubBubble();
+      unsubRemnant();
     };
   }, []);
 
   useEffect(() => {
     const isOpen = Boolean((selectedBubbleBridge || selectedImageLayer) && isInspectorExpanded);
     onInspectorOpenChange?.(isOpen);
-    window.dispatchEvent(
-      new CustomEvent("superk:inspector-toggle", { detail: { isOpen } })
-    );
+    emitWorkspaceEvent("superk:inspector-toggle", { isOpen });
   }, [selectedBubbleBridge, selectedImageLayer, isInspectorExpanded, onInspectorOpenChange]);
 
   useEffect(() => {

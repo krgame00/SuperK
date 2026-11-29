@@ -3,7 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 export type SfxPolicy = "ignore" | "preserve" | "translate";
-export type ExportImageFormat = "png" | "jpeg" | "webp";
+export type ExportImageFormat = "jpg" | "png" | "webp" | "auto";
 export type ToolbarPosition = "top" | "bottom";
 export type RemnantPanelSide = "left" | "right";
 
@@ -22,12 +22,12 @@ export interface WorkspaceSettingsSnapshot {
 
 const DEFAULTS: WorkspaceSettingsSnapshot = {
   sfxPolicy: "ignore",
-  exportImageFormat: "png",
+  exportImageFormat: "jpg",
   autoProceedReview: false,
   autoLearnGlossary: true,
   autoFitContour: true,
   allowPreviewModels: false,
-  parallelPages: 2,
+  parallelPages: 1,
   cleanToolbarPosition: "top",
   cleanToolbarCollapsed: false,
   remnantPanelSide: "right",
@@ -57,7 +57,11 @@ const KEY_SPECS: { [K in keyof WorkspaceSettingsSnapshot]: KeySpec<K> } = {
   },
   exportImageFormat: {
     canonicalKey: "superk:export-image-format",
-    parse: (raw) => (raw === "png" || raw === "jpeg" || raw === "webp" ? raw : DEFAULTS.exportImageFormat),
+    parse: (raw) => {
+      if (raw === "jpg" || raw === "png" || raw === "webp" || raw === "auto") return raw;
+      if (raw === "jpeg") return "jpg";
+      return DEFAULTS.exportImageFormat;
+    },
     serialize: (v) => v,
   },
   autoProceedReview: {
@@ -86,9 +90,9 @@ const KEY_SPECS: { [K in keyof WorkspaceSettingsSnapshot]: KeySpec<K> } = {
     parse: (raw) => {
       if (!raw) return DEFAULTS.parallelPages;
       const n = Number.parseInt(raw, 10);
-      return Number.isFinite(n) && n >= 1 && n <= 8 ? n : DEFAULTS.parallelPages;
+      return Number.isFinite(n) && n >= 1 && n <= 5 ? n : DEFAULTS.parallelPages;
     },
-    serialize: (v) => String(v),
+    serialize: (v) => String(Math.max(1, Math.min(5, Math.round(v)))),
   },
   cleanToolbarPosition: {
     canonicalKey: "superk:clean-toolbar-position",
@@ -174,6 +178,12 @@ export function getWorkspaceSettingsSnapshot(): WorkspaceSettingsSnapshot {
     cachedSnapshot = hydrateSnapshot();
   }
   return cachedSnapshot;
+}
+
+export function hasStoredWorkspaceSetting<K extends keyof WorkspaceSettingsSnapshot>(
+  key: K,
+): boolean {
+  return readRawFromStorage(KEY_SPECS[key]) !== null;
 }
 
 export function getWorkspaceSetting<K extends keyof WorkspaceSettingsSnapshot>(

@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MaskLegend } from "@/components/cleaning/MaskLegend";
 import { PageZoomToolbar } from "@/components/workspace/PageZoomToolbar";
 import { usePageZoom } from "@/hooks/usePageZoom";
+import { emitWorkspaceEvent, onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
 import type { WorkspaceLayer } from "@/components/cleaning/CleaningToolbar";
 import { CompareSlider } from "@/components/workspace/CompareSlider";
@@ -323,7 +324,7 @@ export function PageViewer({
   // Notify translation overlay engine to re-attach whenever split view, comparison mode, or page changes
   useEffect(() => {
     const timer = setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("superk:request-overlay-refresh"));
+      emitWorkspaceEvent("superk:request-overlay-refresh");
     }, 40);
     return () => clearTimeout(timer);
   }, [isSplitView, activeComparisonMode, currentPage]);
@@ -348,10 +349,9 @@ export function PageViewer({
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const handleFocusCandidate = (e: Event) => {
-      const custom = e as CustomEvent<{ id: string; rect: PixelRect }>;
-      if (!custom.detail?.rect) return;
-      const { id, rect } = custom.detail;
+    const unsubFocus = onWorkspaceEvent("superk:focus-candidate-region", (detail) => {
+      if (!detail?.rect) return;
+      const { id, rect } = detail;
       setHighlightedRegion({ id, rect, pageIndex: currentPage });
 
       if (viewLayout === "scroll") {
@@ -367,11 +367,10 @@ export function PageViewer({
       timer = setTimeout(() => {
         setHighlightedRegion(null);
       }, 4000);
-    };
+    });
 
-    window.addEventListener("superk:focus-candidate-region", handleFocusCandidate);
     return () => {
-      window.removeEventListener("superk:focus-candidate-region", handleFocusCandidate);
+      unsubFocus();
       if (timer) clearTimeout(timer);
     };
   }, [viewLayout, currentPage, zoom]);
@@ -382,16 +381,11 @@ export function PageViewer({
   });
 
   useEffect(() => {
-    const handleRemnantState = (e: Event) => {
-      const custom = e as CustomEvent<{ open: boolean; side: "left" | "right" }>;
-      if (custom.detail) {
-        setRemnantPanelState(custom.detail);
+    return onWorkspaceEvent("superk:remnant-state", (detail) => {
+      if (detail) {
+        setRemnantPanelState(detail);
       }
-    };
-    window.addEventListener("superk:remnant-state", handleRemnantState);
-    return () => {
-      window.removeEventListener("superk:remnant-state", handleRemnantState);
-    };
+    });
   }, []);
 
   if (pages.length === 0) return null;
