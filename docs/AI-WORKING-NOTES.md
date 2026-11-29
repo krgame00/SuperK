@@ -6068,3 +6068,13 @@ Status: **VERIFIED WORKING (TypeScript, ESLint, and 55 MaskEditor Vitest tests p
   - `npx tsc --noEmit`: exited 0.
   - `npm run lint`: exited 0 (0 errors).
   - `npx vitest run tests/cleaning/MaskEditorAllButtons.test.tsx tests/cleaning/MaskEditor.test.tsx`: 55 passed / 0 failed (2 files).
+
+## MaskEditor Phase 2 Characterization (`superk-1cd0863-pstack-mask-editor-phase2-characterization-v2.patch`) — 2026-11-29
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 64 MaskEditor Vitest tests passed; committed and pushed)**.
+
+- **Scope**: Applied `superk-1cd0863-pstack-mask-editor-phase2-characterization-v2.patch` adding `tests/cleaning/MaskEditorCanvasCharacterization.test.tsx` (9 tests covering stroke -> mask RGBA state & region clamping, undo/redo + statusMessage binding, dilation radius persistence across regions, and zoom/pan clamping 0.5–4.0 + resetZoom) per `master-plan.md` Wave 1 Phase 2 Step 1.
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npm run lint`: exited 0 (0 errors).
+  - `npx vitest run tests/cleaning/MaskEditorCanvasCharacterization.test.tsx tests/cleaning/MaskEditor.test.tsx tests/cleaning/MaskEditorAllButtons.test.tsx`: 64 passed / 0 failed (3 files).
