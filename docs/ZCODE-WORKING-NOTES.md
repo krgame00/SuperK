@@ -5,7 +5,7 @@
 
 อัปเดตอัตโนมัติจากฐานข้อมูล ZCode ทุกครั้งที่ AI ตอบจบรอบ (ใหม่→เก่า, สูงสุด 120 รายการ) — แชตไหนหายจาก UI ให้ยก session id ในรายการนี้ให้ AI เพื่อกู้คืนเนื้อหาเต็มจากฐานข้อมูล
 
-- 29 พ.ย. 00:34 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "ทำ Phase 3"
+- 29 พ.ย. 01:01 · `d71f1811` · "ไปแก้ต่อหน่อยครับ แต่ห้ามดูภาพเดิม" · ✅ · ↳ "[$poteto-mode](F:\\Projects\\manga-translator\\.agents\\skills\\poteto-mode\\SKILL.md) เริ่ม Wave 1"
 - 28 พ.ย. 00:32 · `d1a85620` · "บีบอัดขนาดไฟล์วิดีโอ VALORANT" · ✅ · ↳ "https://youtu.be/eSEgL5c8Z2o ตั้นแบบครับที่ผมอยากได้"
 - 17 พ.ย. 22:31 · `2b8116b8` · "ทำต่อหน่อย" · ⚠️ · ↳ "ระบบตรวจ ai locel มันยังจับได้ไม่หมด และยังมีรอยจุดๆๆๆ เราพอจะแก้ได้ไหม [$pstack-poteto-mode](C:\\Users\\PC\\.zcode\\skills\\pstack-poteto-…"
 - 15 พ.ย. 01:40 · `2b7e562b` · "ทำให้ระบบตรวจดีขึ้นอีกได้ไหมครับ ยังจับได้ไม่ครบ" · ⚠️
@@ -34,6 +34,15 @@
 กติกา: จบ session ไหนให้เพิ่ม entry ใหม่ **ด้านบนสุด** ของรายการ โดยระบุสิ่งที่ทำ หลักฐาน/ผลตรวจ สถานะ commit และลิงก์เอกสารละเอียดถ้ามี
 
 ---
+
+## Wave 1 HeaderHost split จบครบ 2 เฟส — จับบั๊กสคริปต์ย้าย 2 จุด (poteto-mode, god-file split) — 2026-11-29
+
+### Status: **push แล้ว** Phase 1 `fcbc97d` (MobileMenuDrawer) + Phase 2 `5268403` (5 subcomponents) — WorkspaceHeaderHost.tsx 1,063 → **388** บรรทัด เป้า < 500 ของแผนผ่าน
+
+- **ของที่ย้าย (verbatim พิสูจน์ byte-per-line):** เฟส 1 = mobile menu drawer 392 บรรทัด → `components/workspace/header/MobileMenuDrawer.tsx` (511 บรรทัด รวม formatStopwatchTime ที่ย้ายมาพร้อม re-export คง path เดิมที่ useTranslationWorkspaceCoordinator + เทสต์ import); เฟส 2 = HeaderSaveStatus (44), DesktopEmptyStateControls (16), DesktopUtilitiesGroup (161), DesktopPrimaryActions (85), MobileHeaderControls (71) ใน `header/` ทั้งหมด รับ props ชุดเดิมผ่าน `Pick<WorkspaceHeaderHostProps, ...>` ชื่อ prop ไม่เปลี่ยนตามกฎแผน ส่วน handleUndo/handleRedo คงอยู่ใน host แล้วส่งผ่าน (เลี่ยง duplicate undoManager+toast logic)
+- **บั๊กที่จับได้ระหว่างงาน (พิสูจน์ว่าเกตทำงานจริง):** (1) ตัด anchor ผิดครั้งแรกที่ `</>,` มี comma ต่อท้าย (fragment ของ createPortal) จับด้วย assertEq ของสคริปต์ก่อนเขียนไฟล์ (2) slice ของเฟส 2 ตก `) : (` หนึ่งบรรทัด (off-by-one anchor 314) tsc จับ (3) **slice โลโก้ 231-245 หลุดจาก host ทั้งก้อน** tsc ผ่านเพราะ JSX ไม่อ้างอิงตัวแปร แต่เทสต์ empty-state (SuperK Logo) ล้มแบบ deterministic เฉพาะรวม 3 ไฟล์ ตอนแรกหน้าตาเหมือน noise ตระกูลเดิม รีบไล่ DOM dump เจอ `<div .../>` ว่างเปล่า จึงแก้ — บทเรียน เทสต์ล้มซ้ำจุดเดียวถือว่า deterministic จนพิสูจน์ได้ว่าเป็น noise และ structural check ต้องครอบ "ส่วนที่คงอยู่" ไม่ใช่เฉพาะก้อนที่ย้าย (เพิ่ม sweep ทุก className/aria-label/handler line ข้ามชุดไฟล์ 42+15+handler ครบ)
+- **พิสูจน์:** tsc 0 / lint 0 / WorkspaceHeaderHost 12 + Docking 2 + useWorkspaceController 4 = 18/18 / เต็มชุด **2501 ผ่าน 0 ล้ม 4 skipped** (skip ทั้งหมดเป็นเงื่อนไขสภาพแวดล้อม cbzCorpus ต้อง SUPERK_BENCH_FOLDER + live service :8765/:3000 ยืนยันจาก skipIf/ctx.skip ในโค้ด ไม่เกี่ยว split) / e2e **8/8** บนเบราว์เซอร์จริงรวมเกต z-layer (Settings modal เหนือ header) ที่แผนห้ามถอย / ตัวเลข 2503→2501 = 2 เทสต์ live-service เปลี่ยนเป็น skip เพราะเซอร์วิสไม่ได้รัน
+- **ค้าง Wave 1:** MaskEditor เฟส 2-3 (useMaskEditorCanvas + side panel), SettingsModal เฟส 2-3 (แยก section + useSettingsForm) — HeaderHost เสร็จสมบูรณ์ รอผู้ใช้เปิดหน้าจริงดู screenshot รอบเดียวตามแผน (เกต e2e แทนตาได้แล้วแต่ผู้ใช้ควรเห็นเองรอบหนึ่ง)
 
 ## Wave 1 เริ่มแล้ว — MaskEditor Phase 1 + SettingsModal Phase 1 ลงแล้ว (poteto-mode, god-file split) — 2026-11-29
 
