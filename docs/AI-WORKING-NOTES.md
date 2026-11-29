@@ -6027,3 +6027,12 @@ Status: **VERIFIED WORKING (TypeScript, ESLint, and 50 Vitest files / 374 tests 
   - `npx tsc --noEmit`: exited 0.
   - `npm run lint`: exited 0 (0 errors).
   - `npx vitest run tests/state/ tests/workspace/ tests/cleaning/RemnantReviewPanel.test.tsx tests/cleaning/RemnantReviewPanel.docking.test.tsx tests/cleaning/translationOverlay.test.ts`: 50 passed / 0 failed (374 tests passed).
+
+## E2E Spec Hardening (`superk-d6498c6-pstack-e2e-spec-hardening.patch`) — 2026-11-29
+
+Status: **VERIFIED WORKING (ESLint and Playwright E2E 8/8 passed across 1024x768 and 1440x900)**.
+
+- **Scope**: Applied `superk-d6498c6-pstack-e2e-spec-hardening.patch` to `e2e/workspace.spec.mjs`, replacing conditional `isVisible()` skips in Tests 3 and 4 with strict `toBeVisible()` assertions and explicitly revealing the Focus Mode toolbar (`แสดงแถบเครื่องมือคลีน (Ctrl+B)`) so Quick Export vs `PageZoomToolbar` non-overlap is always tested.
+- **Verification Evidence**:
+  - `npx eslint --quiet e2e/workspace.spec.mjs`: exited 0.
+  - `npm run test:e2e`: 8 passed / 0 failed (9.1s across `laptop-lg-1024` and `desktop-xl-1440`).

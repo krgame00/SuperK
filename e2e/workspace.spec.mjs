@@ -29,7 +29,7 @@ test.describe("SuperK Workspace Real-Browser UI & Layout Invariants", () => {
     const dialog = page.getByRole("dialog").first();
     await expect(dialog).toBeVisible();
 
-    // Hit-test the top area of the modal to prove the z-[60] header never intercepts clicks
+    // Hit-test the top area of the modal to prove the Workspace header never intercepts clicks
     const box = await dialog.boundingBox();
     expect(box).not.toBeNull();
     const topElementIsInsideDialog = await page.evaluate(
@@ -56,19 +56,25 @@ test.describe("SuperK Workspace Real-Browser UI & Layout Invariants", () => {
 
     await expect(page.locator("#pageContainer img")).toBeVisible();
 
-    // Open Keyboard Shortcuts dialog (Shift+?) or toolbar button and verify zero overlap with StudioToolbar
-    const shortcutsBtn = page.getByRole("button", { name: /คีย์ลัด|Shortcuts/i }).first();
-    if (await shortcutsBtn.isVisible()) {
-      await shortcutsBtn.click();
-      const shortcutsDialog = page.getByRole("dialog", { name: /คีย์ลัด/i });
-      await expect(shortcutsDialog).toBeVisible();
+    // StudioToolbar is visible on both lg (1024px) and xl (1440px) projects — assert strictly (no silent skip)
+    const studioToolbar = page.getByLabel("แถบเครื่องมือสตูดิโอ");
+    await expect(studioToolbar).toBeVisible();
 
-      const toolbarBox = await shortcutsBtn.boundingBox();
-      const dialogBox = await shortcutsDialog.boundingBox();
-      expect(rectsOverlap(toolbarBox, dialogBox)).toBe(false);
+    const shortcutsBtn = studioToolbar.getByRole("button", { name: "ดูคีย์ลัด" });
+    await expect(shortcutsBtn).toBeVisible();
+    await shortcutsBtn.click();
 
-      await page.keyboard.press("Escape");
-    }
+    const shortcutsDialog = page.getByRole("dialog", { name: /คีย์ลัด/i });
+    await expect(shortcutsDialog).toBeVisible();
+
+    const toolbarBox = await studioToolbar.boundingBox();
+    const dialogBox = await shortcutsDialog.boundingBox();
+    expect(toolbarBox).not.toBeNull();
+    expect(dialogBox).not.toBeNull();
+    expect(rectsOverlap(toolbarBox, dialogBox)).toBe(false);
+
+    await page.keyboard.press("Escape");
+    await expect(shortcutsDialog).toBeHidden();
   });
 
   test("4. Focus Mode keeps Quick Export and PageZoomToolbar non-overlapping", async ({ page }) => {
@@ -81,14 +87,21 @@ test.describe("SuperK Workspace Real-Browser UI & Layout Invariants", () => {
     });
     await expect(page.locator("#pageContainer img")).toBeVisible();
 
-    // Toggle Focus Mode via 'F' shortcut
+    // Enter Focus Mode and reveal the Focus toolbar so Quick Export mounts
     await page.keyboard.press("f");
-    const zoomInBtn = page.getByRole("button", { name: /ขยาย|Zoom in/i }).first();
-    const exportBtn = page.getByRole("button", { name: /ส่งออก|Export/i }).first();
-    if ((await zoomInBtn.isVisible()) && (await exportBtn.isVisible())) {
-      const zoomBox = await zoomInBtn.boundingBox();
-      const exportBox = await exportBtn.boundingBox();
-      expect(rectsOverlap(zoomBox, exportBox)).toBe(false);
-    }
+    const showFocusToolbarBtn = page.getByRole("button", { name: "แสดงแถบเครื่องมือคลีน (Ctrl+B)" });
+    await expect(showFocusToolbarBtn).toBeVisible();
+    await showFocusToolbarBtn.click();
+
+    const zoomInBtn = page.getByRole("button", { name: "ซูมเข้า" });
+    const exportRegion = page.getByLabel("ตัวเลือกการส่งออก");
+    await expect(zoomInBtn).toBeVisible();
+    await expect(exportRegion).toBeVisible();
+
+    const zoomBox = await zoomInBtn.boundingBox();
+    const exportBox = await exportRegion.boundingBox();
+    expect(zoomBox).not.toBeNull();
+    expect(exportBox).not.toBeNull();
+    expect(rectsOverlap(zoomBox, exportBox)).toBe(false);
   });
 });
