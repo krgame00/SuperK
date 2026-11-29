@@ -6058,3 +6058,13 @@ Status: **VERIFIED WORKING (TypeScript, ESLint, and 15 Vitest files / 53 tests p
   - `npx tsc --noEmit`: exited 0.
   - `npm run lint`: exited 0 (0 errors).
   - `npx vitest run` on `useSettingsForm.test.ts`, `WorkspaceModalsHost.test.tsx`, and 13 `SettingsModal*.test.tsx` files: 15 passed / 0 failed (53 tests passed).
+
+## MaskEditor Phase 3 Panels Split (`superk-cf82e03-pstack-mask-editor-phase3-panels-v2.patch`) — 2026-11-29
+
+Status: **VERIFIED WORKING (TypeScript, ESLint, and 55 MaskEditor Vitest tests passed)**.
+
+- **Scope**: Applied `superk-cf82e03-pstack-mask-editor-phase3-panels-v2.patch`, extracting header, compare bar, and footer bar from `components/cleaning/MaskEditor.tsx` into `components/cleaning/maskEditor/` (`MaskEditorHeaderBar.tsx`, `MaskEditorCompareBar.tsx`, `MaskEditorFooterBar.tsx`).
+- **Verification Evidence**:
+  - `npx tsc --noEmit`: exited 0.
+  - `npm run lint`: exited 0 (0 errors).
+  - `npx vitest run tests/cleaning/MaskEditorAllButtons.test.tsx tests/cleaning/MaskEditor.test.tsx`: 55 passed / 0 failed (2 files).

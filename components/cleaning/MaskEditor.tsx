@@ -1,21 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Eraser,
-  Loader2,
-  Maximize2,
-  Paintbrush,
-  RotateCcw,
-  Sparkles,
-  Square,
-  Trash2,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { MaskEditorHeaderBar } from "./maskEditor/MaskEditorHeaderBar";
+import { MaskEditorCompareBar } from "./maskEditor/MaskEditorCompareBar";
+import { MaskEditorFooterBar } from "./maskEditor/MaskEditorFooterBar";
 
 import {
   analyzeRegionMaskLocally,
@@ -69,15 +57,6 @@ interface MaskEditorProps {
   } | undefined>;
   returnFocusRef?: React.RefObject<HTMLElement | null>;
 }
-
-const cleaners: { value: CleanerOverride; label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "flat", label: "Flat" },
-  { value: "opencv", label: "OpenCV" },
-  { value: "aot", label: "AOT" },
-  { value: "anime-lama", label: "AnimeLaMa" },
-  { value: "lama-large", label: "LaMa Large" },
-];
 
 export function MaskEditor({
   sourceUrl,
@@ -637,7 +616,6 @@ export function MaskEditor({
     submittingRef.current = true;
     setIsFastInpainting(true);
     setStatusMessage("⚡ กำลังคลีนเฉพาะจุดด้วย Fast LaMa…");
-    // eslint-disable-next-line react-hooks/purity
     const started = Date.now();
 
     try {
@@ -725,7 +703,6 @@ export function MaskEditor({
       const authMaskBlob = await encodeAuthorizedMask(currentMask, r);
       await onRetry(regionId, authMaskBlob, cleaner, "force-clean");
 
-      // eslint-disable-next-line react-hooks/purity
       const elapsed = Math.round(Date.now() - started);
       setStatusMessage(`⚡ คลีนจุด #${currentIndex + 1} เรียบร้อย (${elapsed}ms)`);
       setComparison("cleaned");
@@ -1501,6 +1478,12 @@ export function MaskEditor({
     }
   };
 
+  const handleUndoMask = () => {
+    if (submittingRef.current) return;
+    const action = undoManager.undo();
+    if (action) setStatusMessage("เลิกทำแล้ว");
+  };
+
   return (
     <div
       ref={dialogRef}
@@ -1512,318 +1495,42 @@ export function MaskEditor({
       onKeyUp={handleDialogKeyUp}
     >
       <div className="flex h-[94vh] max-h-[95vh] w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-border/80 bg-background shadow-2xl">
-        {/* Header Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-surface/90 px-4 py-2.5 backdrop-blur-md">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/20 text-primary">
-                <Paintbrush className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <h2 id={titleId} className="text-sm font-semibold tracking-tight">
-                แก้ Mask
-              </h2>
-            </div>
+        <MaskEditorHeaderBar
+          titleId={titleId}
+          regions={regions}
+          currentIndex={currentIndex}
+          regionId={regionId}
+          isSubmitting={isSubmitting}
+          zoom={zoom}
+          closeRef={closeRef}
+          goToRegion={goToRegion}
+          setRegionId={setRegionId}
+          setZoom={setZoom}
+          resetZoom={resetZoom}
+          closeAndRestoreFocus={closeAndRestoreFocus}
+        />
 
-            {/* Region Stepper & Dropdown */}
-            <div className="flex items-center gap-1 rounded-lg border border-border/80 bg-background/80 p-0.5">
-              <button
-                type="button"
-                onClick={() => goToRegion(currentIndex > 0 ? currentIndex - 1 : regions.length - 1)}
-                title="จุดก่อนหน้า"
-                aria-label="จุดก่อนหน้า"
-                disabled={isSubmitting || regions.length < 2}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground active:scale-95"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="select-none px-2 text-xs font-semibold text-foreground">
-                {currentIndex + 1} / {regions.length}
-              </span>
-              <button
-                type="button"
-                onClick={() => goToRegion(currentIndex < regions.length - 1 ? currentIndex + 1 : 0)}
-                title="จุดถัดไป"
-                aria-label="จุดถัดไป"
-                disabled={isSubmitting || regions.length < 2}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground active:scale-95"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
+        <MaskEditorCompareBar
+          sourceUrl={sourceUrl}
+          cleanUrl={cleanUrl}
+          comparison={comparison}
+          setComparison={setComparison}
+          isSubmitting={isSubmitting}
+          isAuditingAi={isAuditingAi}
+          isRequestingGeminiMask={isRequestingGeminiMask}
+          selectedRegion={selectedRegion}
+          canvasSize={canvasSize}
+          aiAudit={aiAudit}
+          aiViewMode={aiViewMode}
+          handleCloseAiAudit={handleCloseAiAudit}
+          handleRunAiMaskAudit={handleRunAiMaskAudit}
+          handleAskGeminiMaskReview={handleAskGeminiMaskReview}
+          handleSelectAiViewMode={handleSelectAiViewMode}
+          handleApplyAiSuggestedMask={handleApplyAiSuggestedMask}
+          commitAiSuggestedMaskToCanvas={commitAiSuggestedMaskToCanvas}
+          handleOneClickClean={handleOneClickClean}
+        />
 
-              <select
-                aria-label="จุดที่แก้ไข"
-                disabled={isSubmitting}
-                value={regionId}
-                onChange={(event) => setRegionId(event.target.value)}
-                className="h-7 rounded-md border-0 bg-transparent px-2 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-              >
-                {regions.map((region, idx) => (
-                  <option key={region.id} value={region.id} className="bg-surface text-foreground">
-                    จุดที่ {idx + 1}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Quick Zoom Controls */}
-            <div className="flex items-center gap-1 rounded-lg border border-border/80 bg-background/80 p-0.5">
-              <button
-                type="button"
-                onClick={() => setZoom((prev) => Math.max(0.5, Number((prev - 0.25).toFixed(2))))}
-                title="ซูมออก (-)"
-                aria-label="ซูมออก"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground"
-              >
-                <ZoomOut className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={resetZoom}
-                title="คลิกเพื่อรีเซ็ตขนาดภาพ"
-                className="px-2 text-xs font-semibold text-muted hover:text-foreground"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoom((prev) => Math.min(4.0, Number((prev + 0.25).toFixed(2))))}
-                title="ซูมเข้า (+)"
-                aria-label="ซูมเข้า"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground"
-              >
-                <ZoomIn className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={resetZoom}
-                title="พอดีหน้าจอ (Fit Screen)"
-                aria-label="พอดีหน้าจอ"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={closeAndRestoreFocus}
-              aria-label="ปิดแก้ Mask"
-              title="ปิด (Esc)"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </header>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2" aria-label="เปรียบเทียบภาพ">
-          <div className="flex flex-wrap items-center gap-2">
-            {cleanUrl && (["original", "cleaned"] as const).map(view => (
-              <button
-                key={view}
-                type="button"
-                aria-pressed={comparison === view}
-                onClick={() => setComparison(view)}
-                className={comparison === view ? "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-content" : "rounded-md px-3 py-1.5 text-xs text-muted hover:bg-surface-hover hover:text-foreground"}
-              >
-                {view === "original" ? "ภาพเดิม" : "ภาพที่คลีนแล้ว"}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isSubmitting || isAuditingAi || !selectedRegion || !canvasSize.width}
-              onClick={aiAudit ? handleCloseAiAudit : handleRunAiMaskAudit}
-              title={
-                !selectedRegion
-                  ? "กรุณาเลือกพื้นที่ข้อความ (Region) ก่อนกดตรวจ"
-                  : aiAudit
-                  ? "ปิดโหมดเปรียบเทียบ AI Mask"
-                  : "วิเคราะห์และตรวจเทียบ Mask อัตโนมัติด้วย AI"
-              }
-              aria-label={aiAudit ? "ปิดโหมดเปรียบเทียบ AI Mask" : "AI ตรวจ/เทียบ Mask"}
-              className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                aiAudit
-                  ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
-                  : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
-              } disabled:opacity-40 disabled:cursor-not-allowed`}
-            >
-              {isAuditingAi ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5" />
-              )}
-              <span>
-                {isAuditingAi
-                  ? "กำลังตรวจ AI Mask…"
-                  : aiAudit
-                  ? "กำลังเทียบ AI Mask"
-                  : "AI ตรวจ/เทียบ Mask"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isSubmitting || isRequestingGeminiMask || isAuditingAi || !selectedRegion || !canvasSize.width}
-              onClick={handleAskGeminiMaskReview}
-              title={
-                !selectedRegion
-                  ? "กรุณาเลือกพื้นที่ข้อความ (Region) ก่อนขอคำแนะนำจาก Gemini"
-                  : isRequestingGeminiMask
-                  ? "Gemini กำลังวิเคราะห์จุดนี้…"
-                  : "ส่งภาพจุดนี้ให้ Gemini Vision วิเคราะห์"
-              }
-              aria-label="ให้ Gemini วิเคราะห์จุดนี้"
-              className="flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {isRequestingGeminiMask ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5" />
-              )}
-              <span>{isRequestingGeminiMask ? "Gemini กำลังดู…" : "ให้ Gemini วิเคราะห์จุดนี้"}</span>
-            </button>
-          </div>
-        </div>
-
-        {aiAudit && (
-          <div
-            role="region"
-            aria-label="ผลเปรียบเทียบ AI Mask"
-            className="flex flex-col gap-2 border-b border-emerald-500/30 bg-emerald-950/25 px-4 py-2.5 text-xs"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">
-                  {aiAudit.source === "hybrid-gemini" ? "Hybrid (Local + Gemini Vision)" : "Local Smart AI"}
-                </span>
-                <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-200">
-                  สีเขียว = ควรลบเพิ่ม +{aiAudit.stats.addedCount.toLocaleString()} px
-                </span>
-                <span className="rounded bg-sky-500/15 px-2 py-0.5 text-sky-200">
-                  สีฟ้า = ควรเว้น/กู้คืน -{aiAudit.stats.removedCount.toLocaleString()} px
-                </span>
-                <span className="text-muted">
-                  (ตรงกัน {aiAudit.stats.matchPercent}%)
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <div className="flex items-center gap-1 rounded-md border border-border/80 bg-background/80 p-0.5">
-                  {([
-                    { id: "diff", label: "เทียบจุดต่าง (Diff)" },
-                    { id: "current", label: "Mask เดิม" },
-                    { id: "ai", label: "Mask ของ AI" },
-                  ] as const).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      aria-pressed={aiViewMode === tab.id}
-                      onClick={() => handleSelectAiViewMode(tab.id)}
-                      className={`rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                        aiViewMode === tab.id
-                          ? "bg-emerald-500 text-emerald-950 font-bold"
-                          : "text-muted hover:text-foreground"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={handleApplyAiSuggestedMask}
-                  className="rounded-md bg-emerald-500/25 border border-emerald-400/50 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/35"
-                >
-                  นำ Mask ของ AI มาใช้
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => {
-                    const committed = commitAiSuggestedMaskToCanvas();
-                    if (committed) void handleOneClickClean(committed);
-                  }}
-                  className="rounded-md bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-emerald-950 hover:brightness-110"
-                >
-                  ใช้ AI + คลีนจุดนี้เลย
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCloseAiAudit}
-                  className="rounded-md px-2 py-1 text-[11px] text-muted hover:bg-surface hover:text-foreground"
-                >
-                  ปิดผลเทียบ
-                </button>
-              </div>
-            </div>
-            <p className="text-[11px] text-emerald-100/90">
-              {aiAudit.summary}
-            </p>
-            {cleanUrl && selectedRegion && canvasSize.width > 0 && canvasSize.height > 0 && (() => {
-              const r = selectedRegion.rect;
-              const maxW = 160;
-              const maxH = 92;
-              const scale = Math.min(
-                1.25,
-                maxW / Math.max(1, r.width),
-                maxH / Math.max(1, r.height),
-              );
-              const previewW = Math.max(32, Math.round(r.width * scale));
-              const previewH = Math.max(28, Math.round(r.height * scale));
-              const bgW = Math.round(canvasSize.width * scale);
-              const bgH = Math.round(canvasSize.height * scale);
-              const bgX = -Math.round(r.x * scale);
-              const bgY = -Math.round(r.y * scale);
-              return (
-                <div
-                  data-testid="ai-mask-inline-comparison"
-                  className="flex flex-wrap items-center gap-3 pt-1"
-                >
-                  {([
-                    ["ภาพเดิม (จุดที่เลือก)", sourceUrl, "original"],
-                    ["ภาพคลีนปัจจุบัน", cleanUrl, "cleaned"],
-                  ] as const).map(([label, url, modeKey]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => setComparison(modeKey)}
-                      className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
-                        comparison === modeKey
-                          ? "border-emerald-400/70 bg-emerald-500/15"
-                          : "border-border/60 bg-background/70 hover:border-emerald-400/40"
-                      }`}
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="rounded border border-border/70 bg-neutral-900 shrink-0"
-                        style={{
-                          width: `${previewW}px`,
-                          height: `${previewH}px`,
-                          backgroundImage: `url("${url}")`,
-                          backgroundRepeat: "no-repeat",
-                          backgroundSize: `${bgW}px ${bgH}px`,
-                          backgroundPosition: `${bgX}px ${bgY}px`,
-                        }}
-                      />
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-[11px] font-semibold text-emerald-100">{label}</span>
-                        <span className="text-[10px] text-muted">คลิกเพื่อสลับภาพหลัก</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              );
-            })()}
-          </div>
-        )}
         {/* Canvas & Image Workspace */}
         <div
           ref={workspaceRef}
@@ -1958,221 +1665,38 @@ export function MaskEditor({
           </div>
         </div>
 
-        {/* Instruction Tips */}
-        <div className="border-t border-border/80 bg-surface/50 px-4 py-1.5">
-          <p id={instructionsId} className="text-[11px] text-muted flex items-center justify-between flex-wrap gap-2">
-            <span>
-              <b>สีแดง = พื้นที่ที่จะลบ</b> · สีฟ้า = จุดที่จะกู้ภาพเดิม · บันทึกเฉพาะในกรอบที่เลือก · <b>Space + ลาก</b> เลื่อนภาพ · <b>Ctrl+Z</b> เลิกทำ
-            </span>
-            {selectedRegion && (
-              <span className="text-[11px] font-medium text-cyan-400">
-                เลือกอยู่: จุดที่ {currentIndex + 1}
-              </span>
-            )}
-          </p>
-        </div>
 
-        <div role="status" aria-live="polite" className={statusMessage ? "px-4 py-2 text-sm text-amber-300" : "sr-only"}>
-          {statusMessage}
-        </div>
-
-        {/* Footer Actions & Tools */}
-        <footer className="flex flex-col gap-3 border-t border-border/80 bg-surface/90 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          {/* Left: Tools, Quick Fills, Radius */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Paint / Erase / Restore Mode Buttons */}
-            <div className="flex items-center gap-1 rounded-lg border border-border/80 bg-background/80 p-0.5">
-              {(["paint", "restore", "erase"] as const).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => handleModeChange(item)}
-                  aria-pressed={mode === item}
-                  disabled={isSubmitting}
-                  className={`flex min-h-9 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
-                    mode === item
-                      ? "bg-primary text-primary-content font-semibold"
-                      : item === "erase" ? "text-muted hover:bg-surface hover:text-foreground" : "bg-surface text-foreground hover:bg-surface-hover"
-                  }`}
-                >
-                  {item === "paint" && <Paintbrush className="h-3.5 w-3.5" />}
-                  {item === "erase" && <Eraser className="h-3.5 w-3.5" />}
-                  {item === "restore" && <RotateCcw className="h-3.5 w-3.5" />}
-                  <span>{item === "paint" ? "ลบข้อความ" : item === "erase" ? "ไม่ลบตรงนี้" : "กู้เฉพาะส่วน"}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Radius Slider & Undo */}
-            <div className="flex items-center gap-2 border-l border-border/80 pl-2">
-              <label className="flex items-center gap-2 text-xs text-muted">
-                <span>ขนาด {radius}px</span>
-                <input
-                  type="range"
-                  min="2"
-                  max="48"
-                  disabled={isSubmitting}
-                  value={radius}
-                  onChange={(event) => {
-                    const newRad = Number(event.target.value);
-                    setRadius(newRad);
-                    setStatusMessage(`ขนาดแปรง ${newRad} พิกเซล`);
-                  }}
-                  className="w-20 accent-primary cursor-pointer"
-                />
-              </label>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => {
-                  if (submittingRef.current) return;
-                  const action = undoManager.undo();
-                  if (action) setStatusMessage("เลิกทำแล้ว");
-                }}
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-border/80 bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
-                aria-label="Undo Mask"
-                title="เลิกทำ (Ctrl+Z)"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {/* Mask Dilation Multiplier */}
-            <div className="flex items-center gap-1.5 border-l border-border/80 pl-2">
-              <label className="flex items-center gap-1.5 text-xs text-muted" title="ขยายขอบ Mask อัตโนมัติ (Dilation) เพื่อลบคราบเงาและเส้นขอบตัวหนังสือ">
-                <span className="text-foreground font-medium">ขยายขอบ:</span>
-                <select
-                  disabled={isSubmitting || isFastInpainting}
-                  value={dilationRadius}
-                  onChange={(event) => handleDilationChange(Number(event.target.value))}
-                  className="h-7 rounded-md border border-border/80 bg-surface px-1.5 text-xs font-medium text-amber-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary cursor-pointer"
-                  aria-label="ขยายขอบ Mask"
-                >
-                  <option value={0} className="bg-surface text-foreground">ปกติ (0px)</option>
-                  <option value={1} className="bg-surface text-foreground">+1px</option>
-                  <option value={2} className="bg-surface text-foreground">+2px</option>
-                  <option value={3} className="bg-surface text-foreground">+3px</option>
-                  <option value={4} className="bg-surface text-foreground">+4px</option>
-                  <option value={6} className="bg-surface text-foreground">+6px</option>
-                  <option value={8} className="bg-surface text-foreground">+8px</option>
-                  <option value={12} className="bg-surface text-foreground">+12px</option>
-                </select>
-              </label>
-            </div>
-          </div>
-
-          {/* Right: One-Click Clean, Fallback Buttons */}
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={isSubmitting || !selectedRegion || !canvasSize.width || loadedRegionRef.current !== `${sourceUrl}:${regionId}`}
-                onClick={handleRestoreWholeRegion}
-                className="flex h-8 items-center gap-1.5 rounded-lg bg-blue-500/20 px-3.5 text-xs font-bold text-blue-200 hover:bg-blue-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>กู้ภาพเดิมทั้งจุด</span>
-              </button>
-              {/* ⚡ Fast-Path Instant Crop Inpaint */}
-              <button
-                type="button"
-                disabled={isSubmitting || isFastInpainting || !regionId || !selectedRegion}
-                onClick={handleFastCropInpaint}
-                title="คลีนเฉพาะจุดทันทีแบบ Real-time (200ms) โดยใช้ LaMa ผ่านระบบ Fast-Path"
-                className="flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 px-3 text-xs font-bold text-emerald-200 transition-all hover:bg-emerald-500/30 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-                <span>{isFastInpainting ? "กำลังคลีน…" : "⚡ คลีนทันที"}</span>
-              </button>
-              {/* 🪄 Instant 1-Click Clean Button */}
-              <button
-                type="button"
-                disabled={isSubmitting || !regionId}
-                onClick={() => mode === "restore" ? submit("protect", true) : handleOneClickClean()}
-                title="ใช้การแก้ไขเฉพาะจุดที่เลือก"
-                className="flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-primary-content transition-all hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>{isSubmitting ? "กำลังใช้…" : "ใช้กับจุดนี้"}</span>
-              </button>
-            </div>
-
-
-          </div>
-        </footer>
-        <details className="max-h-40 overflow-y-auto border-t border-border/80 bg-surface px-4 py-2 text-xs text-muted">
-          <summary className="w-fit cursor-pointer rounded py-1 focus-visible:outline-2 focus-visible:outline-primary">ตัวเลือกเพิ่มเติม</summary>
-          <div className="flex flex-wrap items-center gap-3 py-2">
-              <select
-                aria-label="Cleaner"
-                disabled={isSubmitting}
-                value={cleaner}
-                onChange={(event) => setCleaner(event.target.value as CleanerOverride)}
-                className="h-8 rounded-md border border-border/80 bg-background px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                {cleaners.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    อัลกอริทึม: {item.label}
-                  </option>
-                ))}
-              </select>
-
-            {/* Smart Fill & Clear Box Shortcuts */}
-            <div className="flex items-center gap-1 border-l border-border/80 pl-2">
-              <button
-                type="button"
-                onClick={handleFillRegion}
-                disabled={isSubmitting}
-                title="ระบายมาร์กสีแดงเต็มกรอบบอลลูนนี้ทันที"
-                className="flex h-7 items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/15 px-2.5 text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/25 active:scale-95"
-              >
-                <Square className="h-3.5 w-3.5" />
-                <span>เติมเต็มกรอบ</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleClearRegion}
-                disabled={isSubmitting}
-                title="ล้างมาร์กเฉพาะในกรอบบอลลูนนี้"
-                className="flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-surface px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground active:scale-95"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>ล้างกรอบนี้</span>
-              </button>
-            </div>
-
-            {/* Granular authorization buttons (kept for testing & power users) */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] text-red-300 hidden xl:inline">
-                ยืนยันข้อความก่อน แล้วตรวจพื้นที่สีแดงที่จะลบเฉพาะบริเวณที่เลือก
-              </span>
-              <button
-                type="button"
-                disabled={isSubmitting || !regionId}
-                onClick={() => submit("confirm-text")}
-                className="h-7 rounded-md bg-surface px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-40"
-              >
-                ยืนยันว่าเป็นข้อความ
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting || !regionId}
-                onClick={() => submit("protect")}
-                className="h-7 rounded-md bg-blue-500/20 px-2.5 text-[11px] font-semibold text-blue-200 transition-colors hover:bg-blue-500/30 disabled:opacity-40"
-              >
-                Protect
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting || !regionId || selectedRegion?.textConfirmed !== true}
-                onClick={() => submit("force-clean")}
-                className="h-7 rounded-md bg-primary/20 border border-primary/40 px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/30 disabled:opacity-40"
-              >
-                อนุมัติ Mask และลบ
-              </button>
-            </div>
-          </div>
-        </details>
+        <MaskEditorFooterBar
+          instructionsId={instructionsId}
+          selectedRegion={selectedRegion}
+          currentIndex={currentIndex}
+          statusMessage={statusMessage}
+          mode={mode}
+          isSubmitting={isSubmitting}
+          isFastInpainting={isFastInpainting}
+          radius={radius}
+          dilationRadius={dilationRadius}
+          regionId={regionId}
+          cleaner={cleaner}
+          isRestoreWholeRegionDisabled={
+            isSubmitting ||
+            !selectedRegion ||
+            !canvasSize.width ||
+            loadedRegionRef.current !== `${sourceUrl}:${regionId}`
+          }
+          handleModeChange={handleModeChange}
+          setRadius={setRadius}
+          setStatusMessage={setStatusMessage}
+          handleUndoMask={handleUndoMask}
+          handleDilationChange={handleDilationChange}
+          handleRestoreWholeRegion={handleRestoreWholeRegion}
+          handleFastCropInpaint={handleFastCropInpaint}
+          handleOneClickClean={handleOneClickClean}
+          submit={submit}
+          setCleaner={setCleaner}
+          handleFillRegion={handleFillRegion}
+          handleClearRegion={handleClearRegion}
+        />
       </div>
     </div>
   );
