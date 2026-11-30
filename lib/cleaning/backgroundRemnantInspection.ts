@@ -24,25 +24,32 @@
 
 import { LRUMap } from "../lruMap";
 import type { PixelRect } from "./types";
-import { revisionKeyOf } from "./backgroundInspectionContract";
+import {
+  revisionKeyOf,
+  type BackgroundArtworkConfirmation,
+  type BackgroundInspectionResult,
+  type BackgroundInspectionRevisions,
+  type BackgroundInspectionUnverifiedReason,
+  type RemnantCandidate,
+  type RemnantCandidateDetail,
+  type RemnantCandidateState,
+} from "./backgroundInspectionContract";
 export { BACKGROUND_REMNANT_INSPECTION_VERSION, backgroundEligibilityState, revisionKeyOf } from "./backgroundInspectionContract";
+export type {
+  BackgroundArtworkConfirmation,
+  BackgroundInspectionResult,
+  BackgroundInspectionRevisions,
+  BackgroundInspectionUnverifiedReason,
+  RemnantCandidate,
+  RemnantCandidateDetail,
+  RemnantCandidateState,
+} from "./backgroundInspectionContract";
 
 /** Single-channel luma plane (0-255). Kept DOM-free so inspection is deterministic and testable. */
 export interface GrayscalePlane {
   width: number;
   height: number;
   data: Uint8Array;
-}
-
-export interface BackgroundInspectionRevisions {
-  /** Original image identity, e.g. StoredCleaningResult.sourceFingerprint. */
-  sourceRevision: string;
-  /** Clean background identity (the exact cleaned asset revision). */
-  backgroundRevision: string;
-  /** Removal-evidence identity, e.g. mask fingerprint + region authorization. */
-  removalRevision: string;
-  /** Known source boxes and their original-image context. */
-  textEvidenceRevision?: string;
 }
 
 export interface RemnantRemovalRegion {
@@ -61,15 +68,6 @@ export interface RemnantTextEvidence {
 
 export function textEvidenceIdentity(evidence: readonly RemnantTextEvidence[] = [], sourceContext = ""): string {
   return JSON.stringify(["source-box-policy-v1", sourceContext, evidence.map(e => [e.id, e.box])]);
-}
-
-export interface BackgroundArtworkConfirmation {
-  /** Exact candidate id from a prior inspection of the same revisionKey. */
-  candidateId: string;
-  /** The inspection revisionKey this confirmation was recorded against. */
-  revisionKey: string;
-  /** Where the approval was given, so a reload can re-seed the spatial approval even across revisions. */
-  rect?: PixelRect;
 }
 
 export interface BackgroundInspectionInput {
@@ -98,64 +96,6 @@ export interface BackgroundInspectionOptions {
   lineCoverageMax?: number;
   /** Upper bound on reported candidates; exceeding it marks the result truncated. */
   maxCandidates?: number;
-}
-
-export type RemnantCandidateState =
-  | "suspected-remnant"
-  | "unchanged-candidate"
-  | "uncertain"
-  | "human-confirmed-artwork";
-
-export type RemnantCandidateDetail =
-  | "full-glyph"
-  | "partial-glyph"
-  | "unchanged"
-  | "line-like";
-
-export interface RemnantCandidate {
-  /** Deterministic for a given revisionKey + evidence geometry, so confirmations can bind. */
-  id: string;
-  state: RemnantCandidateState;
-  detail: RemnantCandidateDetail;
-  /** Page-pixel location of the surviving marks. */
-  rect: PixelRect;
-  /** Same location as [ymin, xmin, ymax, xmax] in 0-1000 page scale. */
-  box: [number, number, number, number];
-  /** Honest bounded score. Uncertain/line-like findings never exceed 0.35. */
-  confidence: number;
-  evidence: {
-    removalRegionIds: string[];
-    textEvidenceIds: string[];
-    originalInkPixels: number;
-    survivingInkPixels: number;
-    meanLumaOriginal: number;
-    meanLumaClean: number;
-  };
-  artworkConfirmation?: BackgroundArtworkConfirmation;
-}
-
-export type BackgroundInspectionUnverifiedReason =
-  | "missing-revisions"
-  | "missing-original"
-  | "missing-clean"
-  | "dimension-mismatch"
-  | "detection-failed"
-  | "no-removal-evidence";
-
-export interface BackgroundInspectionResult {
-  /** Separate explicit whole-image comparison, never candidate artwork approval. */
-  humanImageInspection?: { revisionKey: string };
-  /** "inspected" only when detection actually ran over a non-empty bounded area. */
-  status: "inspected" | "unverified";
-  unverifiedReason?: BackgroundInspectionUnverifiedReason;
-  unverifiedDetail?: string;
-  revisionKey: string;
-  revisions: BackgroundInspectionRevisions;
-  /** All candidates, including human-confirmed artwork (kept visible, marked resolved). */
-  candidates: RemnantCandidate[];
-  inspectedAreas: number;
-  /** True when maxCandidates hid further findings; the page stays unresolved. */
-  truncated?: boolean;
 }
 
 const DEFAULTS = {

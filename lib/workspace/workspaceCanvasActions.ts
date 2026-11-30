@@ -1,4 +1,4 @@
-import { applyTranscriptUpdatesToBubbles } from "@/components/editing/TranscriptModal";
+import { applyTranscriptUpdatesToBubbles } from "@/lib/editing/transcriptUpdates";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 
 export interface TextSizePageLike {

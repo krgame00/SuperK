@@ -1,5 +1,26 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Layer Hygiene: Transcript Updates + Cleaning Inspection Contract (patch `superk-4cd2a05-pstack-layer-hygiene`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly; the targeted circular dependency is gone, full suite, typecheck, lint, and build pass per principles: `principle-fix-root-causes`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-4cd2a05-pstack-layer-hygiene.patch` with `git apply` (clean, 5 files, +103 / -102).
+   - 2. New `lib/editing/transcriptUpdates.ts` (24 lines) owns `applyTranscriptUpdatesToBubbles`. `components/editing/TranscriptModal.tsx` now re-exports it instead of declaring it, so existing consumers keep working.
+   - 3. `lib/workspace/workspaceCanvasActions.ts` now imports from `@/lib/editing/transcriptUpdates` instead of `@/components/editing/TranscriptModal`. The lib layer no longer reaches into a component module.
+   - 4. `lib/cleaning/backgroundInspectionContract.ts` now owns the inspection data model: `BackgroundInspectionRevisions`, `BackgroundArtworkConfirmation`, `RemnantCandidateState`, `RemnantCandidateDetail`, `RemnantCandidate`, `BackgroundInspectionUnverifiedReason`, `BackgroundInspectionResult`. It imports only `PixelRect`, so the pre-existing 2-node cycle with `backgroundRemnantInspection.ts` is gone.
+   - 5. `lib/cleaning/backgroundRemnantInspection.ts` keeps the detector, input/options types, and re-exports every moved type plus the existing contract exports, so all existing imports remain valid.
+
+2) Verification Evidence:
+   - Patch application: `git apply --check` then `git apply` — clean, no rejects.
+   - `applyTranscriptUpdatesToBubbles` body is byte-identical to the removed component-local version; `TranscriptModal` still exports the same symbol.
+   - TypeScript: `npx tsc --noEmit` — 0 errors. ESLint on all 5 touched files — 0 errors, 0 warnings.
+   - Targeted circular check: `npx madge --circular --extensions ts,tsx lib/cleaning lib/editing lib/workspace components/editing/TranscriptModal.tsx` — no circular dependency. The previously reported `backgroundInspectionContract.ts > backgroundRemnantInspection.ts` cycle is resolved.
+   - Full-repo madge still reports 6 cycles outside this patch's scope (`WorkspaceCanvasHost` ↔ canvas children, `WorkspaceHeaderHost` ↔ `MobileMenuDrawer`, `bubbleReadingOrder` ↔ `panelReadingFlowDAG`) plus 2 inside the `scratch/user_zip/SuperK-main` copied snapshot. None involve the touched files; recorded as pre-existing, not introduced.
+   - Full unit suite: `npx vitest run --root .` — 305 files passed, 1 skipped; 2529 tests passed, 4 skipped.
+   - Production build: `npm run build` — 21/21 static pages.
+   - `npm run build` regenerated tracked `chrome-extension/policy.js`; reverted to keep the diff scoped. Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded.
+
 ## useTranslation Slice Split (patch `superk-fbbecf4-pstack-use-translation-slices-acd-v3`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly; full suite, typecheck, lint, circular check, and production build pass unchanged per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
