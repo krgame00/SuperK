@@ -190,7 +190,7 @@ export function MaskEditorFooterBar({
               disabled={isSubmitting || isFastInpainting || !regionId || !selectedRegion}
               onClick={handleFastCropInpaint}
               title="คลีนเฉพาะจุดทันทีแบบ Real-time (200ms) โดยใช้ LaMa ผ่านระบบ Fast-Path"
-              className="flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 px-3 text-xs font-bold text-emerald-200 transition-all hover:bg-emerald-500/30 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 px-3 text-xs font-bold text-emerald-200 transition-[background-color,transform] duration-150 hover:bg-emerald-500/30 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
               <span>{isFastInpainting ? "กำลังคลีน…" : "⚡ คลีนทันที"}</span>
@@ -201,7 +201,7 @@ export function MaskEditorFooterBar({
               disabled={isSubmitting || !regionId}
               onClick={() => mode === "restore" ? submit("protect", true) : handleOneClickClean()}
               title="ใช้การแก้ไขเฉพาะจุดที่เลือก"
-              className="flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-primary-content transition-all hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-primary-content transition-[filter,transform] duration-150 hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>{isSubmitting ? "กำลังใช้…" : "ใช้กับจุดนี้"}</span>

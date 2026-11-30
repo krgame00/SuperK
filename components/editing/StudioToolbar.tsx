@@ -58,7 +58,7 @@ export function StudioToolbar({
         onClick={() => onSelectTool("select")}
         aria-label="เครื่องมือเลือก (Select)"
         title="เครื่องมือเลือก / ย้าย (V)"
-        className={`h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           activeTool === "select"
             ? "text-primary bg-primary/10 shadow-xs border border-primary/30 font-semibold"
             : "text-muted hover:text-foreground hover:bg-surface-hover"
@@ -77,7 +77,7 @@ export function StudioToolbar({
         }}
         aria-label="เพิ่มข้อความ (Text)"
         title="เพิ่มกล่องข้อความใหม่ (T)"
-        className={`h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           activeTool === "text"
             ? "text-primary bg-primary/10 shadow-xs border border-primary/30 font-semibold"
             : "text-muted hover:text-foreground hover:bg-surface-hover"
@@ -95,7 +95,7 @@ export function StudioToolbar({
           onClick={onAddImageLayer}
           aria-label="รูปภาพ"
           title="รูปภาพ / โลโก้ / สติกเกอร์แปะทับหน้ามังงะ (Image Layer)"
-          className="h-10 w-10 rounded-xl flex items-center justify-center text-muted hover:text-foreground hover:bg-surface-hover transition-all duration-150 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="h-10 w-10 rounded-xl flex items-center justify-center text-muted hover:text-foreground hover:bg-surface-hover transition-colors duration-150 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <ImagePlus className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -111,7 +111,7 @@ export function StudioToolbar({
         }}
         aria-label="แก้ไข Mask"
         title="แก้ไข Mask (B)"
-        className={`h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           activeTool === "mask"
             ? "text-primary bg-primary/10 shadow-xs border border-primary/30 font-semibold"
             : "text-muted hover:text-foreground hover:bg-surface-hover"
@@ -127,7 +127,7 @@ export function StudioToolbar({
         onClick={() => onSelectTool(activeTool === "ocr" ? "select" : "ocr")}
         aria-label="ตีกรอบสแกน OCR"
         title="ตีกรอบสแกนข้อความ OCR เฉพาะจุด (O)"
-        className={`h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           activeTool === "ocr"
             ? "text-primary bg-primary/10 shadow-xs border border-primary/30 font-semibold"
             : "text-muted hover:text-foreground hover:bg-surface-hover"
@@ -143,7 +143,7 @@ export function StudioToolbar({
         onClick={() => onWarpClick?.()}
         aria-label="ดัดรูปทรง (Warp)"
         title="ดัดรูปทรงข้อความในบับเบิลที่เลือก (W)"
-        className="h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-muted hover:text-foreground hover:bg-surface-hover disabled:opacity-30"
+        className="h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-muted hover:text-foreground hover:bg-surface-hover disabled:opacity-30"
       >
         <Sparkles className="w-5 h-5" aria-hidden="true" />
       </button>

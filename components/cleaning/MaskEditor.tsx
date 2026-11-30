@@ -754,7 +754,7 @@ export function MaskEditor({
                           width: `${width}%`,
                           height: `${height}%`,
                         }}
-                        className={`absolute transition-all ${
+                        className={`absolute transition-colors duration-150 ${
                           isSelected
                             ? "border-2 border-primary bg-primary/10 shadow-sm"
                             : "border border-dashed border-white/30 bg-white/5 hover:border-primary/60 hover:bg-primary/5"

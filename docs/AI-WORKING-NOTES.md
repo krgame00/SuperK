@@ -1,5 +1,26 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## UI Polish Pass (patch `superk-d2a9778-pstack-ui-polish-pass`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly; typecheck, lint, full unit suite, and production build pass per principles: `principle-prove-it-works`, `principle-experience-first`, `principle-subtract-before-you-add`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-d2a9778-pstack-ui-polish-pass.patch` with `git apply` (clean, 8 files, +39 / -39).
+   - 2. Replaced broad `transition-all` with explicit properties and a `duration-150` baseline across `CleaningToolbar`, `MaskEditor` bubble regions, `MaskEditorFooterBar`, `StudioToolbar`, `PageZoomToolbar`, and the `MobileMenuDrawer` progress bar (now `transition-[width] duration-200`). Rationale: `transition-all` animates layout and color-scheme side effects that users never asked to animate, and it defeats reduced-motion guarantees.
+   - 3. Added `color-scheme: dark` to `:root` in `src/app/globals.css` so native scrollbars, form controls, and auto-filled fields render dark instead of flashing white.
+   - 4. Added a global `@media (prefers-reduced-motion: reduce)` block zeroing animation/transition durations and forcing `scroll-behavior: auto`, covering components that still declare their own animations (Vercel Web Interface Guidelines / Emil Kowalski).
+   - 5. Added `overscroll-contain` to `SettingsModal` and `MobileMenuDrawer` scroll containers so inner scrolling no longer chains to the page behind.
+   - 6. `SettingsModal` close button gained `transition-colors duration-150` plus a `focus-visible` ring; its icon is now `aria-hidden`. `MaskEditorFooterBar` action buttons gained `focus-visible` rings, and the emerald fast-clean button animates only background and transform.
+
+2) Verification Evidence:
+   - Patch application: `git apply --check` then `git apply` — clean, no rejects.
+   - TypeScript: `npx tsc --noEmit` — 0 errors.
+   - ESLint (changed files): `npx eslint` on all 7 changed components — 0 errors, 0 warnings.
+   - Full unit suite: `npx vitest run --root .` — 304 files passed, 1 skipped; 2522 tests passed, 4 skipped.
+   - Production build: `npm run build` — prebuild checks, extension policy, Turbopack compile, TypeScript, and 21/21 static pages all succeeded.
+   - Not covered by automated checks: visual confirmation of the reduced-motion override and dark native controls. Needs a manual pass in the browser.
+   - `npm run build` regenerated tracked `chrome-extension/policy.js` again (stale bundle vs committed `lib/translation/modelPreference.ts`); reverted to keep the diff scoped.
+
 ## Export Orchestrator Strategy Extraction (patch `superk-d2a9778-pstack-export-orchestrator-complete`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly, typecheck + full lint + full unit suite + production build all pass per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-laziness-protocol`, `principle-model-the-domain`):

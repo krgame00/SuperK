@@ -2,6 +2,7 @@
 
 :root {
   /* Restrained Dark Mode */
+  color-scheme: dark;
   --bg: oklch(0.12 0.01 260); /* Deep charcoal-slate background */
   --surface: oklch(0.16 0.01 260); /* Elevated panels */
   --surface-hover: oklch(0.22 0.01 260); /* Hover states */
@@ -90,4 +91,16 @@ body {
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.2s ease;
+}
+
+/* Respect OS reduced-motion preference (Vercel Web Interface Guidelines / Emil Kowalski) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

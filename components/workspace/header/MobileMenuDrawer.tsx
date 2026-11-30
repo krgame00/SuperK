@@ -120,7 +120,7 @@ export function MobileMenuDrawer({
             className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[60] lg:hidden animate-in fade-in duration-200"
             onClick={onCloseMobileMenu}
           />
-          <div className="fixed top-[60px] right-3 left-3 sm:right-6 sm:w-80 sm:left-auto bg-background border border-surface shadow-2xl rounded-xl p-3.5 z-[61] lg:hidden flex flex-col gap-3 max-h-[calc(100vh-80px)] overflow-y-auto animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="fixed top-[60px] right-3 left-3 sm:right-6 sm:w-80 sm:left-auto bg-background border border-surface shadow-2xl rounded-xl p-3.5 z-[61] lg:hidden flex flex-col gap-3 max-h-[calc(100vh-80px)] overflow-y-auto overscroll-contain animate-in fade-in slide-in-from-top-2 duration-200">
             {/* ── Section: 🔤 การแปล ── */}
             <div>
               <div className="text-[10px] font-bold text-muted uppercase tracking-wider px-1 mb-1.5 flex items-center gap-1.5">
@@ -146,7 +146,7 @@ export function MobileMenuDrawer({
                   </div>
                   <div className="w-full h-2 bg-surface rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-primary to-primary/60 rounded-full transition-all duration-500 ease-out"
+                      className="h-full bg-gradient-to-r from-primary to-primary/60 rounded-full transition-[width] duration-200 ease-out"
                       style={{
                         width: translateAllProgress
                           ? `${(translateAllProgress.current / translateAllProgress.total) * 100}%`
