@@ -1,5 +1,24 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## useCleaning Characterization Suite (patch `superk-a59c019-pstack-use-cleaning-characterization`) — 2026-11-30
+
+### Status: VERIFIED WORKING (test-only patch; new suite passes in isolation and in the full run, typecheck and build unaffected and passing per principles: `principle-prove-it-works`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-a59c019-pstack-use-cleaning-characterization.patch` with `git apply` (clean, 1 new file, +347 / -0).
+   - 2. New `tests/cleaning/useCleaning.characterization.test.tsx` locks the `useCleaning` public contract before further refactors: exact exported key set, `findRecoveredRegionId` exact-ID/IoU-shift/distant-shift behavior, `cancelPolling` teardown (progress cleared, error untouched, no result written), `cleanCurrentPage` with no page and with a 404 `CleaningClientError` (maps to `error.recovery === "reclean"`), aborted-signal rejection before any job is created, `confirmAllPageRemnants` promotion (status, textRole, maskApproved, confidence 0.95, empty protectionReasons, awaitingReview cleared), and safe no-op returns for missing recheck/retry/cleanup targets.
+   - 3. Test harness: mocked `@/lib/cleaning/client` and `@/lib/projectStore`, in-memory `localStorage`, fake timers, stubbed `createImageBitmap`, `fetch`, and object URL APIs. No production code touched.
+
+2) Verification Evidence:
+   - Patch application: `git apply --check` then `git apply` — clean.
+   - New suite: `npx vitest run --root . tests/cleaning/useCleaning.characterization.test.tsx` — 7/7 passed.
+   - ESLint: new test file — 0 errors, 0 warnings.
+   - TypeScript: `npx tsc --noEmit` — 0 errors.
+   - Full unit suite: `npx vitest run --root .` — 305 files passed, 1 skipped; 2529 tests passed (up from 2522), 4 skipped.
+   - Production build: `npm run build` — 21/21 static pages, TypeScript clean.
+   - Minor naming nit, not a failure: the test named "maps 404/503 errors cleanly" only exercises 404. Either add a 503 case or drop 503 from the name.
+   - `npm run build` regenerated tracked `chrome-extension/policy.js` again; reverted to keep the diff scoped.
+
 ## Workspace Controller Split (patch `superk-8af6b7f-pstack-workspace-controller-split`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly; typecheck, lint, circular-dependency check, full unit suite, and production build all pass per principles: `principle-prove-it-works`, `principle-model-the-domain`, `principle-subtract-before-you-add`):
