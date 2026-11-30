@@ -1,5 +1,26 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Workspace Controller Split (patch `superk-8af6b7f-pstack-workspace-controller-split`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly; typecheck, lint, circular-dependency check, full unit suite, and production build all pass per principles: `principle-prove-it-works`, `principle-model-the-domain`, `principle-subtract-before-you-add`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-8af6b7f-pstack-workspace-controller-split.patch` with `git apply` (clean, 3 files, +446 / -254).
+   - 2. New `lib/workspace/workspaceCanvasActions.ts` (286 lines) holds the pure-ish canvas actions lifted out of `useWorkspaceController`: `resolveTextSizePointsForPage`, `detectAndTranslateOcrRegion`, `applyWorkspaceTranscriptUpdates`, `exportWorkspaceLayeredArchive`, `batchApplyWorkspaceTypography`. Bodies are verbatim moves, including the `markPageDirty` comment explaining why revision bumps and render-cache eviction are required.
+   - 3. New `hooks/useWorkspaceRemnantActions.ts` (111 lines) owns `handleRestoreCandidate` and `handleCleanCandidate`, including the ink-mask-only note that a solid bounding box would erase artwork. Dependency arrays carried over unchanged.
+   - 4. `hooks/useWorkspaceController.ts` now only wires state, refs, and props into these modules; the inline implementations are gone (-254 lines).
+   - 5. Net effect: controller reads as composition instead of implementation. OCR crop, transcript apply, layered export, and typography fan-out can each be exercised without mounting the whole workspace controller.
+
+2) Verification Evidence:
+   - Patch application: `git apply --check` then `git apply` — clean, no rejects.
+   - TypeScript: `npx tsc --noEmit` — 0 errors.
+   - ESLint (changed files): `npx eslint` on the controller, the new hook, and the new lib module — 0 errors, 0 warnings.
+   - Circular dependencies: `npx madge --circular --extensions ts,tsx lib/workspace hooks/useWorkspaceController.ts hooks/useWorkspaceRemnantActions.ts` — no cycles.
+   - Full unit suite: `npx vitest run --root .` — 304 files passed, 1 skipped; 2522 tests passed, 4 skipped.
+   - Production build: `npm run build` — prebuild checks, extension policy, Turbopack compile, TypeScript, and 21/21 static pages all succeeded.
+   - Known layering smell, not a regression: `lib/workspace/workspaceCanvasActions.ts` imports `applyTranscriptUpdatesToBubbles` from `components/editing/TranscriptModal`, so `lib` depends on `components`. No cycle today, but that helper belongs in `lib/` if it gets touched again.
+   - `npm run build` regenerated tracked `chrome-extension/policy.js` again; reverted to keep the diff scoped.
+
 ## UI Polish Pass (patch `superk-d2a9778-pstack-ui-polish-pass`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly; typecheck, lint, full unit suite, and production build pass per principles: `principle-prove-it-works`, `principle-experience-first`, `principle-subtract-before-you-add`):

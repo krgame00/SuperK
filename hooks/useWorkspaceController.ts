@@ -5,11 +5,6 @@ import type { WorkspaceHeaderHostProps } from "@/components/workspace/WorkspaceH
 import type { WorkspaceCanvasHostProps } from "@/components/workspace/WorkspaceCanvasHost";
 import type { WorkspaceBottomStripHostProps } from "@/components/workspace/WorkspaceBottomStripHost";
 import type { WorkspaceModalsHostProps } from "@/components/workspace/WorkspaceModalsHost";
-import { createRegionMaskBlob, createInkMaskBlob } from "@/lib/cleaning/maskUtils";
-import { findRegionForCandidate } from "@/lib/cleaning/remnantReview";
-import type { RemnantCandidate } from "@/lib/cleaning/backgroundRemnantInspection";
-import type { CleaningRegion } from "@/lib/cleaning/types";
-import type { TranslatedBubble } from "@/lib/translationOverlay";
 import {
   useExportOrchestrator,
   type WorkspaceExportPage,
@@ -26,7 +21,14 @@ import { useExtensionWorkspaceBridge } from "@/hooks/useExtensionWorkspaceBridge
 import { useWorkspaceTextActions } from "@/hooks/useWorkspaceTextActions";
 import { useTranslationWorkspaceCoordinator } from "@/hooks/useTranslationWorkspaceCoordinator";
 import { useWorkspaceShortcuts } from "@/hooks/useWorkspaceShortcuts";
-import { applyTranscriptUpdatesToBubbles } from "@/components/editing/TranscriptModal";
+import { useWorkspaceRemnantActions } from "@/hooks/useWorkspaceRemnantActions";
+import {
+  applyWorkspaceTranscriptUpdates,
+  batchApplyWorkspaceTypography,
+  detectAndTranslateOcrRegion,
+  exportWorkspaceLayeredArchive,
+  resolveTextSizePointsForPage,
+} from "@/lib/workspace/workspaceCanvasActions";
 import {
   doesPageRequireReview,
   missingTranslationSignature,
@@ -513,25 +515,12 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     onToggleSplitView: toggleSplitView,
   });
 
-  const textSizePageKeys = [
+  const resolvedTextSizePoints = resolveTextSizePointsForPage({
     currentPageUrl,
-    pages[currentPage]?.originUrl,
-    pages[currentPage]?.id,
-    pages[currentPage]?.url,
-  ].filter(Boolean) as string[];
-
-  let cachedTextSizeBubbles: TranslatedBubble[] | undefined;
-  for (const k of textSizePageKeys) {
-    const list = bubbleCacheRef?.current?.get(k);
-    if (list && list.length > 0) {
-      cachedTextSizeBubbles = list;
-      break;
-    }
-  }
-
-  const resolvedTextSizePoints = (activeBubbles && activeBubbles.length > 0)
-    ? activeBubbles
-    : (cachedTextSizeBubbles ?? []);
+    page: pages[currentPage],
+    activeBubbles,
+    bubbleCacheRef,
+  });
 
   const headerProps: WorkspaceHeaderHostProps = {
     isFocusMode,
@@ -600,75 +589,15 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
 
   const handleBatchApplyTypography = useCallback(
     async (updates: { fontFamily?: string; isBold?: boolean; isItalic?: boolean }) => {
-      if (pages.length === 0) return;
-      const targetPages = pages.filter((p) => {
-        const b = bubbleCacheRef.current.get(p.url);
-        return b && b.length > 0;
+      await batchApplyWorkspaceTypography({
+        updates,
+        pages,
+        currentPageUrl,
+        bubbleCacheRef,
+        dirtyExportPagesRef,
+        setActiveBubbles,
+        markPageDirty,
       });
-
-      if (targetPages.length === 0) {
-        import("react-hot-toast").then((m) =>
-          m.default("ยังไม่มีหน้าที่มีคำแปลให้ปรับฟอนต์", { icon: "ℹ️" }),
-        );
-        return;
-      }
-
-      const toastModule = await import("react-hot-toast");
-      const toast = toastModule.default;
-      const toastId = toast.loading(
-        `กำลังกระจายฟอนต์ไปยังทุกหน้า (${targetPages.length} หน้า)...`,
-      );
-
-      try {
-        let totalUpdatedBubbles = 0;
-        for (const pageItem of targetPages) {
-          const pageUrl = pageItem.url;
-          const currentBubbles = bubbleCacheRef.current.get(pageUrl) ?? [];
-          if (currentBubbles.length === 0) continue;
-
-          const updated = currentBubbles.map((bubble) => {
-            const nextBubble = { ...bubble };
-            if (updates.fontFamily !== undefined) {
-              (nextBubble as Record<string, unknown>).fontFamily = updates.fontFamily;
-            }
-            if (updates.isBold !== undefined) {
-              (nextBubble as Record<string, unknown>).isBold = updates.isBold;
-            }
-            if (updates.isItalic !== undefined) {
-              (nextBubble as Record<string, unknown>).isItalic = updates.isItalic;
-              (nextBubble as Record<string, unknown>).italic = updates.isItalic;
-            }
-            if (nextBubble.layoutAdjustment) {
-              nextBubble.layoutAdjustment = {
-                ...nextBubble.layoutAdjustment,
-                fontFamily: updates.fontFamily ?? nextBubble.layoutAdjustment.fontFamily,
-                isBold: updates.isBold ?? nextBubble.layoutAdjustment.isBold,
-                isItalic: updates.isItalic ?? nextBubble.layoutAdjustment.isItalic,
-                layoutSnapshot: undefined,
-              };
-            }
-            totalUpdatedBubbles++;
-            return nextBubble;
-          });
-
-          bubbleCacheRef.current.set(pageUrl, updated);
-          if (pageUrl === currentPageUrl) {
-            setActiveBubbles(updated);
-          }
-          dirtyExportPagesRef.current.add(pageUrl);
-          // Same dirtying path setTextStyle uses: without the revision bump
-          // and rendered-cache eviction the baked translated render keeps the
-          // old font until something else re-renders the page.
-          markPageDirty(pageUrl);
-        }
-
-        toast.success(
-          `กระจายฟอนต์ไปยัง ${totalUpdatedBubbles} บับเบิล (${targetPages.length} หน้า) สำเร็จ`,
-          { id: toastId },
-        );
-      } catch {
-        toast.error("เกิดข้อผิดพลาดในการกระจายฟอนต์", { id: toastId });
-      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Intentional: bubbleCacheRef is a stable ref whose identity never changes, so it is deliberately omitted from this dependency list. Do not add it.
     [pages, currentPageUrl, dirtyExportPagesRef, setActiveBubbles, markPageDirty],
@@ -784,36 +713,11 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
       setWorkspaceLayer("translated");
     },
     onDetectOcrRegion: async (rect) => {
-      if (!currentPageUrl || typeof document === "undefined") return;
-      const imgEl = document.querySelector<HTMLImageElement>("#pageContainer img");
-      if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
-      const cvs = document.createElement("canvas");
-      cvs.width = Math.max(16, Math.round(rect.width));
-      cvs.height = Math.max(16, Math.round(rect.height));
-      const ctx = cvs.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(
-        imgEl,
-        rect.x,
-        rect.y,
-        rect.width,
-        rect.height,
-        0,
-        0,
-        cvs.width,
-        cvs.height,
-      );
-      const cropBase64 = cvs.toDataURL("image/jpeg", 0.95).split(",")[1] || "";
-      cvs.width = 0;
-      cvs.height = 0;
-      if (cropBase64 && typeof translateCrop === "function") {
-        await translateCrop(
-          { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
-          cropBase64,
-          imgEl.naturalWidth,
-          imgEl.naturalHeight,
-        );
-      }
+      await detectAndTranslateOcrRegion({
+        rect,
+        currentPageUrl,
+        translateCrop,
+      });
     },
     transcriptPagesData: pages.map((p, idx) => ({
       pageIndex: idx,
@@ -825,72 +729,24 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
           : (bubbleCacheRef?.current?.get(p.url) ?? []),
     })),
     onApplyTranscriptUpdates: (updatesByPageUrl) => {
-      const targetUrls = Array.from(updatesByPageUrl.keys());
-      if (targetUrls.length === 0) return;
-      const bgMap: Record<string, string> = {};
-      for (const u of targetUrls) {
-        bgMap[u] = cleaningResultsByPage.get(u)?.cleanUrl ?? u;
-      }
-      for (const [pageUrlKey, idxMap] of updatesByPageUrl.entries()) {
-        const list =
-          pageUrlKey === currentPageUrl && activeBubbles.length > 0
-            ? activeBubbles
-            : (bubbleCacheRef?.current?.get(pageUrlKey) ?? []);
-        const { nextBubbles, changed } = applyTranscriptUpdatesToBubbles(list, idxMap);
-        if (changed) {
-          bubbleCacheRef?.current?.set(pageUrlKey, nextBubbles);
-          if (pageUrlKey === currentPageUrl) {
-            setActiveBubbles(nextBubbles);
-          }
-        }
-      }
-      replaceBubbleText({
-        pageUrls: targetUrls,
-        backgroundUrls: bgMap,
-        transform: () => true,
+      applyWorkspaceTranscriptUpdates({
+        updatesByPageUrl,
+        currentPageUrl,
+        activeBubbles,
+        bubbleCacheRef,
+        cleaningResultsByPage,
+        setActiveBubbles,
+        replaceBubbleText,
       });
     },
     onExportLayeredArchive: async () => {
-      if (pages.length === 0) return;
-      try {
-        const JSZipMod = (await import("jszip")).default;
-        const { generatePhotoshopBuildScript } = await import("@/lib/export/exportManager");
-        const zip = new JSZipMod();
-        for (let i = 0; i < pages.length; i++) {
-          const p = pages[i];
-          const numStr = String(i + 1).padStart(3, "0");
-          const folder = zip.folder(`Page_${numStr}`);
-          if (!folder) continue;
-          const origName = `page_${numStr}_original.png`;
-          const cleanName = `page_${numStr}_inpainted.png`;
-          try {
-            const origRes = await fetch(p.url);
-            if (origRes.ok) folder.file(origName, await origRes.blob());
-          } catch {}
-          const cleanUrl = cleaningResultsByPage.get(p.url)?.cleanUrl;
-          if (cleanUrl) {
-            try {
-              const cleanRes = await fetch(cleanUrl);
-              if (cleanRes.ok) folder.file(cleanName, await cleanRes.blob());
-            } catch {}
-          }
-          const bubbles =
-            i === currentPage && activeBubbles.length > 0
-              ? activeBubbles
-              : (bubbleCacheRef?.current?.get(p.url) ?? []);
-          folder.file(`page_${numStr}_layers.json`, JSON.stringify({ page: i + 1, name: p.name, bubbles }, null, 2));
-          folder.file(`build_layered_page_${numStr}.jsx`, generatePhotoshopBuildScript(i + 1, origName, cleanName, bubbles));
-        }
-        const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "SuperK_Layered_Photoshop_Pack.zip";
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-      } catch (err) {
-        console.warn("[SuperK] Export layered archive error:", err);
-      }
+      await exportWorkspaceLayeredArchive({
+        pages,
+        currentPage,
+        activeBubbles,
+        bubbleCacheRef,
+        cleaningResultsByPage,
+      });
     },
     glossary,
     onGlossaryChange: setGlossary,
@@ -908,75 +764,14 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     },
   };
 
-  const handleRestoreCandidate = useCallback(
-    async (candidate: RemnantCandidate, region?: CleaningRegion) => {
-      const pageUrl = currentPageUrl;
-      if (!pageUrl || !currentCleaningResult) return;
-      confirmArtworkCandidate(pageUrl, candidate.id, candidate.rect);
-      const targetRegion =
-        region ??
-        findRegionForCandidate(currentCleaningResult.regions, candidate.rect) ??
-        currentCleaningResult.regions.find((r) =>
-          candidate.evidence.removalRegionIds.includes(r.id),
-        );
-
-      if (!targetRegion) {
-        return;
-      }
-
-      const { width, height } = currentCleaningResult;
-      const maskBlob = await createRegionMaskBlob(width, height, targetRegion.rect);
-      const outcome = await handleRetryRegion(targetRegion.id, maskBlob, "auto", "protect");
-      if (!outcome) {
-        void import("react-hot-toast").then((m) => m.default.error("กู้คืนจุดนี้ไม่สำเร็จ กรุณาลองอีกครั้ง"));
-        return;
-      }
-      confirmArtworkCandidate(pageUrl, candidate.id, candidate.rect);
-      void import("react-hot-toast").then((m) => m.default.success("กู้คืนภาพเดิมเรียบร้อย"));
-    },
-    [currentPageUrl, currentCleaningResult, handleRetryRegion, confirmArtworkCandidate],
-  );
-
-  const handleCleanCandidate = useCallback(
-    async (
-      candidate: RemnantCandidate,
-      region?: CleaningRegion,
-      options?: { silentToast?: boolean },
-    ) => {
-      const pageUrl = currentPageUrl;
-      const cleaning = pageUrl ? cleaningResultsByPage.get(pageUrl) : undefined;
-      const activeCleaning = cleaning ?? currentCleaningResult;
-      if (!pageUrl || !activeCleaning) return;
-      unconfirmArtworkCandidate(pageUrl, candidate);
-      const targetRegion =
-        region ??
-        findRegionForCandidate(activeCleaning.regions, candidate.rect) ??
-        activeCleaning.regions.find((r) =>
-          candidate.evidence.removalRegionIds.includes(r.id),
-        );
-
-      if (!targetRegion) return;
-
-      const { width, height } = activeCleaning;
-      // Extract ONLY dark text ink pixels from candidate.rect with 2px dilation
-      // Never use a solid bounding box, which causes inpainting to erase characters and artwork!
-      const maskBlob = await createInkMaskBlob(pageUrl, width, height, candidate.rect);
-      if (targetRegion.textConfirmed !== true) {
-        await handleRetryRegion(targetRegion.id, maskBlob, "auto", "confirm-text");
-      }
-      const outcome = await handleRetryRegion(targetRegion.id, maskBlob, "auto", "force-clean");
-      if (!outcome) {
-        if (!options?.silentToast) {
-          void import("react-hot-toast").then((m) => m.default.error("คลีนจุดนี้ไม่สำเร็จ กรุณาลองอีกครั้ง"));
-        }
-        return;
-      }
-      if (!options?.silentToast) {
-        void import("react-hot-toast").then((m) => m.default.success("คลีนจุดนี้เรียบร้อย"));
-      }
-    },
-    [currentPageUrl, cleaningResultsByPage, currentCleaningResult, handleRetryRegion, unconfirmArtworkCandidate],
-  );
+  const { handleRestoreCandidate, handleCleanCandidate } = useWorkspaceRemnantActions({
+    currentPageUrl,
+    currentCleaningResult,
+    cleaningResultsByPage,
+    handleRetryRegion,
+    confirmArtworkCandidate,
+    unconfirmArtworkCandidate,
+  });
 
   const bottomStripProps: WorkspaceBottomStripHostProps = {
     pages,
