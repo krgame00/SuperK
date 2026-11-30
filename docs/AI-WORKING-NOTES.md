@@ -1,5 +1,28 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Export Orchestrator Strategy Extraction (patch `superk-d2a9778-pstack-export-orchestrator-complete`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly, typecheck + full lint + full unit suite + production build all pass per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-laziness-protocol`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-d2a9778-pstack-export-orchestrator-complete.patch` with `git apply` (no fuzz, no rejects).
+   - 2. `hooks/useExportOrchestrator.ts` reduced from ~1000 to ~480 lines: format branches (layered/strip/pdf/zip/cbz) replaced by thin calls into strategy modules; single-page export, offscreen render, and review-page collection delegated to helpers.
+   - 3. New `lib/export/exportStrategies.ts` (509 lines): `exportLayeredPack`, `exportWebtoonStrip`, `exportPdfBook`, `exportArchiveZipCbz` with shared `ExportStrategyBaseContext` (activePages, destDir, excludedNote, counts, failure reporting, progress setters). Zip/CBZ keeps bounded concurrency pool of 3 with deterministic per-index result slots.
+   - 4. New `lib/export/pageRenderer.ts` (216 lines): `renderExportPageImage` (review gate, cache reuse, offscreen overlay render, signature re-check, resource registration) and `saveSingleExportPageImage` (format conversion, directory picker, post-conversion signature re-check).
+   - 5. New `lib/export/exportReviewCollector.ts` (95 lines): `collectExportReviewPagesData` moved verbatim from the hook, including explicitly-approved export fallback cleaning entries and approved background inspections.
+   - 6. Behavior preserved by construction: exports still call `assertCurrentOutput` before saves, still abort on unconfirmed review pages with the same Thai error strings, still report failed page numbers through `reportRenderFailures`, and the hook's `finally` block still resets `isZipping`, `allowUnreviewedExportRef`, and `exportSnapshotRef`.
+   - 7. Only type-level imports point back to `hooks/useExportOrchestrator` (`WorkspaceExportPage`), so no runtime circular dependency is introduced.
+
+2) Verification Evidence:
+   - Patch application: `git apply --check` then `git apply` — clean, 4 files, +918 / -605.
+   - TypeScript: `npx tsc --noEmit` — 0 errors.
+   - ESLint: `npx eslint .` — 0 errors, 0 warnings.
+   - Circular dependencies: `npx madge --circular --extensions ts,tsx lib/export hooks/useExportOrchestrator.ts` — no cycles.
+   - Targeted tests: `npx vitest run --root . tests/export tests/pstack tests/workspace` — 61 files, 342/342 passed.
+   - Full unit suite: `npx vitest run --root .` — 304 files passed, 1 skipped; 2522 tests passed, 4 skipped.
+   - Production build: `npm run build` — prebuild checks, extension policy, Turbopack compile, TypeScript, and 21/21 static pages all succeeded.
+   - Known pre-existing dirty files left untouched: `docs/ZCODE-WORKING-NOTES.md`, `package.json` (unrelated local edits), plus untracked `playwright-report/` and `test-results/`.
+
 ## Fix Plan Real-World Test Recovery (Phases 0, 1, 2, 3) — 2026-11-24
 
 ### Status: VERIFIED WORKING (Completed Phase 0 Quick Wins, Phase 1 Workspace Translation Error Display, Phase 2 Crop Pack Instrumentation & Context-Free Recovery, and Phase 3 Bulk Severe Cleaning Action with 100% test pass rate per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-experience-first`, `principle-laziness-protocol`, `principle-model-the-domain`):
