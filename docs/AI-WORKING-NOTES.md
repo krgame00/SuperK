@@ -1,5 +1,29 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Pipeline Split (patch `superk-a72ea0a-pstack-ocr-pipeline-split-v2`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly; OCR service lint, bytecode compile and full pytest suite pass, and the TypeScript side is unaffected with typecheck, full test suite and production build green, per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-a72ea0a-pstack-ocr-pipeline-split-v2.patch` with `git apply --check` then `git apply` (6 files, +1302 / -1082).
+   - 2. `ocr-service/app/pipeline.py` dropped from 1513 to 510 lines. It keeps `CleaningPipeline`, `run`, `_build_eligibility`, the `Detector`/`Refiner`/`PageClassifier`/`ProtectionDetector`/`EligibilityClassifier` protocols, `LOGGER`, and thin delegating `_run_batched` and `retry_region` wrappers.
+   - 3. New `ocr-service/app/circuit_breaker.py` (53 lines): `StageTimeoutError`, `NeuralCircuitBreaker`, `_ZeroResidualProbe`.
+   - 4. New `ocr-service/app/protected.py` (264 lines): `PipelineOutput`, `ProgressCallback`, `BatchScore`, `RETRY_CLEANER_ALIASES`, `_BatchItem`, and the mask/metrics helpers (`_region_mask`, `_record`, `_progress`, `_elapsed_ms`, `_has_awaiting_review`, `_peak_rss_mb`, `_with_safety_metrics`, `protected_pixels_unchanged`, `_restore_protected`, `_feather_radius_for_route`).
+   - 5. New `ocr-service/app/stages/batched_cleaner.py` (570 lines) owns `run_batched_cleaning`; new `ocr-service/app/stages/region_retry.py` (335 lines) owns `retry_cleaned_region`. Both annotate `self: CleaningPipeline` and import it only under `TYPE_CHECKING`, so `app.pipeline` remains the single place that imports them.
+   - 6. `app/pipeline.py` re-exports every moved public and underscored symbol in `__all__`, so `app/api.py`, `app/jobs.py`, `scripts/benchmark.py`, and all seven test modules that import from `app.pipeline` are unchanged. The `import os  # noqa: F401` monkeypatch target (`app.pipeline.os.name`, used by `tests/test_jobs.py`) is retained.
+
+2) Verification Evidence:
+   - Patch application: `git apply --numstat` then `git apply --check` then `git apply` — clean. Git warned about one new blank line at EOF in `circuit_breaker.py`; removed, and the 5 touched modules were normalized back to uniform CRLF.
+   - Move fidelity: scripted whitespace-normalized comparison of all 1513 pre-patch lines against the union of the 6 post-patch modules. Only 2 pre-patch lines disappear, both intentionally: the `dataclass` half of `from dataclasses import dataclass, replace` and the `verify_damage` name in the verifier import (now imported by `stages/batched_cleaner.py`, where the last caller lives).
+   - Reverse direction: 52 lines exist only in the new modules; all are import statements, `TYPE_CHECKING` guards, the `stages` package docstring, or the `def` lines whose parameters gained `self: CleaningPipeline`. No moved body line was altered.
+   - Signatures: `retry_region` and `retry_cleaned_region` have identical parameter lists, defaults, and return annotation; `CleaningPipeline.retry_region` forwards `action` and `root_text_mask` unchanged. `_run_batched` forwards the same 14 arguments in the same order.
+   - Undefined-name and import-order check: `python -m ruff check app` (select `E,F,I,W,UP`) — all checks passed, which proves no moved body references a name that the new module fails to import.
+   - Bytecode compile: `python -m compileall -q app` — clean.
+   - Import cycle check: `app.stages.batched_cleaner` and `app.stages.region_retry` only reference `app.pipeline` under `TYPE_CHECKING`, so the runtime graph stays acyclic, confirmed by the full suite importing `app.api` and `app.pipeline`.
+   - OCR suite: `python -m pytest -q` — 334 passed, 3 skipped, 0 failed (337 collected).
+   - TypeScript side (patch touches no TS file): `npx tsc --noEmit` 0 errors; `npx vitest run --root .` — 305 files passed, 1 skipped; 2529 tests passed, 4 skipped. No repeat of the previous PowerShell timing flake.
+   - Production build: `npm run build` — 21/21 static pages; regenerated `chrome-extension/policy.js` reverted. Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded.
+
 ## Gemini Request Split (patch `superk-1a84fd6-pstack-gemini-request-split`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly; typecheck, lint, targeted and full circular checks, and production build pass, full suite green apart from one load-related PowerShell timing flake that passes in isolation, per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
