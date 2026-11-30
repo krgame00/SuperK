@@ -1,5 +1,29 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Job Store Split (patch `superk-dc96e30-pstack-ocr-jobs-split-v2`) — 2026-12-01
+
+### Status: VERIFIED WORKING (patch applied cleanly; OCR service lint, bytecode compile, full pytest suite, and the untouched TypeScript side all pass, per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-dc96e30-pstack-ocr-jobs-split-v2.patch` with `git apply --check` then `git apply` (2 files, +642 / -497).
+   - 2. `ocr-service/app/jobs.py` dropped from 1116 to 677 lines. It keeps the `Pipeline`, `RetryablePipeline`, and `PipelineFactory` protocols, `JobStore.__init__`, `submit`, `submit_retry`, `get`, `get_snapshot`, `shutdown`, the idle-unload and watchdog machinery, `_run`, `_run_retry`, and thin delegating methods.
+   - 3. New `ocr-service/app/job_store_io.py` (584 lines) owns `JobState`, `_trim_process_memory`, `_decode_rgb`, `_decode_mask`, and the persistence/retention free functions `restore_job_from_disk`, `restore_client_job`, `sweep_completed`, `drop_jobs_with_missing_assets`, `delete_job`, `delete_project`, `complete_job`, `write_job_assets`. Each takes `self: JobStore` and imports `JobStore` only under `TYPE_CHECKING`.
+   - 4. `app/jobs.py` re-exports `JobState`, `_decode_mask`, `_decode_rgb`, and `_trim_process_memory` and keeps them in `__all__`, so `app/api.py`, `tests/test_jobs.py`, `tests/test_model_lifecycle.py`, and `tests/test_text_authorization.py` keep their imports.
+
+2) Verification Evidence:
+   - Patch application: `git apply --numstat` then `git apply --check` then `git apply` — clean, no whitespace warnings.
+   - Move fidelity, forward: all 1116 pre-patch lines of `jobs.py` are present in the union of `jobs.py` and `job_store_io.py` — 0 lines dropped.
+   - Move fidelity, reverse: the only 14 lines unique to `job_store_io.py` are the `TYPE_CHECKING` guard, the `PipelineOutput` import, and the `def`/`self: JobStore` annotations of the eight extracted methods. No moved body line was altered.
+   - Method to function conversion: AST check confirms all 11 top-level functions declare `self` as the first parameter and annotate it `JobStore` whenever the body reads `self`.
+   - Receiver completeness: AST check of the 23 `self.<attr>` reads in `job_store_io.py` against `JobStore` members, including attributes assigned in `__init__` — none unresolved. The 12 remaining names resolve inside `JobState` (18 dataclass fields plus `snapshot` and `_current_elapsed_ms`), verified separately.
+   - Public surface: all 8 module-level names of the pre-patch `jobs.py` (3 protocols, `JobStore`, `JobState`, `_trim_process_memory`, `_decode_rgb`, `_decode_mask`) remain reachable through `app.jobs`. Grep of every `app.jobs` import across the service and tests found no name that is no longer exported.
+   - Import graph: `job_store_io` imports `app.pipeline` and `app.schemas`; it references `app.jobs` only under `TYPE_CHECKING`, so the pair stays acyclic. Confirmed by the suite importing `app.api`.
+   - Undefined-name and import-order check: `python -m ruff check app` (select `E,F,I,W,UP`) — all checks passed. Bytecode compile: `python -m compileall -q app` — clean.
+   - OCR suite: `python -m pytest -q` — 334 passed, 3 skipped, 0 failed.
+   - Line endings: both touched modules are pure CRLF with no trailing whitespace.
+   - TypeScript side (patch touches no TS file): `npx tsc --noEmit` 0 errors; `npx vitest run --root .` — 305 files passed, 1 skipped; 2529 tests passed, 4 skipped.
+   - Production build: `npm run build` — 21/21 static pages; regenerated `chrome-extension/policy.js` reverted. Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded.
+
 ## OCR Pipeline Split (patch `superk-a72ea0a-pstack-ocr-pipeline-split-v2`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly; OCR service lint, bytecode compile and full pytest suite pass, and the TypeScript side is unaffected with typecheck, full test suite and production build green, per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):

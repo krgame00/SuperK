@@ -1,35 +1,52 @@
 from __future__ import annotations
 
-import hashlib
-import io
-import json
 import logging
-import os
 import re
 import shutil
 import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
 from pathlib import Path
 from time import perf_counter
 from typing import Protocol
 
 import numpy as np
-from PIL import Image
 
+from app.job_store_io import (
+    JobState,
+    _decode_mask,
+    _decode_rgb,
+    _trim_process_memory,
+    complete_job,
+    delete_job,
+    delete_project,
+    drop_jobs_with_missing_assets,
+    restore_client_job,
+    restore_job_from_disk,
+    sweep_completed,
+    write_job_assets,
+)
 from app.ort_utils import is_gpu_device_error, mark_gpu_device_suspended
 from app.pipeline import PipelineOutput, ProgressCallback
 from app.schemas import (
     CleaningMode,
-    CleaningResult,
-    JobProgress,
     JobStage,
     JobStatus,
     ManualRegionAction,
-    RegionRecord,
 )
+
+__all__ = [
+    "JobState",
+    "JobStore",
+    "LOGGER",
+    "Pipeline",
+    "PipelineFactory",
+    "RetryablePipeline",
+    "_decode_mask",
+    "_decode_rgb",
+    "_trim_process_memory",
+]
 
 LOGGER = logging.getLogger(__name__)
 
@@ -56,101 +73,6 @@ class RetryablePipeline(Pipeline, Protocol):
 
 class PipelineFactory(Protocol):
     def __call__(self) -> Pipeline: ...
-
-
-def _trim_process_memory(aggressive: bool = True) -> None:
-    try:
-        import gc
-
-        if aggressive:
-            gc.collect()
-        else:
-            gc.collect(1)
-
-        try:
-            import torch
-
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-                if hasattr(torch.cuda, "ipc_collect"):
-                    torch.cuda.ipc_collect()
-        except Exception:
-            pass
-
-        try:
-            import ctypes
-            from ctypes import wintypes
-
-            # On Windows: EmptyWorkingSet releases idle pages back to the OS memory manager
-            if hasattr(ctypes, "windll") and hasattr(ctypes.windll, "psapi") and hasattr(ctypes.windll, "kernel32"):
-                get_process = ctypes.windll.kernel32.GetCurrentProcess
-                empty_working_set = ctypes.windll.psapi.EmptyWorkingSet
-                get_process.restype = wintypes.HANDLE
-                empty_working_set.argtypes = [wintypes.HANDLE]
-                empty_working_set.restype = wintypes.BOOL
-                empty_working_set(get_process())
-            # On Linux/glibc: malloc_trim
-            elif hasattr(ctypes, "CDLL"):
-                try:
-                    libc = ctypes.CDLL("libc.so.6")
-                    if hasattr(libc, "malloc_trim"):
-                        libc.malloc_trim(0)
-                except Exception:
-                    pass
-        except Exception:
-            pass
-    except Exception:
-        pass
-
-
-@dataclass
-class JobState:
-    id: str
-    filename: str
-    source_bytes: bytes
-    parent_id: str | None = None
-    project_id: str | None = None
-    cleaning_mode: CleaningMode = CleaningMode.SAFE
-    status: JobStatus = JobStatus.QUEUED
-    stage: JobStage = JobStage.QUEUED
-    completed_regions: int = 0
-    total_regions: int = 0
-    elapsed_ms: int = 0
-    result: CleaningResult | None = None
-    output: PipelineOutput | None = None
-    asset_dir: Path | None = None
-    error: str | None = None
-    submitted_at: float = field(default_factory=perf_counter)
-    started_at: float | None = None
-    lock: threading.RLock = field(default_factory=threading.RLock)
-
-    def snapshot(self, queue_position: int | None = None) -> dict[str, object]:
-        with self.lock:
-            elapsed = self._current_elapsed_ms()
-            progress = JobProgress(
-                stage=self.stage,
-                completed_regions=self.completed_regions,
-                total_regions=self.total_regions,
-                elapsed_ms=elapsed,
-                queue_position=queue_position,
-            )
-            return {
-                "job_id": self.id,
-                "status": self.status.value,
-                "stage": self.stage.value,
-                "progress": progress.model_dump(mode="json"),
-                "error": self.error,
-                "cleaning_mode": self.cleaning_mode.value,
-                "queue_position": queue_position,
-                "elapsed_ms": elapsed,
-            }
-
-    def _current_elapsed_ms(self) -> int:
-        if self.started_at is not None and self.status is JobStatus.RUNNING:
-            return round((perf_counter() - self.started_at) * 1000)
-        if self.status is JobStatus.QUEUED:
-            return round((perf_counter() - self.submitted_at) * 1000)
-        return self.elapsed_ms
 
 
 class JobStore:
@@ -278,55 +200,7 @@ class JobStore:
             return job.snapshot(queue_position=queue_position)
 
     def _restore_job_from_disk(self, job_id: str) -> JobState | None:
-        candidate_dirs = [self.cache_dir]
-        for fallback in (
-            Path("F:/manga-cache/ocr-jobs/jobs"),
-            Path(__file__).resolve().parent.parent / ".cache" / "jobs",
-            Path(__file__).resolve().parent.parent.parent / ".cache" / "jobs",
-        ):
-            if fallback.exists() and fallback not in candidate_dirs:
-                candidate_dirs.append(fallback)
-
-        job_dir = None
-        for candidate in candidate_dirs:
-            target = candidate / job_id
-            if (target / "result.json").is_file():
-                job_dir = target
-                break
-
-        if job_dir is None:
-            return None
-        result_file = job_dir / "result.json"
-        try:
-            import json
-            result_data = json.loads(result_file.read_text(encoding="utf-8"))
-            result = CleaningResult.model_validate(result_data)
-            if result.job_id != job_id:
-                return None
-            for asset in ["source.png", "clean.png", "mask.png", "review-mask.png", "protected-mask.png"]:
-                if not (job_dir / asset).is_file():
-                    return None
-            project_tag = job_dir / "project_id.txt"
-            project_id = (
-                project_tag.read_text(encoding="utf-8").strip()
-                if project_tag.is_file()
-                else None
-            )
-            job = JobState(
-                id=job_id,
-                filename="restored.png",
-                source_bytes=b"",
-                status=JobStatus.SUCCEEDED,
-                stage=JobStage.COMPLETE,
-                result=result,
-                asset_dir=job_dir,
-                project_id=project_id,
-                cleaning_mode=result.cleaning_mode,
-            )
-            self._jobs[job_id] = job
-            return job
-        except Exception:
-            return None
+        return restore_job_from_disk(self, job_id)
 
     def restore_client_job(
         self,
@@ -340,70 +214,17 @@ class JobStore:
         regions_json: str,
         cleaning_mode: CleaningMode = CleaningMode.SAFE,
     ) -> JobState:
-        resolved_id = (
-            job_id
-            if isinstance(job_id, str) and re.fullmatch(r"[0-9a-f]{32}", job_id)
-            else uuid.uuid4().hex
+        return restore_client_job(
+            self,
+            job_id=job_id,
+            source_bytes=source_bytes,
+            clean_bytes=clean_bytes,
+            mask_bytes=mask_bytes,
+            review_mask_bytes=review_mask_bytes,
+            protected_mask_bytes=protected_mask_bytes,
+            regions_json=regions_json,
+            cleaning_mode=cleaning_mode,
         )
-        source_rgb = _decode_rgb(source_bytes)
-        height, width = source_rgb.shape[:2]
-        raw_regions = json.loads(regions_json)
-        regions = [RegionRecord.model_validate(item) for item in raw_regions]
-
-        target = self.cache_dir / resolved_id
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.parent / f".{resolved_id}.{uuid.uuid4().hex}.tmp"
-        temporary.mkdir()
-        try:
-            (temporary / "source.png").write_bytes(source_bytes)
-            (temporary / "clean.png").write_bytes(clean_bytes)
-            (temporary / "mask.png").write_bytes(mask_bytes)
-            (temporary / "review-mask.png").write_bytes(review_mask_bytes)
-            (temporary / "protected-mask.png").write_bytes(protected_mask_bytes)
-            source_hash = hashlib.sha256(source_bytes).hexdigest()
-            result = CleaningResult(
-                job_id=resolved_id,
-                source_hash=source_hash,
-                width=width,
-                height=height,
-                clean_asset=f"/v1/jobs/{resolved_id}/assets/clean.png",
-                mask_asset=f"/v1/jobs/{resolved_id}/assets/mask.png",
-                review_mask_asset=f"/v1/jobs/{resolved_id}/assets/review-mask.png",
-                protected_mask_asset=f"/v1/jobs/{resolved_id}/assets/protected-mask.png",
-                regions=regions,
-                timings_ms={"restored": 1},
-                awaiting_review=any(
-                    r.status.value == "needs_review" and r.automatic_action.value == "clean"
-                    for r in regions
-                ),
-                cleaning_mode=CleaningMode(cleaning_mode),
-            )
-            (temporary / "result.json").write_text(result.model_dump_json(), encoding="utf-8")
-            if target.exists():
-                shutil.rmtree(target, ignore_errors=True)
-            try:
-                temporary.replace(target)
-            except OSError:
-                if target.exists():
-                    shutil.rmtree(target, ignore_errors=True)
-                shutil.move(str(temporary), str(target))
-        except Exception:
-            shutil.rmtree(temporary, ignore_errors=True)
-            raise
-
-        job = JobState(
-            id=resolved_id,
-            filename="restored.png",
-            source_bytes=b"",
-            status=JobStatus.SUCCEEDED,
-            stage=JobStage.COMPLETE,
-            result=result,
-            asset_dir=target,
-            cleaning_mode=CleaningMode(cleaning_mode),
-        )
-        with self._jobs_lock:
-            self._jobs[resolved_id] = job
-        return job
 
     def shutdown(self) -> None:
         with self._jobs_lock:
@@ -431,83 +252,16 @@ class JobStore:
         sweep_projects: bool = False,
         sweep_temp: bool = False,
     ) -> int:
-        """Delete finished job asset dirs older than the retention window.
-
-        retention_hours=0 purges every non-active job. If days is provided,
-        it takes precedence (hours = days * 24.0).
-        sweep_projects=True also removes project-tagged jobs older than cutoff.
-        sweep_temp=True also removes stale files older than cutoff in temp directories.
-        """
-        if days is not None:
-            hours = float(days) * 24.0
-        else:
-            hours = self.retention_hours if retention_hours is None else retention_hours
-        if retention_hours is None and days is None and self.retention_hours <= 0.0:
-            return 0
-        if not self.cache_dir.exists():
-            return 0
-        active = self._active_job_ids()
-        cutoff = time.time() - max(hours, 0.0) * 3600.0
-        removed = 0
-        for entry in self.cache_dir.iterdir():
-            if not entry.is_dir() or entry.name.startswith("."):
-                continue
-            if entry.name in active:
-                continue
-            # Project-tagged assets belong to the project lifetime unless sweeping expired projects
-            if not sweep_projects and (entry / "project_id.txt").is_file():
-                continue
-            marker = entry / "result.json"
-            try:
-                mtime = (
-                    marker.stat().st_mtime
-                    if marker.is_file()
-                    else entry.stat().st_mtime
-                )
-            except OSError:
-                continue
-            if mtime > cutoff:
-                continue
-            shutil.rmtree(entry, ignore_errors=True)
-            removed += 1
-
-        if sweep_temp:
-            temp_candidates = [
-                self.cache_dir.parent / "temp",
-                Path(os.environ.get("TEMP", "")) if os.environ.get("TEMP") else None,
-            ]
-            for temp_dir in temp_candidates:
-                if temp_dir and temp_dir.exists() and temp_dir.is_dir() and temp_dir != Path("/"):
-                    try:
-                        for item in temp_dir.iterdir():
-                            try:
-                                if item.stat().st_mtime <= cutoff:
-                                    if item.is_dir():
-                                        shutil.rmtree(item, ignore_errors=True)
-                                    else:
-                                        item.unlink(missing_ok=True)
-                            except OSError:
-                                continue
-                    except OSError:
-                        pass
-
-        self._drop_jobs_with_missing_assets()
-        return removed
+        return sweep_completed(
+            self,
+            retention_hours=retention_hours,
+            days=days,
+            sweep_projects=sweep_projects,
+            sweep_temp=sweep_temp,
+        )
 
     def _drop_jobs_with_missing_assets(self) -> None:
-        with self._jobs_lock:
-            stale = [
-                job_id
-                for job_id, job in self._jobs.items()
-                if job.status is JobStatus.FAILED
-                or (
-                    job.status is JobStatus.SUCCEEDED
-                    and job.asset_dir is not None
-                    and not job.asset_dir.exists()
-                )
-            ]
-            for job_id in stale:
-                self._jobs.pop(job_id, None)
+        drop_jobs_with_missing_assets(self)
 
     def _maybe_sweep(self) -> None:
         now = time.time()
@@ -522,59 +276,10 @@ class JobStore:
             LOGGER.exception("retention sweep failed")
 
     def delete_job(self, job_id: str) -> bool:
-        """Delete one finished job's assets and registry entry."""
-        if not isinstance(job_id, str) or re.fullmatch(r"[0-9a-f]{32}", job_id) is None:
-            return False
-        with self._jobs_lock:
-            job = self._jobs.get(job_id)
-        if job is None:
-            job_dir = self.cache_dir / job_id
-            if job_dir.is_dir():
-                shutil.rmtree(job_dir, ignore_errors=True)
-                return True
-            return False
-        with job.lock:
-            if job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
-                raise RuntimeError("job is still active")
-            asset_dir = job.asset_dir
-            if asset_dir is not None:
-                # Remove under the job lock so an in-flight retry job reading
-                # the same parent assets cannot race the deletion.
-                shutil.rmtree(asset_dir, ignore_errors=True)
-        with self._jobs_lock:
-            self._jobs.pop(job_id, None)
-        return True
+        return delete_job(self, job_id)
 
     def delete_project(self, project_id: str) -> int:
-        """Cascading deletion of all jobs and assets for a project."""
-        if not project_id:
-            return 0
-        target_job_ids: set[str] = set()
-        with self._jobs_lock:
-            for jid, j in self._jobs.items():
-                if j.project_id == project_id:
-                    target_job_ids.add(jid)
-
-        if self.cache_dir.exists():
-            for entry in self.cache_dir.iterdir():
-                if not entry.is_dir() or entry.name.startswith("."):
-                    continue
-                tag = entry / "project_id.txt"
-                if tag.is_file():
-                    try:
-                        if tag.read_text(encoding="utf-8").strip() == project_id:
-                            target_job_ids.add(entry.name)
-                    except OSError:
-                        pass
-
-        removed = 0
-        for jid in target_job_ids:
-            try:
-                if self.delete_job(jid):
-                    removed += 1
-            except Exception:
-                pass
-        return removed
+        return delete_project(self, project_id)
 
     def is_model_loaded(self) -> bool:
         with self._jobs_lock:
@@ -914,110 +619,14 @@ class JobStore:
         parent_asset_dir: Path | None = None,
         parent_output: PipelineOutput | None = None,
     ) -> None:
-        with job.lock:
-            if job.status is not JobStatus.RUNNING:
-                # The watchdog already failed this job (timeout) — discard
-                # the late result entirely. Nothing may be written: a
-                # result.json on disk would resurrect the job as SUCCEEDED
-                # after a restart.
-                LOGGER.warning(
-                    "job %s completed after failing; discarding result",
-                    job.id,
-                )
-                return
-        self._update_progress(
+        complete_job(
+            self,
             job,
-            JobStage.ENCODING,
-            len(output.regions),
-            len(output.regions),
-        )
-        asset_dir = self._write_assets(
-            job.id,
             output,
-            job.project_id,
+            image_shape,
             parent_asset_dir=parent_asset_dir,
             parent_output=parent_output,
         )
-        height, width = image_shape
-        with job.lock:
-            source_bytes = job.source_bytes
-        if source_bytes:
-            source_hash = hashlib.sha256(source_bytes).hexdigest()
-        elif (
-            job.parent_id is not None
-            and (parent := self.get(job.parent_id)) is not None
-            and parent.result is not None
-        ):
-            source_hash = parent.result.source_hash
-        else:
-            source_hash = hashlib.sha256(output.source_image.tobytes()).hexdigest()
-
-        result = CleaningResult(
-            job_id=job.id,
-            source_hash=source_hash,
-            width=width,
-            height=height,
-            clean_asset=f"/v1/jobs/{job.id}/assets/clean.png",
-            mask_asset=f"/v1/jobs/{job.id}/assets/mask.png",
-            review_mask_asset=(
-                f"/v1/jobs/{job.id}/assets/review-mask.png"
-            ),
-            protected_mask_asset=(
-                f"/v1/jobs/{job.id}/assets/protected-mask.png"
-            ),
-            regions=output.regions,
-            timings_ms=output.timings_ms,
-            awaiting_review=output.awaiting_review,
-            cleaning_mode=job.cleaning_mode,
-        )
-        try:
-            (asset_dir / "result.json").write_text(result.model_dump_json(), encoding="utf-8")
-        except Exception:
-            LOGGER.exception("failed to persist result.json for job %s", job.id)
-
-        with job.lock:
-            if job.status is not JobStatus.RUNNING:
-                # The watchdog fired while assets were being written — remove
-                # the partial dir so nothing restorable is left behind.
-                LOGGER.warning(
-                    "job %s failed while completing; removing partial assets",
-                    job.id,
-                )
-                shutil.rmtree(asset_dir, ignore_errors=True)
-                return
-            job.asset_dir = asset_dir
-            job.output = None  # Evict full numpy array to free RAM
-            job.result = result
-            job.source_bytes = b""
-            job.status = JobStatus.SUCCEEDED
-            job.stage = JobStage.COMPLETE
-            job.elapsed_ms = job._current_elapsed_ms()
-            job.started_at = None
-        with self._jobs_lock:
-            if output.source_image.shape[:2] == (height, width):
-                self._last_completed_output = (job.id, output)
-            elif (
-                job.parent_id is not None
-                and self._last_completed_output is not None
-                and self._last_completed_output[0] == job.parent_id
-            ):
-                prev_out = self._last_completed_output[1]
-                self._last_completed_output = (
-                    job.id,
-                    PipelineOutput(
-                        source_image=prev_out.source_image,
-                        clean_image=prev_out.clean_image,
-                        mask=prev_out.mask,
-                        review_mask=prev_out.review_mask,
-                        protected_mask=prev_out.protected_mask,
-                        regions=output.regions,
-                        timings_ms=output.timings_ms,
-                        awaiting_review=output.awaiting_review,
-                        cleaning_mode=output.cleaning_mode,
-                    ),
-                )
-
-
 
     @staticmethod
     def _fail(job: JobState, exc: Exception | str | None = None) -> None:
@@ -1057,59 +666,11 @@ class JobStore:
         parent_asset_dir: Path | None = None,
         parent_output: PipelineOutput | None = None,
     ) -> Path:
-        target = self.cache_dir / job_id
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.parent / f".{job_id}.{uuid.uuid4().hex}.tmp"
-        temporary.mkdir()
-        try:
-            if project_id:
-                (temporary / "project_id.txt").write_text(project_id, encoding="utf-8")
-            p_src = parent_output.source_image if parent_output is not None else None
-            p_clean = parent_output.clean_image if parent_output is not None else None
-            p_mask = parent_output.mask if parent_output is not None else None
-            p_rev = parent_output.review_mask if parent_output is not None else None
-            p_prot = parent_output.protected_mask if parent_output is not None else None
-            asset_pairs = [
-                ("source.png", output.source_image, p_src),
-                ("clean.png", output.clean_image, p_clean),
-                ("mask.png", output.mask, p_mask),
-                ("review-mask.png", output.review_mask, p_rev),
-                ("protected-mask.png", output.protected_mask, p_prot),
-            ]
-            for filename, arr, parent_arr in asset_pairs:
-                if (
-                    parent_asset_dir is not None
-                    and parent_arr is not None
-                    and arr is parent_arr
-                    and (parent_asset_dir / filename).is_file()
-                ):
-                    src_asset = parent_asset_dir / filename
-                    dst_asset = temporary / filename
-                    try:
-                        os.link(src_asset, dst_asset)
-                    except OSError:
-                        shutil.copy2(src_asset, dst_asset)
-                else:
-                    Image.fromarray(arr).save(temporary / filename, compress_level=1)
-            if target.exists():
-                shutil.rmtree(target, ignore_errors=True)
-            try:
-                temporary.replace(target)
-            except OSError:
-                if target.exists():
-                    shutil.rmtree(target, ignore_errors=True)
-                shutil.move(str(temporary), str(target))
-        except Exception:
-            shutil.rmtree(temporary, ignore_errors=True)
-            raise
-        return target
-
-
-def _decode_rgb(source_bytes: bytes) -> np.ndarray:
-    with Image.open(io.BytesIO(source_bytes)) as image:
-        return np.asarray(image.convert("RGB")).copy()
-
-
-def _decode_mask(source_bytes: bytes) -> np.ndarray:
-    with Image.open(io.BytesIO(source_bytes)) as image:
-        return np.asarray(image.convert("L")).copy()
+        return write_job_assets(
+            self,
+            job_id,
+            output,
+            project_id=project_id,
+            parent_asset_dir=parent_asset_dir,
+            parent_output=parent_output,
+        )
