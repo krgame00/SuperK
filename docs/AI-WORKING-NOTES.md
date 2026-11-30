@@ -1,5 +1,28 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Gemini Request Split (patch `superk-1a84fd6-pstack-gemini-request-split`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly; typecheck, lint, targeted and full circular checks, and production build pass, full suite green apart from one load-related PowerShell timing flake that passes in isolation, per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-1a84fd6-pstack-gemini-request-split.patch` with `git apply --check` then `git apply` (clean, 3 files, +600 / -536).
+   - 2. `lib/server/geminiRequest.ts` dropped from 1147 to 663 lines. It keeps `fetchGeminiAttempt`, `requestGemini`, `requestGeminiRoutes`, and becomes a facade that re-exports the policy layer plus the OpenAI-compatible client.
+   - 3. New `lib/server/geminiRetryPolicy.ts` (354 lines): `GeminiRequestError`, `GeminiErrorCode`, cooldown maps and helpers, `throwIfRequestAborted`, `withGeminiDeadline`, `waitForGeminiRetry`, `linkExternalAbort`, usage/quota/high-demand classifiers, upstream error formatting, `retryAfterMsFromHeaders`, and every request/route option and result type.
+   - 4. New `lib/server/openAiCompatibleRequest.ts` (196 lines): `requestOpenAICompatible` plus `OpenAICompatibleOptions`, including its own attempt/timeout/retry loop.
+   - 5. No consumer changed. All 17 existing importers of `@/lib/server/geminiRequest` keep their imports because the facade re-exports the same symbols.
+
+2) Verification Evidence:
+   - Patch application: `git apply --numstat` then `git apply --check` then `git apply` — clean, no rejects.
+   - Public surface: scripted export-set diff against `git show HEAD:lib/server/geminiRequest.ts` — 22 exports before, 22 after, 0 missing, 0 added.
+   - No silent deletions: scripted comparison of every non-blank line of the pre-patch file against the union of the three post-patch files — 13 unmatched lines, all accounted for (1 import specifier now imported from `requestError` directly, 12 declarations that only gained the `export` keyword).
+   - Move fidelity: scripted whitespace-normalized comparison of every non-blank line in the 2 new modules against the pre-patch file — only import statements and `export` keywords differ. No moved body line was altered.
+   - TypeScript: `npx tsc --noEmit` — 0 errors. ESLint on all 3 touched files — 0 errors, 0 warnings.
+   - Targeted circular check: `npx madge --circular --extensions ts,tsx lib/server src/app/api` — no circular dependency. The facade plus the two new leaves do not introduce a cycle.
+   - Full-repo madge: same 6 pre-existing cycles in untouched workspace/translation files plus 2 in the `scratch/user_zip/SuperK-main` snapshot. None involve this patch.
+   - Full unit suite: `npx vitest run --root .` — 304 files passed, 1 skipped, 1 failed; 2528 tests passed, 4 skipped, 1 failed. The single failure is `tests/scripts/productionWatchdog.test.ts > restarts web when port 3000 is free and ocr is owned`, timing out at the default 5000 ms while spawning `powershell.exe` under full-suite load. That file imports only `node:child_process`, `node:fs`, `node:os`, `node:path`, and vitest, so it never loads the changed modules. It passes in isolation (9/9) and together with `productionLauncher.test.ts` (12/12), confirming a load-related flake rather than a regression.
+   - Production build: `npm run build` — 21/21 static pages.
+   - `npm run build` regenerated tracked `chrome-extension/policy.js`; reverted to keep the diff scoped. Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded.
+
 ## Translate Handler Split (patch `superk-d0541e3-pstack-translate-handler-split-v2`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly; full suite, typecheck, lint, targeted and full circular checks, and production build pass per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
