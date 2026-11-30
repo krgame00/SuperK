@@ -1,6 +1,6 @@
 import type { PageExportSource } from "@/lib/export/pageSource";
 import { outsideProtectedAreas, withinTranslationScope } from "@/lib/cleaning/textAuthorization";
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import {
   getTranslationRetryDelay,
   isExplicitUserCancelError,
@@ -12,12 +12,6 @@ import {
   type TranslationObservabilityMeta,
 } from "@/lib/translation/requestError";
 
-// The overlay's AI-review action reads the key at click time through this
-// provider; the hook is the boundary that owns localStorage access.
-const reviewApiKeyProvider = (): string => {
-  if (typeof localStorage === "undefined") return "";
-  return localStorage.getItem("gemini_api_key") || "";
-};
 import { applyTranslationOverlay } from "@/lib/translationOverlay";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 import {
@@ -27,12 +21,11 @@ import {
 } from "@/lib/translation/sfxPolicy";
 import { prepareNewSourceSizing } from '@/lib/sourceTextSizeClient';
 import { manualSourceSizing } from '@/lib/sourceTextSize';
-import { isManualSized, resetSizingToAuto, restoreSizing, snapshotSizing, type SizeSnapshot } from '@/lib/savedTextSizing';
+import { restoreSizing, snapshotSizing, type SizeSnapshot } from '@/lib/savedTextSizing';
 import {
   saveProjectSession,
   loadProjectSession,
   clearProjectSession,
-  deleteAsset,
 } from "@/lib/projectStore";
 import { LRUMap } from "@/lib/lruMap";
 import { resolveTranslationOutcome } from "@/lib/translationPipeline";
@@ -40,13 +33,7 @@ import { parseLLMJSON } from "@/lib/parseLLMJSON";
 import { deduplicateOverlappingTranslations, excludeDeletedTranslations, findMissingTranslationRegions, recoverMissingTranslations } from "@/lib/translation/completeness";
 import { reviewTranslatedBubbles, type ReviewFailure } from "@/lib/translation/qualityReviewClient";
 import { showSupplementFailureToast } from "@/lib/notify/supplementFailureToast";
-import {
-  readPersistedModelPreference,
-  writePersistedModelPreference,
-  type ModelPreference,
-} from "@/lib/translation/modelPreference";
 import { canvasToBase64Async } from "@/lib/translation/canvasEncode";
-import { computeStopwatchSnapshot } from "@/lib/translation/stopwatch";
 import { needsQualityReview } from "@/lib/translation/qualityReview";
 import { undoManager } from "@/lib/undoManager";
 import { LANGUAGE_POLICY_VERSION, inspectTargetText, normalizeTargetTranslationPayload, formatOffendingCharacters } from "@/lib/languagePolicy";
@@ -56,17 +43,12 @@ import { useReviewRepairActions } from "@/lib/translation/reviewRepair";
 import { sampleBubbleRegion } from "@/lib/colorMatching/canvasSampler";
 import { needsSourceOutlineRefresh, refreshSourceOutline } from "@/lib/colorMatching/outlineMigration";
 import { auditBubbleWithPersona } from "@/lib/proofreading/personaGuard";
-import { type GlossaryEntry, extractGlossaryCandidatesFromBubbles, mergeGlossaryEntries } from "@/lib/translation/glossary";
-import { type PronounRelation } from "@/lib/translation/pronounMatrix";
 import { runAdaptiveSlicing, type SliceTranslator } from "@/lib/translation/adaptiveSlicing";
 import { planBubbleCrops, remapCropBubbleBox } from "@/lib/translation/bubbleCropPack";
 import {
   classifyTranslationError,
 } from "@/lib/translation/diagnostics";
 import type { PageCleaningResult } from "./useCleaning";
-import {
-  buildFailureGroups,
-} from "@/lib/translation/failureGroups";
 import { collectPreviousPagesContext } from "@/lib/translation/crossPageContext";
 import {
   isWebtoonStrip,
@@ -89,13 +71,8 @@ export type {
   PreparedTranslationPage,
 } from "@/lib/translation/types";
 import type {
-  TranslationWorkflowPhase,
-  BatchPageFailure,
   PageTranslationFailure,
   PageTranslationSuccess,
-  BatchPerformanceMetrics,
-  TranslateAllSummary,
-  LegacyTargetPage,
   PreparedTranslationPage,
 } from "@/lib/translation/types";
 import {
@@ -108,11 +85,14 @@ import {
 } from "@/lib/translation/runtimeHelpers";
 import { onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
 import {
-  getWorkspaceSetting,
-  hasStoredWorkspaceSetting,
   setWorkspaceSetting,
-  useWorkspaceSetting,
 } from "@/lib/state/workspaceSettingsStore";
+import {
+  reviewApiKeyProvider,
+  useTranslationPreferences,
+} from "@/hooks/useTranslationPreferences";
+import { useTranslationBatchRuntime } from "@/hooks/useTranslationBatchRuntime";
+import { useTranslationDiagnostics } from "@/hooks/useTranslationDiagnostics";
 export { deduplicateBubbleSFX, sendDesktopNotification, enrichBubblesWithColorProfiles };
 interface UseTranslationProps {
   pageSourceFingerprints?: Map<string,string>;
@@ -221,33 +201,33 @@ export function useTranslation({
   const getPageSourceRevision = useCallback((pageUrl:string):string|undefined=>
     suppliedSourceFingerprintsRef.current?.get(pageUrl) ?? preparedSourceFingerprintsRef.current.get(pageUrl),[]);
   const lastCropOutcomeRef = useRef<string | undefined>(undefined);
-  const [isTranslatingAll, setIsTranslatingAll] = useState(false);
-  const isTranslatingAllRef = useRef(isTranslatingAll);
-  isTranslatingAllRef.current = isTranslatingAll;
-  const [translateAllProgress, setTranslateAllProgress] = useState<{
-    current: number;
-    total: number;
-    status: "cleaning" | "translating" | "waiting" | "cooldown";
-    message: string;
-    startTime: number;
-    elapsedMs: number;
-    pageElapsedMs: number;
-    lastPageDurationMs?: number;
-    secondaryMessage?: string;
-  } | null>(null);
-  const translationStopwatchRef = useRef<{
-    batchStartedAt: number;
-    pageStartedAt: number;
-    pageExcludedMs: number;
-    pagePausedAt: number | null;
-    lastPageDurationMs?: number;
-  }>({
-    batchStartedAt: 0,
-    pageStartedAt: 0,
-    pageExcludedMs: 0,
-    pagePausedAt: null,
-  });
-  const cancelTranslateAllRef = useRef(false);
+  const {
+    isTranslatingAll,
+    setIsTranslatingAll,
+    isTranslatingAllRef,
+    translateAllProgress,
+    setTranslateAllProgress,
+    translationStopwatchRef,
+    cancelTranslateAllRef,
+    batchFailures,
+    setBatchFailures,
+    batchPerformanceMetrics,
+    setBatchPerformanceMetrics,
+    failureGroupSequenceRef,
+    quotaCooldownByGroup,
+    setQuotaCooldownByGroup,
+    workflowPhase,
+    setWorkflowPhase,
+    autoProceedOnReview,
+    setAutoProceedOnReview,
+    reviewFlaggedPages,
+    setReviewFlaggedPages,
+    userApprovedReviewPagesRef,
+    inFlightConcurrentPagesRef,
+    lastTranslateAllSummaryRef,
+    handleTranslateAllRef,
+    failureGroups,
+  } = useTranslationBatchRuntime();
   const translationOperationLockRef = useRef(false);
   const suppressedOverlayPagesRef = useRef(new Set<string>());
   // Aborts in-flight fetches as soon as the user cancels (or unmounts),
@@ -255,98 +235,40 @@ export function useTranslation({
   const translationAbortRef = useRef<AbortController | null>(null);
   // Aborts the explicit whole-book repair; independent from translation runs.
   const bookRepairAbortRef = useRef<AbortController | null>(null);
-  const [batchFailures, setBatchFailures] = useState<BatchPageFailure[]>([]);
-  const [batchPerformanceMetrics, setBatchPerformanceMetrics] =
-    useState<BatchPerformanceMetrics | null>(null);
-  const failureGroupSequenceRef = useRef(0);
-  const [quotaCooldownByGroup, setQuotaCooldownByGroup] = useState<Record<string, number>>({});
-  const [quotaClockMs, setQuotaClockMs] = useState(() => Date.now());
-  const [workflowPhase, setWorkflowPhase] =
-    useState<TranslationWorkflowPhase | null>(null);
-  const [autoProceedOnReview, setAutoProceedOnReview] = useWorkspaceSetting("autoProceedReview");
-  const [reviewFlaggedPages, setReviewFlaggedPages] = useState<Set<string>>(new Set());
-  const userApprovedReviewPagesRef = useRef<Set<string>>(new Set());
-  const inFlightConcurrentPagesRef = useRef<Set<number>>(new Set());
-
-  useEffect(() => {
-    const hasActiveCooldown = Object.values(quotaCooldownByGroup).some(
-      (expiry) => expiry > Date.now(),
-    );
-    if (!hasActiveCooldown) return;
-
-    setQuotaClockMs(Date.now());
-    let timerId: number | null = window.setInterval(() => {
-      const now = Date.now();
-      setQuotaClockMs(now);
-      const stillActive = Object.values(quotaCooldownByGroup).some(
-        (expiry) => expiry > now,
-      );
-      if (!stillActive && timerId !== null) {
-        window.clearInterval(timerId);
-        timerId = null;
-      }
-    }, 250);
-
-    return () => {
-      if (timerId !== null) {
-        window.clearInterval(timerId);
-        timerId = null;
-      }
-    };
-  }, [quotaCooldownByGroup]);
-
-  useEffect(() => {
-    const isTestRuntime =
-      typeof process !== "undefined" && process.env?.NODE_ENV === "test";
-    if (!isTranslatingAll || isTestRuntime) return;
-
-    const timerId = window.setInterval(() => {
-      const snapshot = computeStopwatchSnapshot(translationStopwatchRef.current, Date.now());
-      setTranslateAllProgress((previous) => (previous ? { ...previous, ...snapshot } : previous));
-    }, 250);
-
-    return () => window.clearInterval(timerId);
-  }, [isTranslatingAll]);
-
-  const failureGroups = useMemo(
-    () => buildFailureGroups(batchFailures, quotaCooldownByGroup, quotaClockMs),
-    [batchFailures, quotaCooldownByGroup, quotaClockMs],
-  );
 
   const [targetLang, setTargetLang] = useState("Thai");
   const targetLangRef = useRef(targetLang);
   targetLangRef.current = targetLang;
   const [sourceLang, setSourceLang] = useState("auto");
-  const [modelPreference, setModelPreferenceState] = useState<ModelPreference>(() => readPersistedModelPreference());
-  const setModelPreference = (pref: ModelPreference) => {
-    setModelPreferenceState(pref);
-    writePersistedModelPreference(pref);
-  };
-  const [allowPreviewModels, setAllowPreviewModels] = useWorkspaceSetting("allowPreviewModels");
-  const [textStyle, setTextStyleState] = useState<{
-    fontFamily: string;
-    textColor: string;
-    textOutline: string;
-    fontSizeMultiplier: number;
-    categoryFonts?: Partial<Record<string, string>>;
-  }>({
-    fontFamily: "Itim, sans-serif",
-    textColor: "#000000",
-    textOutline: "#FFFFFF",
-    fontSizeMultiplier: 1.0,
-    categoryFonts: {},
-  });
-  const [sfxMode, setSfxModeState] = useState<SfxMode>(() => getWorkspaceSetting("sfxPolicy"));
-  const sfxModeRef = useRef<SfxMode>(sfxMode);
-  sfxModeRef.current = sfxMode;
-
-  const applySfxPolicyToBubbles = useCallback(
-    (bubbles: TranslatedBubble[], mode: SfxMode = sfxModeRef.current): TranslatedBubble[] => {
-      return applyLiveSfxPolicy(bubbles, mode);
-    },
-    [],
-  );
-  const textStyleRef = useRef(textStyle);
+  const {
+    modelPreference,
+    setModelPreference,
+    allowPreviewModels,
+    setAllowPreviewModels,
+    textStyle,
+    setTextStyleState,
+    textStyleRef,
+    sfxMode,
+    setSfxModeState,
+    sfxModeRef,
+    applySfxPolicyToBubbles,
+    userApiKey,
+    setUserApiKey,
+    glossary,
+    glossaryRef,
+    updateGlossary,
+    autoLearnGlossary,
+    updateAutoLearnGlossary,
+    pronounMatrix,
+    pronounMatrixRef,
+    updatePronounMatrix,
+    autoFitBubbleContour,
+    updateAutoFitBubbleContour,
+    batchParallelPages,
+    batchParallelPagesRef,
+    updateBatchParallelPages,
+    autoLearnCandidates,
+  } = useTranslationPreferences({ parallelPages });
 
   const [nsfwBypassMode, setNsfwBypassMode] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
@@ -375,123 +297,9 @@ export function useTranslation({
     activeBubbles.forEach(b => {
       if (typeof b.render === 'function') b.render();
     });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
   }, [textStyle, activeBubbles]);
-  const [userApiKey, setUserApiKey] = useState<string>(() => {
-    if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-      return localStorage.getItem("gemini_api_key") || "";
-    }
-    return "";
-  });
 
-    const [glossary, setGlossary] = useState<GlossaryEntry[]>(() => {
-    try {
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("manga_glossary");
-        if (saved) return JSON.parse(saved);
-      }
-    } catch {}
-    return [];
-  });
-
-  const glossaryRef = useRef<GlossaryEntry[]>(glossary);
-  useEffect(() => {
-    glossaryRef.current = glossary;
-  }, [glossary]);
-
-  const [autoLearnGlossary, updateAutoLearnGlossary] = useWorkspaceSetting("autoLearnGlossary");
-  const autoLearnGlossaryRef = useRef(autoLearnGlossary);
-  useEffect(() => {
-    autoLearnGlossaryRef.current = autoLearnGlossary;
-  }, [autoLearnGlossary]);
-
-  const updateGlossary = useCallback((newGlossary: GlossaryEntry[]) => {
-    glossaryRef.current = newGlossary;
-    setGlossary(newGlossary);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("manga_glossary", JSON.stringify(newGlossary));
-      } catch {}
-    }
-  }, []);
-
-  const [pronounMatrix, setPronounMatrix] = useState<PronounRelation[]>(() => {
-    try {
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("superk:pronoun-matrix");
-        if (saved) return JSON.parse(saved);
-      }
-    } catch {}
-    return [];
-  });
-
-  const pronounMatrixRef = useRef<PronounRelation[]>(pronounMatrix);
-  useEffect(() => {
-    pronounMatrixRef.current = pronounMatrix;
-  }, [pronounMatrix]);
-
-  const updatePronounMatrix = useCallback((newMatrix: PronounRelation[]) => {
-    pronounMatrixRef.current = newMatrix;
-    setPronounMatrix(newMatrix);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("superk:pronoun-matrix", JSON.stringify(newMatrix));
-      } catch {}
-    }
-  }, []);
-
-  const [autoFitBubbleContour, setAutoFitBubbleContourStore] = useWorkspaceSetting("autoFitContour");
-  const autoFitBubbleContourRef = useRef<boolean>(autoFitBubbleContour);
-  useEffect(() => {
-    autoFitBubbleContourRef.current = autoFitBubbleContour;
-  }, [autoFitBubbleContour]);
-
-  const updateAutoFitBubbleContour = useCallback(
-    (enabled: boolean) => {
-      autoFitBubbleContourRef.current = enabled;
-      setAutoFitBubbleContourStore(enabled);
-    },
-    [setAutoFitBubbleContourStore],
-  );
-
-  const [batchParallelPages, setBatchParallelPages] = useState<number>(() => {
-    if (hasStoredWorkspaceSetting("parallelPages")) {
-      return getWorkspaceSetting("parallelPages");
-    }
-    return parallelPages ?? 1;
-  });
-
-  const batchParallelPagesRef = useRef<number>(batchParallelPages);
-  useEffect(() => {
-    batchParallelPagesRef.current = batchParallelPages;
-  }, [batchParallelPages]);
-
-  const updateBatchParallelPages = useCallback((count: number) => {
-    const clamped = Math.max(1, Math.min(5, count));
-    batchParallelPagesRef.current = clamped;
-    setBatchParallelPages(clamped);
-    setWorkspaceSetting("parallelPages", clamped);
-  }, []);
-
-  const autoLearnCandidates = useCallback((bubbles: TranslatedBubble[]) => {
-    if (!autoLearnGlossaryRef.current || !Array.isArray(bubbles) || bubbles.length === 0) return;
-    const candidates = extractGlossaryCandidatesFromBubbles(bubbles, glossaryRef.current);
-    if (candidates.length === 0) return;
-
-    const { merged, addedCount } = mergeGlossaryEntries(glossaryRef.current, candidates);
-    if (addedCount > 0) {
-      updateGlossary(merged);
-      if (typeof window !== "undefined") {
-        import("react-hot-toast").then(({ default: toast }) => {
-          const namesSummary = candidates.slice(0, 3).map((c) => `${c.source} ➔ ${c.target}`).join(", ");
-          const moreText = candidates.length > 3 ? ` และอีก ${candidates.length - 3} คำ` : "";
-          toast.success(`✨ จำชื่อตัวละครอัตโนมัติ: ${namesSummary}${moreText}`, {
-            id: "auto-learn-glossary",
-            duration: 4000,
-          });
-        }).catch(() => {});
-      }
-    }
-  }, [updateGlossary]);
 
   const activePageRef = useRef("");
   useEffect(() => {
@@ -507,6 +315,7 @@ export function useTranslation({
   const renderedSignature = useCallback((pageUrl:string,bubbles:TranslatedBubble[],backgroundUrl:string)=>JSON.stringify([
     getPageSourceRevision(pageUrl)??null,pageTargetCacheRef.current.get(pageUrl)??null,LANGUAGE_POLICY_VERSION,
     backgroundUrl,textStyleRef.current,bubbles.map(({render,...bubble})=>{void render;return bubble;}),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
   ]),[getPageSourceRevision]);
   const getCurrentRenderedOutput = useCallback((pageUrl:string)=>{
     const evidence = renderedOutputEvidenceRef.current.get(pageUrl);
@@ -588,6 +397,7 @@ export function useTranslation({
       touched.forEach(url=>markPageDirty(url));
     };
     undoManager.push({label:'ปรับขนาดข้อความทั้งหมด',undo:()=>apply('before',before.fontSizeMultiplier),redo:()=>apply('after',after.fontSizeMultiplier)});
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef and setTextStyleState have stable identities from useTranslationPreferences.
   }, [markPageDirty]);
 
   const setSfxMode = useCallback(
@@ -630,6 +440,7 @@ export function useTranslation({
 
       setCacheRevision((rev) => rev + 1);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef, sfxModeRef, and setSfxModeState have stable identities from useTranslationPreferences.
     [markPageDirty, getPageTargetLanguage, viewMode, currentPage, activeBubbles],
   );
 
@@ -689,6 +500,7 @@ export function useTranslation({
     } else {
       setActiveBubbles((prev) => (prev.length === 0 ? prev : []));
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
   }, [
     currentPage,
     pages,
@@ -742,6 +554,7 @@ export function useTranslation({
       if (timer) clearTimeout(timer);
       unsubscribeOverlayRefresh();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
   }, [
     pages,
     currentPage,
@@ -1324,6 +1137,7 @@ export function useTranslation({
         });
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
     [viewMode, markPageDirty,getPageRevision,renderedSignature],
   );
 
@@ -2751,10 +2565,7 @@ async function compressImageForTranslation(
     }
   };
 
-  const lastTranslateAllSummaryRef = useRef<TranslateAllSummary | null>(null);
 
-  // Holds the always-current batch runner for the retry callbacks below.
-  const handleTranslateAllRef = useRef<(targetIndices?: number[], options?: { forceNsfw?: boolean }) => Promise<void>>(async () => {});
   // Wave 0 Phase 3 (God-file split): batch orchestration lives in
   // lib/translation/batchOrchestrator.ts; state/refs stay in this hook.
   const {
@@ -2822,156 +2633,43 @@ async function compressImageForTranslation(
 
 
 
-  const invalidatePageTranslation = useCallback((pageUrl: string) => {
-    bubbleCacheRef.current.delete(pageUrl);
-    pageTargetCacheRef.current.delete(pageUrl);
-    translatedImageCacheRef.current.delete(pageUrl);
-    completedPagesRef.current.delete(pageUrl);
-    const nextRev = (pageRevisionsRef.current.get(pageUrl) ?? 0) + 1;
-    pageRevisionsRef.current.set(pageUrl, nextRev);
-    setTranslatedImages(new Map(translatedImageCacheRef.current));
-    setCacheRevision((revision) => revision + 1);
-    if (activePageRef.current === pageUrl) setActiveBubbles([]);
-    // The persisted blob for this page is orphaned — drop it immediately
-    // (it gets re-put on the next save after a fresh translation).
-    void deleteAsset(`translated_${encodeURIComponent(pageUrl)}`);
-  }, []);
-
-  // A manual cleaning retry replaces the clean image, but the bubble texts
-  // and boxes still apply — re-render the translated image over the fresh
-  // cleaning instead of dropping the translations entirely (a full
-  // re-translate would cost the user real tokens for unchanged text).
-  const refreshPageTranslation = useCallback(
-    async (pageUrl: string, backgroundUrl?: string) => {
-      let bubbles = bubbleCacheRef.current.get(pageUrl);
-      if (
-        (!bubbles || bubbles.length === 0) &&
-        activePageRef.current === pageUrl &&
-        activeBubbles.length > 0
-      ) {
-        bubbles = activeBubbles;
-        bubbleCacheRef.current.set(pageUrl, bubbles);
-      }
-      if (!bubbles || bubbles.length === 0 || !bubbles.some((b) => !b.deleted)) {
-        // Nothing to preserve — untranslated pages keep the drop behavior.
-        invalidatePageTranslation(pageUrl);
-        return;
-      }
-      const pageIndex = pagesRef.current.indexOf(pageUrl);
-      try {
-        await renderAndCacheTranslation(
-          bubbles,
-          backgroundUrl ?? pageUrl,
-          pageUrl,
-          pageIndex,
-        );
-      } catch {
-        // Drop the stale render; exports re-render it from the bubbles
-        // instead of shipping the outdated rendering.
-        translatedImageCacheRef.current.delete(pageUrl);
-        setTranslatedImages(new Map(translatedImageCacheRef.current));
-        setCacheRevision((revision) => revision + 1);
-        suppressedOverlayPagesRef.current.delete(pageUrl);
-        if (activePageRef.current === pageUrl) {
-          setActiveBubbles(bubbles);
-          const renderTarget =
-            getPageTargetLanguage(pageUrl) || targetLangRef.current || "th";
-          void applyTranslationOverlay({
-            bubbles,
-            viewMode,
-            currentPage: pageIndex >= 0 ? pageIndex : currentPageRef.current,
-            setTranslationResult,
-            textStyleRef,
-            pageKeyOverride: pageUrl,
-            onBubblesMutated: () => markPageDirty(pageUrl),
-            targetLanguage: renderTarget,
-            reviewApiKeyProvider,
-          });
-        }
-      }
-    },
-    [
-      activeBubbles,
-      getPageTargetLanguage,
-      invalidatePageTranslation,
-      markPageDirty,
-      renderAndCacheTranslation,
-      viewMode,
-    ],
-  );
-
-  // Whole-book inspection: per-page bubble stats for every translated page.
-  // The script guard only protects pages translated after it landed — older
-  // pages keep their contamination until they are re-translated, so the
-  // review flow needs this report.
-  const inspectTranslatedPages = useCallback(() => {
-    const results: Array<{
-      pageUrl: string;
-      pageIndex: number;
-      total: number;
-      contaminated: number;
-      invalidBoxes: number;
-    }> = [];
-    pagesRef.current.forEach((pageUrl, pageIndex) => {
-      const bubbles = bubbleCacheRef.current.get(pageUrl);
-      if (!bubbles || bubbles.length === 0) return;
-      results.push({
-        pageUrl,
-        pageIndex,
-        total: bubbles.length,
-        contaminated: bubbles.filter(bubble=>!bubble.deleted && !bubble.hidden && inspectTargetText(bubble.t || bubble.translated || "",getPageTargetLanguage(pageUrl)).status === "blocked").length,
-        invalidBoxes: bubbles.filter(
-          (b) => (b as { isInvalidBox?: boolean }).isInvalidBox === true,
-        ).length,
-      });
-    });
-    return results;
-  }, [getPageTargetLanguage]);
-
-  const scanTranslatedPages = useCallback(() => {
-    return inspectTranslatedPages()
-      .filter((page) => page.contaminated > 0)
-      .map(({ pageUrl, pageIndex, contaminated, total }) => ({
-        pageUrl,
-        pageIndex,
-        contaminated,
-        total,
-      }));
-  }, [inspectTranslatedPages]);
-
-  // ── Legacy saved work (ticket: saved manual edits + book review) ──────────
-
-  const pageHasTranslatedText = (bubbles: TranslatedBubble[] | undefined): boolean =>
-    !!bubbles?.some((bubble) => !bubble.deleted && !!(bubble.t || bubble.translated || "").trim());
-
-  // Old projects never recorded which target language their pages use. They
-  // must be confirmed exactly once; pages that already carry a recorded target
-  // keep their own identity.
-  const inspectLegacyTargets = useCallback((): LegacyTargetPage[] => {
-    const pending: LegacyTargetPage[] = [];
-    pagesRef.current.forEach((pageUrl, pageIndex) => {
-      if (pageTargetCacheRef.current.has(pageUrl)) return;
-      if (!pageHasTranslatedText(bubbleCacheRef.current.get(pageUrl))) return;
-      pending.push({ pageUrl, pageIndex });
-    });
-    return pending;
-  }, []);
-
-  const confirmLegacyTarget = useCallback((confirmedTarget?: string): number => {
-    // Thai is the suggested first-use confirmation: the next-job selector defaults to Thai.
-    const identity = createPageTargetIdentity(confirmedTarget ?? targetLangRef.current);
-    if (!identity) return 0;
-    let assigned = 0;
-    for (const pageUrl of pagesRef.current) {
-      if (pageTargetCacheRef.current.has(pageUrl)) continue;
-      if (!pageHasTranslatedText(bubbleCacheRef.current.get(pageUrl))) continue;
-      pageTargetCacheRef.current.set(pageUrl, identity);
-      assigned++;
-    }
-    // Persist the labels through autosave; this is metadata only — no rewrites, no requests.
-    if (assigned > 0) setCacheRevision((revision) => revision + 1);
-    return assigned;
-  }, []);
+  const {
+    invalidatePageTranslation,
+    refreshPageTranslation,
+    inspectTranslatedPages,
+    scanTranslatedPages,
+    inspectLegacyTargets,
+    confirmLegacyTarget,
+    flushMemory,
+    resizeSavedText,
+  } = useTranslationDiagnostics({
+    pages,
+    currentPage,
+    viewMode,
+    activeBubbles,
+    isTranslating,
+    isTranslatingAll,
+    pagesRef,
+    currentPageRef,
+    activePageRef,
+    targetLangRef,
+    textStyleRef,
+    bubbleCacheRef,
+    pageTargetCacheRef,
+    translatedImageCacheRef,
+    completedPagesRef,
+    pageRevisionsRef,
+    suppressedOverlayPagesRef,
+    translationOperationLockRef,
+    setTranslatedImages,
+    setCacheRevision,
+    setActiveBubbles,
+    setTranslationResult,
+    getPageTargetLanguage,
+    getPageRevision,
+    markPageDirty,
+    renderAndCacheTranslation,
+  });
 
   // Local, request-free inspection of every active point. Absent review
   // metadata (legacy/manual points) cannot escape it, and detectable script
@@ -3016,66 +2714,7 @@ async function compressImageForTranslation(
     renderAndCacheTranslation,
     });
 
-  const flushMemory = useCallback(() => {
-    const currentKey = pages[currentPage];
-    const currentRendered = currentKey ? translatedImageCacheRef.current.get(currentKey) : undefined;
-    translatedImageCacheRef.current.clear();
-    if (currentKey && currentRendered) {
-      translatedImageCacheRef.current.set(currentKey, currentRendered);
-    }
-    setTranslatedImages(new Map(translatedImageCacheRef.current));
-    setCacheRevision((rev) => rev + 1);
-  }, [pages, currentPage]);
 
-  const resizeSavedText = useCallback(async (options: {scope: 'point'|'page'|'book';pageUrl?: string;pointIndex?: number;returnToAuto?: boolean}): Promise<number> => {
-    if (translationOperationLockRef.current || isTranslating || isTranslatingAll) return 0;
-    if (options.returnToAuto && (options.scope !== 'point' || options.pointIndex === undefined)) return 0;
-    const urls = options.scope === 'book' ? [...pagesRef.current] : [options.pageUrl ?? pagesRef.current[currentPage]];
-    const entries: Array<{pageUrl:string;index:number;before:SizeSnapshot;after:SizeSnapshot}> = [];
-    translationOperationLockRef.current = true;
-    try {
-      for (const pageUrl of urls) {
-        if (!pageUrl || !pagesRef.current.includes(pageUrl)) continue;
-        const bubbles = bubbleCacheRef.current.get(pageUrl);
-        if (!bubbles) continue;
-        const revision = getPageRevision(pageUrl);
-        const selected = bubbles.map((bubble,index)=>({bubble,index})).filter(({bubble,index})=>!bubble.deleted &&
-          (options.scope !== 'point' || index === options.pointIndex) && (options.returnToAuto || !isManualSized(bubble)));
-        if (!selected.length) continue;
-        const prepared = selected.map(({bubble,index})=>{
-          const copy = {...bubble,...snapshotSizing(bubble)};
-          resetSizingToAuto(copy);
-          return {copy,bubble,index,before:snapshotSizing(bubble)};
-        });
-        const image = await waitForImageReady(pageUrl);
-        const byIndex = new Map(prepared.map(p=>[p.index,p.copy]));
-        const context = bubbles.map((bubble,index)=>byIndex.get(index) ?? {...bubble});
-        await prepareNewSourceSizing(context,image,textStyleRef.current.fontFamily,new Set(prepared.map(p=>p.copy)));
-        if (!pagesRef.current.includes(pageUrl) || bubbleCacheRef.current.get(pageUrl) !== bubbles || getPageRevision(pageUrl) !== revision) continue;
-        for (const item of prepared) {
-          restoreSizing(item.bubble,snapshotSizing(item.copy));
-          entries.push({pageUrl,index:item.index,before:item.before,after:snapshotSizing(item.bubble)});
-          item.bubble.render?.();
-        }
-        markPageDirty(pageUrl);
-      }
-      if (entries.length) {
-        const apply = (side:'before'|'after')=>{
-          const touched = new Set<string>();
-          for (const entry of entries) {
-            const bubble = bubbleCacheRef.current.get(entry.pageUrl)?.[entry.index];
-            if (!bubble) continue;
-            restoreSizing(bubble,entry[side]);bubble.render?.();touched.add(entry.pageUrl);
-          }
-          touched.forEach(url=>markPageDirty(url));
-          setActiveBubbles(previous=>[...previous]);
-        };
-        undoManager.push({label:'เทียบขนาดต้นฉบับ',undo:()=>apply('before'),redo:()=>apply('after')});
-        setActiveBubbles(previous=>[...previous]);
-      }
-      return entries.length;
-    } finally {translationOperationLockRef.current = false;}
-  }, [currentPage,getPageRevision,isTranslating,isTranslatingAll,markPageDirty]);
 
   return {
     targetLang, setTargetLang,
@@ -3111,13 +2750,7 @@ async function compressImageForTranslation(
     inspectPageOutputEligibility: (pageUrl: string) => inspectPageOutputEligibility({targetIdentity:pageTargetCacheRef.current.get(pageUrl),points:(bubbleCacheRef.current.get(pageUrl) ?? []).map((bubble,index)=>({id:String(index),text:bubble.t || bubble.translated || "",sourceText:bubble.original_text,deleted:bubble.deleted})),sourceRevision:getPageSourceRevision(pageUrl)}),
     textStyleRef,
     userApiKey,
-    setUserApiKey: (key: string) => {
-      setUserApiKey(key);
-      if (typeof localStorage !== "undefined") {
-        if (key) localStorage.setItem("gemini_api_key", key);
-        else localStorage.removeItem("gemini_api_key");
-      }
-    },
+    setUserApiKey,
     glossary,
     setGlossary: updateGlossary,
     autoLearnGlossary,

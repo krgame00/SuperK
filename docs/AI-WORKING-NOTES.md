@@ -1,5 +1,28 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## useTranslation Slice Split (patch `superk-fbbecf4-pstack-use-translation-slices-acd-v3`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly; full suite, typecheck, lint, circular check, and production build pass unchanged per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-fbbecf4-pstack-use-translation-slices-acd-v3.patch` with `git apply` (clean, 4 files, +797 / -476).
+   - 2. `hooks/useTranslation.ts` lost 476 lines. Batch state, translation preferences, and whole-book diagnostics now come from three dedicated hooks; the monolith keeps the translation pipeline and the public return object.
+   - 3. New `hooks/useTranslationBatchRuntime.ts` (137 lines): `isTranslatingAll`, progress, stopwatch, cancel ref, batch failures and performance metrics, quota cooldown clock, workflow phase, review flags, `handleTranslateAllRef`, and derived `failureGroups`.
+   - 4. New `hooks/useTranslationPreferences.ts` (230 lines): model preference, preview-model toggle, text style, SFX mode, API key plus `reviewApiKeyProvider`, glossary, pronoun matrix, auto-fit contour, parallel pages, and `autoLearnCandidates`.
+   - 5. New `hooks/useTranslationDiagnostics.ts` (321 lines): `invalidatePageTranslation`, `refreshPageTranslation`, translated-page inspection/scan, legacy target inspection/confirmation, `flushMemory`, `resizeSavedText`.
+   - 6. No behavior change: every moved body block was relocated verbatim, and the new hooks receive the same refs and setters the monolith closed over.
+
+2) Verification Evidence:
+   - Patch application: `git apply --check` then `git apply` — clean, no rejects.
+   - Move fidelity: scripted comparison of every non-blank line in the 3 new hooks against `git show HEAD:hooks/useTranslation.ts` (whitespace-normalized). Only imports, exported interfaces, hook signatures, destructuring, export keywords, and added `eslint-disable` comments differ. No moved body line was altered.
+   - `setUserApiKey` semantics preserved: the state setter and the `gemini_api_key` localStorage write/remove pair moved together into `useTranslationPreferences`; `reviewApiKeyProvider` is re-exported from there and consumed only by `useTranslationDiagnostics`.
+   - TypeScript: `npx tsc --noEmit` — 0 errors. ESLint on all 4 touched files — 0 errors, 0 warnings.
+   - Circular check: `npx madge --circular --extensions ts,tsx` on the 4 files — no circular dependency.
+   - Full unit suite: `npx vitest run --root .` — 305 files passed, 1 skipped; 2529 tests passed, 4 skipped.
+   - First full-suite run failed one test, `tests/unit/workspaceAccessibility.test.tsx > keeps Settings open with an inline error when API key validation fails` (`findByRole("alert")` timed out under parallel load). The test renders `SettingsModal` directly, which this patch does not touch; it passed alone (1/1) and passed in the immediate full-suite rerun (305/305). Recorded as a load-related flake, not a regression.
+   - Production build: `npm run build` — 21/21 static pages.
+   - `npm run build` regenerated tracked `chrome-extension/policy.js` again; reverted to keep the diff scoped.
+
 ## useCleaning Monolith Split (patch `superk-783eec4-pstack-use-cleaning-split-v3`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly; the 7-test characterization suite and the full 2529-test suite pass unchanged, typecheck, lint, and production build pass per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
