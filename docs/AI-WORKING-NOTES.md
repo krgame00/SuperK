@@ -1,5 +1,27 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Translate Handler Split (patch `superk-d0541e3-pstack-translate-handler-split-v2`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly; full suite, typecheck, lint, targeted and full circular checks, and production build pass per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-d0541e3-pstack-translate-handler-split-v2.patch` with `git apply` (clean, 3 files, +683 / -617).
+   - 2. `src/app/api/translate/handler.ts` dropped from 646 to 481 lines. It keeps `POST`, the NDJSON stream wrapper, request orchestration, provider routing, fixed/dynamic Gemini execution, safety and candidate handling, and response logging.
+   - 3. New `lib/server/translationPromptAndValidation.ts` (338 lines): size limits, `TranslationRequestPayload`, crop-pack prompt suffixes, `buildCropPackParts`, `parseCropPack`, `GeminiResponseData`, `buildTranslationPrompt`, `validateTranslationResponse`, and `parseAndValidateTranslationRequest` with its discriminated result type.
+   - 4. New `lib/server/translationProviders.ts` (316 lines): `handleOpenAICompatible` (9router path) and `handleLocalTranslate` (local engine), including their provider-specific error mapping.
+   - 5. The handler re-exports `MAX_TRANSLATION_BODY_BYTES`, `MAX_TRANSLATION_IMAGE_BYTES`, `MAX_CROP_PACK_CROPS`, both crop-pack prompt suffixes, `buildCropPackParts`, `parseCropPack`, `buildTranslationPrompt`, `validateTranslationResponse`, and `CropPackImagePart`, so the four test files that import from `@/src/app/api/translate/handler` keep working.
+
+2) Verification Evidence:
+   - Patch application: `git apply --check` then `git apply` — clean, no rejects.
+   - Move fidelity: scripted whitespace-normalized comparison of every non-blank line in the 2 new server modules against `git show HEAD:src/app/api/translate/handler.ts`. Only imports, exported interfaces, wrapper signatures, and `export` keywords differ. No moved body line was altered.
+   - Parse behavior: the extracted `parseAndValidateTranslationRequest` compared line by line with the original inline block. Body-size check, JSON/object validation, field type checks, crop-pack parsing and gating, missing-image check, image-size check, and MIME check keep the same order and the same 400/413/415 responses.
+   - TypeScript: `npx tsc --noEmit` — 0 errors. ESLint on all 3 touched files — 0 errors, 0 warnings.
+   - Targeted circular check: `npx madge --circular --extensions ts,tsx src/app/api/translate lib/server` — no circular dependency.
+   - Full-repo madge unchanged from the previous patch: 6 pre-existing cycles in untouched workspace/translation files plus 2 in the `scratch/user_zip/SuperK-main` snapshot. None involve this patch.
+   - Full unit suite: `npx vitest run --root .` — 305 files passed, 1 skipped; 2529 tests passed, 4 skipped.
+   - Production build: `npm run build` — 21/21 static pages.
+   - `npm run build` regenerated tracked `chrome-extension/policy.js`; reverted to keep the diff scoped. Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded.
+
 ## Layer Hygiene: Transcript Updates + Cleaning Inspection Contract (patch `superk-4cd2a05-pstack-layer-hygiene`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (patch applied cleanly; the targeted circular dependency is gone, full suite, typecheck, lint, and build pass per principles: `principle-fix-root-causes`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
