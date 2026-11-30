@@ -1,5 +1,31 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## useCleaning Monolith Split (patch `superk-783eec4-pstack-use-cleaning-split-v3`) — 2026-11-30
+
+### Status: VERIFIED WORKING (patch applied cleanly; the 7-test characterization suite and the full 2529-test suite pass unchanged, typecheck, lint, and production build pass per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-783eec4-pstack-use-cleaning-split-v3.patch` with `git apply` (clean, 6 files, +2206 / -1776).
+   - 2. `hooks/useCleaning.ts` dropped from ~1905 to 338 lines. It now owns only state, shared refs, result replacement/revocation, page-removal cleanup, unmount revocation, and the public return object. It re-exports `TextlessRegistrationError` and `findRecoveredRegionId` so existing imports keep working.
+   - 3. New `hooks/useCleaningJobPolling.ts` (391 lines): `cancelPolling`, `hydrateResult`, `waitForJob`, `finishJob`, `runJob`, `handleFailure`, `cleanPage`, `cleanCurrentPage`.
+   - 4. New `hooks/useCleaningRegionActions.ts` (704 lines): `resolveMaskRegion`, `retryRegion` (including recover-on-masked retry path), `cleanupResidues`, local protect-region apply, cleaning history push.
+   - 5. New `hooks/useCleaningRemnantManager.ts` (623 lines): remnant review publish/bind, `inspectPageRemnants`, text evidence, textless registration, persistence queue, artwork and human inspection confirmations, `confirmAllPageRemnants`.
+   - 6. New `lib/cleaning/cleaningHelpers.ts` (180 lines): constants, `buildPreparedIdentity`, `safeRestoredRegions`, mask helpers, `findRecoveredRegionId`, result/review/error types, `PollingCancelled`, `delay`.
+   - 7. New `lib/cleaning/restorePersistedCleaning.ts` (181 lines): the metadata asset-restore loop, lifted out of its effect. Returns `boolean` so the effect preserves the original `restoreStartedRef` retry semantics.
+
+2) Verification Evidence:
+   - Patch application: `git apply --check` then `git apply` — clean, no rejects.
+   - Move fidelity: scripted comparison of every non-blank line in the 5 new modules against `git show HEAD:hooks/useCleaning.ts` (whitespace-normalized). Only imports, wrapper signatures, interfaces, export keywords, and new explanatory `eslint-disable` comments differ. No moved body line was altered.
+   - Restore semantics: compared the extracted loop to the original effect line by line. `false` on metadata-load failure and on mid-loop inactivity keeps `restoreStartedRef` reset; `true` on normal completion keeps it set. Matches original.
+   - Callback stability: dependency chains in the three new hooks terminate in `useCallback(..., [])` or stable state setters, so the omitted-option `exhaustive-deps` disables do not introduce stale closures.
+   - Characterization suite: `tests/cleaning/useCleaning.characterization.test.tsx` — 7/7 passed, including the exact public key set.
+   - Cleaning tests: `npx vitest run --root . tests/cleaning` — 32 files, 471/471 passed.
+   - Full unit suite: `npx vitest run --root .` — 305 files passed, 1 skipped; 2529 tests passed, 4 skipped.
+   - TypeScript: `npx tsc --noEmit` — 0 errors. ESLint on all 6 touched files — 0 errors, 0 warnings.
+   - Production build: `npm run build` — 21/21 static pages.
+   - Pre-existing issue surfaced, not introduced: madge reports a 2-node cycle between `lib/cleaning/backgroundInspectionContract.ts` and `lib/cleaning/backgroundRemnantInspection.ts` (value import of `revisionKeyOf` one way, type import the other). Neither file is touched by this patch. Worth breaking later.
+   - `npm run build` regenerated tracked `chrome-extension/policy.js` again; reverted to keep the diff scoped.
+
 ## useCleaning Characterization Suite (patch `superk-a59c019-pstack-use-cleaning-characterization`) — 2026-11-30
 
 ### Status: VERIFIED WORKING (test-only patch; new suite passes in isolation and in the full run, typecheck and build unaffected and passing per principles: `principle-prove-it-works`, `principle-model-the-domain`):
