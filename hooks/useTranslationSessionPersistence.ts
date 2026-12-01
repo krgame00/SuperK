@@ -77,6 +77,9 @@ export function useTranslationSessionPersistence({
   const lastSavedRevisionRef = useRef(0);
   const isSavingRef = useRef(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const saveStatusRef = useRef(saveStatus);
+  saveStatusRef.current = saveStatus;
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const stablePagesRef = useRef(pages);
@@ -221,6 +224,10 @@ export function useTranslationSessionPersistence({
 
   // Auto-save session to IndexedDB (debounced)
   useEffect(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     if (pages.length === 0) {
       setSaveStatus("idle");
       setSaveError(null);
@@ -232,11 +239,76 @@ export function useTranslationSessionPersistence({
     setSaveStatus("saving");
 
     const timer = setTimeout(() => {
+      debounceTimerRef.current = null;
       void performSave(currentRevision);
     }, 1000);
+    debounceTimerRef.current = timer;
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (debounceTimerRef.current === timer) {
+        debounceTimerRef.current = null;
+      }
+    };
   }, [pages.length, currentPage, activeBubbles, cacheRevision, sourceSelectionKey, performSave]);
+
+  // Warn before closing/reloading while autosave is pending, in-flight, or failed,
+  // and flush pending debounced saves via the single performSave writer on hide.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const hasUnsavedWork = () => {
+      if (pagesRef.current.length === 0) return false;
+      return (
+        debounceTimerRef.current !== null ||
+        isSavingRef.current ||
+        saveStatusRef.current === "saving" ||
+        saveStatusRef.current === "error" ||
+        saveRevisionRef.current > lastSavedRevisionRef.current
+      );
+    };
+
+    const flushPendingSave = () => {
+      if (!hasUnsavedWork()) return;
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      // Single-writer contract: delegate to performSave (which serializes via
+      // isSavingRef + pendingSaveRevisionRef and never spawns a parallel writer).
+      void performSaveRef.current(saveRevisionRef.current);
+    };
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!hasUnsavedWork()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        flushPendingSave();
+      }
+    };
+
+    const handlePageHide = () => {
+      flushPendingSave();
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+    };
+  }, [pagesRef]);
 
   // Restore saved session helper
   const restoreSavedSession = useCallback(async () => {
@@ -319,6 +391,10 @@ export function useTranslationSessionPersistence({
   }, [pages.length, performSave]);
 
   const clearSavedSession = async () => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     bubbleCacheRef.current.clear();
     pageTargetCacheRef.current.clear();
     translatedImageCacheRef.current.clear();

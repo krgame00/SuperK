@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Session Unload Flush Guard (patch `superk-fa1b445-pstack-session-unload-flush-guard`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-fa1b445-pstack-session-unload-flush-guard.patch` on top of `647df21`.
+   - Updated `hooks/useTranslationSessionPersistence.ts` (+77/-1 lines) to flush pending autosave revisions on `pagehide`/`beforeunload`/visibility-hidden transitions.
+   - Added `tests/translation/useTranslationSessionPersistence.unloadGuard.test.tsx` (194 lines, 5 tests).
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint hooks/useTranslationSessionPersistence.ts tests/translation/useTranslationSessionPersistence.unloadGuard.test.tsx`: 0 errors, 0 warnings.
+   - `npx vitest run tests/translation/useTranslationSessionPersistence.unloadGuard.test.tsx tests/translation/useTranslation.monotonicAutosave.test.tsx`: 2 files passed, 9 tests passed (6.24s).
+
 ## OCR Detector Source Diagnosis (patch `superk-fa1b445-pstack-diagnose-detector-sources`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
