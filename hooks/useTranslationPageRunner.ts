@@ -72,7 +72,6 @@ export interface UseTranslationPageRunnerOptions {
   completedPagesRef: MutableRefObject<Set<string>>;
   getManualBubblesForPage: (pageUrl: string) => TranslatedBubble[];
   getPageSourceRevision: (pageUrl: string) => string | undefined;
-  glossary: GlossaryEntry[];
   glossaryRef: MutableRefObject<GlossaryEntry[]>;
   lastCropOutcomeRef: MutableRefObject<string | undefined>;
   markPageDirty: (pageUrl: string, evictRenderCache?: boolean) => void;
@@ -81,7 +80,6 @@ export interface UseTranslationPageRunnerOptions {
   pageTargetCacheRef: MutableRefObject<Map<string, PageTargetIdentity>>;
   pagesRef: MutableRefObject<string[]>;
   preparedSourceFingerprintsRef: MutableRefObject<Map<string, string>>;
-  pronounMatrix: PronounRelation[];
   pronounMatrixRef: MutableRefObject<PronounRelation[]>;
   renderAndCacheTranslation: (
     bubbles: TranslatedBubble[],
@@ -117,7 +115,6 @@ export function useTranslationPageRunner({
   completedPagesRef,
   getManualBubblesForPage,
   getPageSourceRevision,
-  glossary,
   glossaryRef,
   lastCropOutcomeRef,
   markPageDirty,
@@ -126,7 +123,6 @@ export function useTranslationPageRunner({
   pageTargetCacheRef,
   pagesRef,
   preparedSourceFingerprintsRef,
-  pronounMatrix,
   pronounMatrixRef,
   renderAndCacheTranslation,
   renderedOutputEvidenceRef,
@@ -1308,7 +1304,6 @@ export function useTranslationPageRunner({
           message:
             classified.description ||
             (error instanceof Error ? error.message : String(error)),
-          // eslint-disable-next-line react-hooks/purity
           at: Date.now(),
           cropOutcome: lastCropOutcomeRef.current,
         };

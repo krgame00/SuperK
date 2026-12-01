@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## `useTranslation` Slice (b) v2 Fix (patch `superk-slice-b-v2-fix`) — 2026-12-01
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied remaining hunks from `c:\Users\PC\Downloads\superk-slice-b-v2-fix.patch` (`readBlobAsBase64` import was already applied in `107f781`).
+   - Removed unused `glossary` and `pronounMatrix` options from `UseTranslationPageRunnerOptions`, `useTranslationPageRunner`, and the call site in `hooks/useTranslation.ts` (`glossaryRef` and `pronounMatrixRef` are used instead).
+   - Removed stale `// eslint-disable-next-line react-hooks/purity` comment above `at: Date.now()` in `hooks/useTranslationPageRunner.ts`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint hooks/useTranslation.ts hooks/useTranslationPageRunner.ts lib/translation/imageCompression.ts`: 0 errors, 0 warnings.
+   - `npx vitest run tests/translation/`: 71 test files passed, 698 tests passed (24.21s).
+
 ## `useTranslation` Slice (b) — Single-Page Translation Runner & Image Compression (patch `superk-ce7eadc-pstack-use-translation-slice-b`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
