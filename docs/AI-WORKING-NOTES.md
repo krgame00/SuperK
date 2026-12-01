@@ -1,5 +1,32 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Project Store Characterization (patch `superk-e6a0ce3-pstack-project-store-characterization-v2`) — 2026-12-01
+
+### Status: VERIFIED WORKING after one in-patch fix (the shipped test failed on this machine because Node's `localStorage` getter yields undefined; fixed with an explicit in-memory Storage, per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-e6a0ce3-pstack-project-store-characterization-v2.patch` with `git apply --check` then `git apply` (1 new file, +335 / -0). No production source changed.
+   - 2. New `tests/cleaning/projectStore.characterization.test.ts` pins ten behaviors of `lib/projectStore` ahead of its planned split: the exact 17-name runtime export surface, the six exported types, `dataUrlToBlob` MIME and malformed fallback, asset save/load/idempotent delete, full session round trip with bubbles, page targets and rendered cache, `unrecoverableSource` recovery when a page asset is evicted, cleaning metadata and blob round trip, `purgeOrphanAssets` scope, `appendPageToProjectSession` return shape, the portable `.superk` bundle round trip with pronoun matrix, and `transactionDone` resolving on completion.
+   - 3. Fix applied on top of the patch: the patch guarded every `localStorage` use with `if (typeof localStorage !== "undefined")`, which silently skipped the pronoun-matrix branch instead of failing. Added a Map-backed `Storage` installed on `globalThis` and `window` in `beforeEach`, cleared it there, and removed the three guards. This is the same pattern `tests/cleaning/useCleaning.test.tsx` and `tests/export/saveLocation.test.ts` already use.
+
+2) Why the fix was required, not cosmetic:
+   - `typeof window` is `"object"` in this jsdom environment, so `exportPortableProjectBundle` does enter its `localStorage` branch. But `typeof localStorage` is `"undefined"`: Node 26 defines `globalThis.localStorage` as a getter that returns undefined unless `--localstorage-file` is passed, and that getter shadows the jsdom Storage. Verified directly: `window.localStorage` descriptor is `{enumerable:false, configurable:true}` with no value, and a probe test returned `typeof localStorage: undefined`.
+   - The patch's guards therefore converted a real assertion into a no-op, and the suite failed only by luck at `expect(bundle?.pronounMatrix).toHaveLength(1)`. 1 of 10 tests failed on first run with `Target cannot be null or undefined`. The assertions are now unconditional, so a future regression in the pronoun export path fails loudly.
+
+3) Verification Evidence:
+   - Patch application: `git apply --numstat` then `git apply --check` then `git apply` — clean.
+   - Targeted run after the fix: `npx vitest run --root . tests/cleaning/projectStore.characterization.test.ts` — 10 passed, 0 failed.
+   - Non-tautology, surface pin: appended `export const __driftProbe = 1;` to `lib/projectStore.ts`, re-ran, and exactly the surface test failed with a readable `+ "__driftProbe"` diff while the other 9 passed. File restored with `git checkout -- lib/projectStore.ts` and `git status` confirms it is clean.
+   - Non-tautology, pronoun path: the same test failed before the Storage fix and passes after it, which proves the assertion is bound to real behavior rather than to a skipped branch.
+   - Coverage delta: the new suite adds the only export-surface pin and the only `.superk` bundle round trip in the repo; `projectStore.test.ts` covers storage edge cases such as stalled transactions and dirty-page save, and this file covers the resolving `transactionDone` case it lacks.
+   - Typecheck: `npx tsc --noEmit` — 0 errors.
+   - Lint: `npx eslint` repo-wide — clean; `npx eslint tests/cleaning/projectStore.characterization.test.ts` — clean.
+   - Full suite: `npx vitest run --root .` — 308 files passed, 1 skipped; 2573 tests passed, 5 skipped. Delta against the previous baseline (307 / 2563) is exactly this file and its 10 tests.
+   - Production build: `npm run build` — 21/21 static pages; regenerated `chrome-extension/policy.js` reverted.
+   - Circular dependencies: full-repo `npx madge --circular` — 989 files, 8 cycles, identical to the pre-patch baseline (6 workspace/translation UI plus 2 in `scratch/user_zip/SuperK-main`); the new test only imports `lib/projectStore`.
+   - File hygiene: pure CRLF, no trailing whitespace, single trailing newline.
+   - Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded from the patch scope.
+
 ## Color Matching Layer Split (patch `superk-68b2e0a-pstack-color-matching-split-v2`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (patch applied cleanly after the golden master; 0 moved lines dropped, all 35 public exports still reachable, and typecheck, lint, tests, build, and madge are green, per principles: `principle-model-the-domain`, `principle-prove-it-works`, `principle-subtract-before-you-add`):
