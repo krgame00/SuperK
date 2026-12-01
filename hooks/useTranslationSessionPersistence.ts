@@ -1,0 +1,344 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import type { PageExportSource } from "@/lib/export/pageSource";
+import type { TranslatedBubble } from "@/lib/translationOverlay";
+import {
+  saveProjectSession,
+  loadProjectSession,
+  clearProjectSession,
+} from "@/lib/projectStore";
+import { LRUMap } from "@/lib/lruMap";
+import { inspectTargetText } from "@/lib/languagePolicy";
+import { inspectPageOutputEligibility, type PageTargetIdentity } from "@/lib/translation/pageEligibility";
+import { sampleBubbleRegion } from "@/lib/colorMatching/canvasSampler";
+import { needsSourceOutlineRefresh, refreshSourceOutline } from "@/lib/colorMatching/outlineMigration";
+import { waitForImageReady } from "@/lib/translation/runtimeHelpers";
+
+export const TRANSLATED_IMAGE_CACHE_LIMIT = 8;
+
+export interface UseTranslationSessionPersistenceOptions {
+  pages: string[];
+  pagesRef: MutableRefObject<string[]>;
+  currentPage: number;
+  currentPageRef: MutableRefObject<number>;
+  pageIds?: (string | undefined)[];
+  pageNames?: string[];
+  pageExportSources?: PageExportSource[];
+  pageOriginUrls?: (string | undefined)[];
+  pageReaderImageUrls?: (string | undefined)[];
+  activeBubbles: TranslatedBubble[];
+  setActiveBubbles: Dispatch<SetStateAction<TranslatedBubble[]>>;
+  cacheRevision: number;
+  setCacheRevision: Dispatch<SetStateAction<number>>;
+  activePageRef: MutableRefObject<string>;
+  bubbleCacheRef: MutableRefObject<Map<string, TranslatedBubble[]>>;
+  pageTargetCacheRef: MutableRefObject<Map<string, PageTargetIdentity>>;
+  translatedImageCacheRef: MutableRefObject<LRUMap<string, string>>;
+  setTranslatedImages: Dispatch<SetStateAction<Map<string, string>>>;
+  pageRevisionsRef: MutableRefObject<Map<string, number>>;
+  completedPagesRef: MutableRefObject<Set<string>>;
+  getPageSourceRevision: (pageUrl: string) => string | undefined;
+  getPageTargetLanguage: (pageUrl: string) => string | undefined;
+  markPageDirty: (pageUrl: string, evictRenderCache?: boolean) => void;
+}
+
+export function useTranslationSessionPersistence({
+  pages,
+  pagesRef,
+  currentPage,
+  currentPageRef,
+  pageIds,
+  pageNames,
+  pageExportSources,
+  pageOriginUrls,
+  pageReaderImageUrls,
+  activeBubbles,
+  setActiveBubbles,
+  cacheRevision,
+  setCacheRevision,
+  activePageRef,
+  bubbleCacheRef,
+  pageTargetCacheRef,
+  translatedImageCacheRef,
+  setTranslatedImages,
+  pageRevisionsRef,
+  completedPagesRef,
+  getPageSourceRevision,
+  getPageTargetLanguage,
+  markPageDirty,
+}: UseTranslationSessionPersistenceOptions) {
+  const lastSavedRevisionsRef = useRef<Map<string, number>>(new Map());
+  const initialSavePendingRef = useRef(true);
+  const pendingSaveRevisionRef = useRef<number | null>(null);
+
+  // Save status and revision management for session reliability
+  const saveRevisionRef = useRef(0);
+  const lastSavedRevisionRef = useRef(0);
+  const isSavingRef = useRef(false);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const stablePagesRef = useRef(pages);
+  if (
+    stablePagesRef.current.length !== pages.length ||
+    pages.some((page, index) => page !== stablePagesRef.current[index])
+  ) {
+    stablePagesRef.current = pages;
+  }
+  const pageIdsRef = useRef(pageIds);
+  pageIdsRef.current = pageIds;
+  const sourceSelectionKey = JSON.stringify(pageExportSources);
+  const pageExportSourcesRef = useRef(pageExportSources);
+  pageExportSourcesRef.current = pageExportSources;
+  const pageNamesRef = useRef(pageNames);
+  useEffect(() => {
+    pageNamesRef.current = pageNames;
+  }, [pageNames]);
+  const pageOriginUrlsRef = useRef(pageOriginUrls);
+  const pageReaderImageUrlsRef = useRef(pageReaderImageUrls);
+  useEffect(() => {
+    pageOriginUrlsRef.current = pageOriginUrls;
+  }, [pageOriginUrls]);
+  useEffect(() => {
+    pageReaderImageUrlsRef.current = pageReaderImageUrls;
+  }, [pageReaderImageUrls]);
+
+  const performSaveRef = useRef<(targetRevision: number) => Promise<boolean>>(
+    async () => false,
+  );
+
+  const performSave = useCallback(async (targetRevision: number): Promise<boolean> => {
+    const currentPages = pagesRef.current;
+    if (currentPages.length === 0) return false;
+    if (isSavingRef.current) {
+      // A newer state change arrived mid-save — don't drop it, reschedule.
+      pendingSaveRevisionRef.current = Math.max(
+        pendingSaveRevisionRef.current ?? 0,
+        targetRevision,
+      );
+      return false;
+    }
+
+    isSavingRef.current = true;
+    setSaveStatus("saving");
+    setSaveError(null);
+
+    // Ensure all current pages have an initial revision
+    for (const p of currentPages) {
+      if (!pageRevisionsRef.current.has(p)) {
+        pageRevisionsRef.current.set(p, 1);
+      }
+    }
+
+    // Snapshot exact monotonic revision per page at the moment save starts
+    const revisionSnapshot = new Map(pageRevisionsRef.current);
+    const isInitial = initialSavePendingRef.current;
+
+    const dirtyPageUrls = new Set<string>();
+    if (isInitial) {
+      for (const p of currentPages) {
+        dirtyPageUrls.add(p);
+      }
+    } else {
+      for (const [pageUrl, rev] of revisionSnapshot.entries()) {
+        const lastSaved = lastSavedRevisionsRef.current.get(pageUrl) ?? 0;
+        if (rev > lastSaved) {
+          dirtyPageUrls.add(pageUrl);
+        }
+      }
+    }
+
+    try {
+      await saveProjectSession(
+        {
+          pages: currentPages.map(
+            (p, i) => ({
+              id: pageIdsRef.current?.[i],
+              url: p,
+              name: pageNamesRef.current?.[i] || `Page ${i + 1}`,
+              originUrl: pageOriginUrlsRef.current?.[i],
+              readerImageUrl: pageReaderImageUrlsRef.current?.[i],
+              sourceFingerprint: getPageSourceRevision(p),
+              exportSource: pageExportSourcesRef.current?.[i],
+            }),
+          ),
+          currentPage: currentPageRef.current,
+          bubbleCache: bubbleCacheRef.current,
+          pageTargetCache: pageTargetCacheRef.current,
+          translatedImageCache: translatedImageCacheRef.current,
+        },
+        { dirtyPageUrls: isInitial ? undefined : dirtyPageUrls },
+      );
+
+      initialSavePendingRef.current = false;
+
+      // Upon successful persistence, advance lastSavedRevisions to the snapshot revision
+      for (const [pageUrl, snapshotRev] of revisionSnapshot.entries()) {
+        const currentSaved = lastSavedRevisionsRef.current.get(pageUrl) ?? 0;
+        lastSavedRevisionsRef.current.set(pageUrl, Math.max(currentSaved, snapshotRev));
+      }
+
+      // Check if any page was modified while this save was in flight
+      let hasPendingEdits = false;
+      for (const [pageUrl, currentRev] of pageRevisionsRef.current.entries()) {
+        const savedRev = lastSavedRevisionsRef.current.get(pageUrl) ?? 0;
+        if (currentRev > savedRev) {
+          hasPendingEdits = true;
+          break;
+        }
+      }
+
+      lastSavedRevisionRef.current = targetRevision;
+      if (!hasPendingEdits && saveRevisionRef.current === targetRevision) {
+        setSaveStatus("saved");
+        setSaveError(null);
+      } else {
+        // Newer revision or in-flight edits arrived; remain saving until debounced catchup fires
+        setSaveStatus("saving");
+      }
+      return true;
+    } catch (err) {
+      console.error("Auto-save session failed:", err);
+      setSaveStatus("error");
+      setSaveError(err instanceof Error ? err.message : "บันทึกข้อมูลไม่สำเร็จ");
+      return false;
+    } finally {
+      isSavingRef.current = false;
+      // A revision arrived while this save was in flight — run the catch-up
+      // save only after the saving lock is released.
+      const pending = pendingSaveRevisionRef.current;
+      if (pending !== null && pending > lastSavedRevisionRef.current) {
+        pendingSaveRevisionRef.current = null;
+        void performSaveRef.current(pending);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; refs/setters arrive via options and are stable.
+  }, [getPageSourceRevision]);
+  useEffect(() => {
+    performSaveRef.current = performSave;
+  }, [performSave]);
+
+  // Auto-save session to IndexedDB (debounced)
+  useEffect(() => {
+    if (pages.length === 0) {
+      setSaveStatus("idle");
+      setSaveError(null);
+      return;
+    }
+
+    saveRevisionRef.current += 1;
+    const currentRevision = saveRevisionRef.current;
+    setSaveStatus("saving");
+
+    const timer = setTimeout(() => {
+      void performSave(currentRevision);
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [pages.length, currentPage, activeBubbles, cacheRevision, sourceSelectionKey, performSave]);
+
+  // Restore saved session helper
+  const restoreSavedSession = useCallback(async () => {
+    const saved = await loadProjectSession();
+    if (!saved) return null;
+    const outlineRefreshedPages = new Set<string>();
+    for (const page of saved.pages) {
+      if (page.unrecoverableSource) continue;
+      const bubbles = saved.bubbleCache.get(page.url);
+      if (!bubbles?.some(needsSourceOutlineRefresh)) continue;
+      try {
+        // Stored pages contain the original source, never the cleaned render or removal mask.
+        const original = await waitForImageReady(page.url);
+        const refreshed = bubbles.map((bubble) => {
+          if (!needsSourceOutlineRefresh(bubble) || !bubble.box || bubble.box.length < 4 || bubble.isInvalidBox) return bubble;
+          return refreshSourceOutline(bubble, sampleBubbleRegion(original, bubble.box));
+        });
+        if (refreshed.some((bubble, index) => bubble !== bubbles[index])) {
+          saved.bubbleCache.set(page.url, refreshed);
+          saved.translatedImageCache.delete(page.url);
+          outlineRefreshedPages.add(page.url);
+        }
+      } catch {
+        // Retain the only useful render when originals cannot decode or sampling fails.
+      }
+    }
+    bubbleCacheRef.current = saved.bubbleCache;
+    pageTargetCacheRef.current = new Map(saved.pageTargetCache ?? []);
+    // Older baked images cannot be selectively erased. Rebuild from the retained points.
+    for (const pageUrl of saved.translatedImageCache.keys()) {
+      const eligibility = inspectPageOutputEligibility({targetIdentity:pageTargetCacheRef.current.get(pageUrl),points:(saved.bubbleCache.get(pageUrl) ?? []).map((bubble,index)=>({id:String(index),text:bubble.t || bubble.translated || "",deleted:bubble.deleted})),requirements:{contextual:false,background:false}});
+      const needsNormalizedRendition = (saved.bubbleCache.get(pageUrl) ?? []).some(bubble => {
+        const text = bubble.t || bubble.translated || "";
+        return !bubble.deleted && inspectTargetText(text, getPageTargetLanguage(pageUrl)).normalizedText !== text;
+      });
+      if (eligibility.scriptStatus === "blocked" || needsNormalizedRendition) {
+        saved.translatedImageCache.delete(pageUrl);
+        outlineRefreshedPages.add(pageUrl);
+      }
+    }
+    const restoredImages = new LRUMap<string, string>(
+      TRANSLATED_IMAGE_CACHE_LIMIT,
+      (pageUrl) => pageUrl === activePageRef.current,
+    );
+    for (const [pageUrl, dataUrl] of saved.translatedImageCache) {
+      restoredImages.set(pageUrl, dataUrl);
+    }
+    translatedImageCacheRef.current = restoredImages;
+    setTranslatedImages(new Map(saved.translatedImageCache));
+    // Restored assets are already persisted under the same deterministic ids
+    initialSavePendingRef.current = false;
+    pageRevisionsRef.current.clear();
+    lastSavedRevisionsRef.current.clear();
+    for (const key of saved.bubbleCache.keys()) {
+      pageRevisionsRef.current.set(key, 1);
+      lastSavedRevisionsRef.current.set(key, 1);
+    }
+    completedPagesRef.current = new Set(saved.bubbleCache.keys());
+    lastSavedRevisionRef.current = saveRevisionRef.current;
+    setSaveStatus("saved");
+    setSaveError(null);
+    for (const pageUrl of outlineRefreshedPages) markPageDirty(pageUrl);
+    setCacheRevision((r) => r + 1);
+    const restoredCurrentUrl = saved.pages[saved.currentPage || 0]?.url;
+    if (restoredCurrentUrl) {
+      const restoredActive = saved.bubbleCache.get(restoredCurrentUrl);
+      if (restoredActive && restoredActive.length > 0) {
+        setActiveBubbles(restoredActive);
+      }
+    }
+    return saved;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; refs/setters arrive via options and are stable.
+  }, [markPageDirty, getPageTargetLanguage]);
+
+  const retrySaveSession = useCallback(async (): Promise<boolean> => {
+    if (pages.length === 0 || isSavingRef.current) return false;
+    saveRevisionRef.current += 1;
+    const currentRevision = saveRevisionRef.current;
+    return await performSave(currentRevision);
+  }, [pages.length, performSave]);
+
+  const clearSavedSession = async () => {
+    bubbleCacheRef.current.clear();
+    pageTargetCacheRef.current.clear();
+    translatedImageCacheRef.current.clear();
+    setTranslatedImages(new Map());
+    pageRevisionsRef.current.clear();
+    lastSavedRevisionsRef.current.clear();
+    initialSavePendingRef.current = true;
+    completedPagesRef.current = new Set();
+    saveRevisionRef.current = 0;
+    lastSavedRevisionRef.current = 0;
+    setSaveStatus("idle");
+    setSaveError(null);
+    await clearProjectSession();
+  };
+
+  return {
+    saveStatus,
+    saveError,
+    restoreSavedSession,
+    retrySaveSession,
+    clearSavedSession,
+  };
+}

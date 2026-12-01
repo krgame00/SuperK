@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## `useTranslation` Persistence & Render Split (patches `superk-8e280bc-pstack-use-translation-persistence-and-render` + `superk-persistence-render-v2-fix`) — 2026-12-01
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-8e280bc-pstack-use-translation-persistence-and-render.patch` and `c:\Users\PC\Downloads\superk-persistence-render-v2-fix.patch`.
+   - Resolved import conflict in `hooks/useTranslation.ts` and `hooks/useTranslationCropAndRender.ts` so `readBlobAsDataUrl` continues importing from `@/lib/translation/imageCompression`.
+   - Extracted `hooks/useTranslationSessionPersistence.ts` (342 lines) owning autosave/load/clear session persistence and `TRANSLATED_IMAGE_CACHE_LIMIT`.
+   - Extracted `hooks/useTranslationCropAndRender.ts` (439 lines) owning `renderAndCacheTranslation`, `sizeNewTranslatedBubbles`, and `translateCrop`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint hooks/useTranslation.ts hooks/useTranslationCropAndRender.ts hooks/useTranslationSessionPersistence.ts`: 0 errors, 0 warnings.
+   - `npx vitest run tests/translation/`: 71 test files passed, 698 tests passed (26.58s).
+
 ## `useTranslation` Slice (b) v2 Fix (patch `superk-slice-b-v2-fix`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
