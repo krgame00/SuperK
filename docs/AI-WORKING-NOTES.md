@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Detector Source Diagnosis (patch `superk-fa1b445-pstack-diagnose-detector-sources`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-fa1b445-pstack-diagnose-detector-sources.patch` on top of `1b08a95`.
+   - Added `ocr-service/scripts/diagnose_detector_sources.py` (317 lines) and `ocr-service/tests/test_diagnose_detector_sources.py` (83 lines).
+
+2) Verification Evidence & Root-Cause Findings:
+   - `ocr-service\.venv\Scripts\python.exe -m pytest tests/test_diagnose_detector_sources.py -v`: 3 passed in 3.44s.
+   - `ocr-service\.venv\Scripts\python.exe scripts\diagnose_detector_sources.py --dir tests\golden` (14 pages):
+     - `TattooCC+` caused the nested sub-box explosion on color pages (`page_09`: 51/57 with 52 `Contained>=90%`; `page_10`: 97/106 with 95 `Contained>=90%`; `page_11`: 7/18 with 7 `Contained>=90%`).
+     - `Seg rec` caused most monochrome non-text false positives (`page_04`: `CTD merged=4` + `Seg rec=27` -> 21 final vs 11 GT; `page_05`: `CTD merged=5` + `Seg rec=19` -> 18 final vs 9 GT; `page_06`: `CTD merged=8` + `Seg rec=16` -> 19 final vs 13 GT).
+
 ## OCR Golden `.gitignore` Guard (patch `superk-fa1b445-pstack-golden-gitignore-guard`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
