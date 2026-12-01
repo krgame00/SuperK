@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## `useTranslation` Slice (b) — Single-Page Translation Runner & Image Compression (patch `superk-ce7eadc-pstack-use-translation-slice-b`) — 2026-12-01
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-ce7eadc-pstack-use-translation-slice-b.patch` on top of `8e280bc` (replacing uncommitted Muse slice-b draft per user choice).
+   - Extracted `lib/translation/imageCompression.ts` (92 lines: `readBlobAsDataUrl`, `readBlobAsBase64`, `compressImageForTranslation`).
+   - Extracted `hooks/useTranslationPageRunner.ts` (1,352 lines) owning `performTranslation` single-page ladder + retry runner and `lastCropOutcomeRef`, reducing `hooks/useTranslation.ts` (`+38 / -1,326` lines).
+   - Fixed missing `readBlobAsBase64` import in `hooks/useTranslationPageRunner.ts` (line 54) from `@/lib/translation/imageCompression`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint --quiet hooks/useTranslation.ts hooks/useTranslationPageRunner.ts lib/translation/imageCompression.ts`: 0 errors.
+   - `npx vitest run tests/translation/`: 71 test files passed, 698 tests passed (26.41s).
+
 ## Import Cycle Break (patch `superk-ce7eadc-pstack-break-import-cycles`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (all six in-repo cycles eliminated, only the two `scratch/user_zip/SuperK-main` snapshot cycles remain, and no declaration body changed, per principles: `principle-model-the-domain`, `principle-prove-it-works`, `principle-subtract-before-you-add`):
