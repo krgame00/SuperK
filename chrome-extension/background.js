@@ -65,7 +65,7 @@ async function runTranslationFlow(tabId, frameId, imageUrl) {
     catch {
       const target = { tabId, frameIds: [frameId] };
       await chrome.scripting.insertCSS({ target, files: ["content.css"] });
-      await chrome.scripting.executeScript({ target, files: ["policy.js", "content.js"] });
+      await chrome.scripting.executeScript({ target, files: ["policy.js", "content-ui-helpers.js", "content.js"] });
       await send({ action: "TRANSLATION_START" });
     }
     const image = await fetchImageAsBase64(imageUrl);

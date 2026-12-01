@@ -72,6 +72,7 @@ describe("Bidirectional Publishing Integration (Ticket 05)", () => {
 
     // Load content script
     delete (globalThis as any).__superKLoaded;
+    window.eval(readFileSync("chrome-extension/content-ui-helpers.js", "utf8"));
     // @ts-ignore - chrome extension script without module exports
     await import("../../chrome-extension/content.js");
 

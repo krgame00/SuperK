@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as policy from '@/lib/extension/strictParity';
 
+const helpersScript = readFileSync('chrome-extension/content-ui-helpers.js', 'utf8');
 const script = readFileSync('chrome-extension/content.js', 'utf8');
 
 describe('Adaptive Speech Bubble Overlay & Local Persistence (Ticket 03)', () => {
@@ -65,6 +66,7 @@ describe('Adaptive Speech Bubble Overlay & Local Persistence (Ticket 03)', () =>
     const rect = { top: 0, left: 0, width: 600, height: 900 };
     vi.spyOn(img, 'getBoundingClientRect').mockImplementation(() => ({ ...rect }) as DOMRect);
 
+    window.eval(helpersScript);
     window.eval(script);
 
     return {

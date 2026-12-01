@@ -28,7 +28,7 @@
         "content.css"
       ],
       "js": [
-        "policy.js", "content.js"
+        "policy.js", "content-ui-helpers.js", "content.js"
       ],
       "all_frames": true
     },
