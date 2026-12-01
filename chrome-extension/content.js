@@ -3,7 +3,6 @@ if (globalThis.__superKLoaded) return;
 globalThis.__superKLoaded = true;
 
 const {
-  ensureViewportCaptureHost,
   findImageElement,
   createLoadingScrim,
   removeExistingLoadingScrim,

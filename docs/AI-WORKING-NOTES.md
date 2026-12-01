@@ -1,5 +1,49 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Import Cycle Break (patch `superk-ce7eadc-pstack-break-import-cycles`) — 2026-12-01
+
+### Status: VERIFIED WORKING (all six in-repo cycles eliminated, only the two `scratch/user_zip/SuperK-main` snapshot cycles remain, and no declaration body changed, per principles: `principle-model-the-domain`, `principle-prove-it-works`, `principle-subtract-before-you-add`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-ce7eadc-pstack-break-import-cycles.patch` with `git apply --check` then `git apply` (23 files, +317 / -294: 19 edited files at +31 / -294 plus 4 new files at +286).
+   - 2. Four new leaf type modules break the cycles by giving shared contracts a home that cannot import back: `components/workspace/canvas/types.ts` (132 lines: `OrganizeTargetMode`, `SavedSessionSnapshot`, `WorkspaceCanvasHostProps`), `components/workspace/header/types.ts` (97 lines: `WorkspaceHeaderHostProps`), `lib/export/types.ts` (14 lines: `WorkspaceExportPage`), `lib/translation/normalizedBox.ts` (43 lines: `NormalizedBox`, `extractNormalizedBox`).
+   - 3. The four host modules and their eleven children now import from the leaf type modules instead of from the host that renders them, so `WorkspaceCanvasHost` → child and `WorkspaceHeaderHost` → `MobileMenuDrawer` edges no longer point back, and `lib/export/*` no longer imports `hooks/useExportOrchestrator`.
+   - 4. `hooks/useExportOrchestrator.ts` re-exports `WorkspaceExportPage`, and `lib/translation/bubbleReadingOrder.ts` re-exports the moved normalization helpers, so every existing consumer keeps compiling unchanged.
+
+2) Verification Evidence:
+   - Move fidelity: `declarationBody` comparison against `git show HEAD:<file>` — all seven moved declarations byte-identical in their new modules, with only a leading `export` added where needed. No logic edited.
+   - Cycles: full-repo `npx madge --circular --extensions ts,tsx --exclude "^(node_modules|scratch|\.next)" .` — 8 cycles before, 2 after. Both survivors are the pre-existing `scratch/user_zip/SuperK-main` snapshot (`backgroundInspectionContract` ↔ `backgroundRemnantInspection`, `translationOverlay` ↔ `bubbleLayoutOptimizer`) and were the recorded baseline, never load-bearing. Processed 996 files.
+   - Typecheck: `npx tsc --noEmit` — 0 errors, which also proves every consumer of the moved types resolves through the new modules or the re-exports.
+   - Lint: repo-wide `npx eslint` — clean.
+   - Full suite: `npx vitest run --root .` — 308 files passed, 1 skipped; 2575 tests passed, 3 skipped. Against the 2573 / 5 baseline the delta is exactly the two live-service integration tests in `tests/integration/realWorkloadPatch6.test.ts` that now ran instead of skipping because both port 3000 and port 8765 were serving at the time.
+   - Production build: `npm run build` — 21/21 static pages, exit 0; regenerated `chrome-extension/policy.js` reverted.
+   - File hygiene: new files pure CRLF, no trailing whitespace, single trailing newline.
+
+## Extension Guard Wiring (patch `superk-ce7eadc-pstack-extension-guard-wiring`) — 2026-12-01
+
+### Status: VERIFIED WORKING after one in-patch fix (the patch read report fields that do not exist, so a real failure would have printed `undefined`; fixed against the actual audit contract, per principles: `principle-fix-root-causes`, `principle-prove-it-works`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-ce7eadc-pstack-extension-guard-wiring.patch` with `git apply --check` then `git apply` (3 files, +27 / -1).
+   - 2. `scripts/prebuild-check.mjs` now imports `auditExtensionManifest` from `scripts/check-extension-globals.mjs` and aborts the build before `next build` when the extension audit reports missing manifest files, syntax errors, or shared-global collisions.
+   - 3. `scripts/package-chrome-extension.mjs` runs the same audit and refuses to package on failure, so a broken extension cannot ship from either entry point.
+   - 4. `chrome-extension/content.js` drops the unused `ensureViewportCaptureHost` destructure left behind by the content split; the helper is still exported by `content-ui-helpers.js` and still used there.
+   - 5. Fix applied on top of the patch: the new error printers used `report.missingFiles` entries as objects (`m.group`, `m.file`) and collisions with `c.name`, but the audit returns `missingFiles` as plain strings and collisions as `{ group, kind, identifier, files, message }`. Corrected in both scripts, otherwise the operator would have seen `Missing: undefined` and `Collision ... undefined`.
+
+2) Verification Evidence:
+   - Guard CLI on the current tree: `node scripts/check-extension-globals.mjs` — 7 JS files, 4 execution groups, `PASS — 0 missing files, 0 syntax errors, 0 shared-global collisions`.
+   - Non-tautology, missing file, through the real build: injected `does-not-exist.js` into `chrome-extension/manifest.json` and ran `npm run build` — aborted at the prebuild guard with `Missing: does-not-exist.js` and exit code 1, never reaching `next build`. Manifest restored with `git checkout`.
+   - Non-tautology, missing file, through packaging: same injected manifest, `node scripts/package-chrome-extension.mjs` — printed `Missing: does-not-exist.js` and exited 1.
+   - Non-tautology, collision, through the real prebuild entry point: appended `globalThis.superKProbeDup = 1;` to both `content-ui-helpers.js` and `content.js`, ran `node scripts/prebuild-check.mjs` — exit 1 with `Collision [content_scripts[0] (ISOLATED)] (global-export): superKProbeDup in content-ui-helpers.js <-> content.js`. Both files restored byte-identical (verified by buffer equality), so the probe left no residue.
+   - Detection-kind coverage on a throwaway copy of the extension directory: duplicate `globalThis` assignment → `global-export` collision; duplicate top-level `const` inside the two IIFEs → `v8-combined-parse` collision; injected `function (` → `syntaxErrors` with `content.js` and `Function statements require a function name`. All three fail paths produce `ok: false`.
+   - Build after restoring the manifest: `npm run build` — 21/21 static pages, exit 0.
+   - Typecheck: `npx tsc --noEmit` — 0 errors.
+   - Lint: repo-wide `npx eslint` — clean.
+   - Full suite: covered by the run recorded above (308 files / 2575 passed / 3 skipped) after both patches were applied.
+   - Operational note: the build gate initially refused because a production server (PID 14812) held `.next/standalone` locked. I paused the watchdog, stopped the server, built, then restarted via `scripts/start-production.ps1` and confirmed `GET http://127.0.0.1:3000` → 200 and `GET http://127.0.0.1:8765/health` → 200, with watchdog PID 34260 still supervising. No services were left down.
+   - File hygiene: the two edited scripts remain pure CRLF with no trailing whitespace. `chrome-extension/content.js` still has one trailing-whitespace line (308) that already existed in HEAD; the patch does not touch it.
+   - Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded from the patch scope.
+
 ## Project Store Split (patch `superk-c357917-pstack-project-store-split`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (0 of 1108 moved lines dropped, the 23-name public surface and all ten pinned behaviors still hold, and typecheck, lint, tests, build, and madge are green, per principles: `principle-model-the-domain`, `principle-prove-it-works`, `principle-subtract-before-you-add`):

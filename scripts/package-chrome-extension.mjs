@@ -2,8 +2,20 @@ import './build-extension-policy.mjs';
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import JSZip from 'jszip';
+import { auditExtensionManifest } from './check-extension-globals.mjs';
 
 const source = new URL('../chrome-extension/', import.meta.url);
+const report = auditExtensionManifest(fileURLToPath(source));
+if (!report.ok) {
+  console.error('[package-chrome-extension] Extension manifest/globals audit failed:');
+  for (const m of report.missingFiles) console.error(`  Missing: ${m}`);
+  for (const s of report.syntaxErrors) console.error(`  Syntax [${s.file}]: ${s.message}`);
+  for (const c of report.collisions) {
+    console.error(`  Collision [${c.group}] (${c.kind}): ${c.identifier} in ${c.files.join(' <-> ')}`);
+  }
+  process.exit(1);
+}
+
 const zip = new JSZip();
 // Explicit allowlist: never include app environment files or local credentials.
 const files = ['manifest.json', 'background.js', 'server.js', 'policy.js', 'content-ui-helpers.js', 'content.js', 'content.css', 'popup.html', 'popup.js', 'README.md'];

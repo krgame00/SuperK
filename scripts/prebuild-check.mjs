@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { auditExtensionManifest } from './check-extension-globals.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,5 +20,19 @@ if (fs.existsSync(standaloneDir)) {
       console.error('   Please stop the running server on port 3000 before running "npm run build".\n');
       process.exit(1);
     }
+  }
+}
+
+const extensionDir = path.join(projectRoot, 'chrome-extension');
+if (fs.existsSync(path.join(extensionDir, 'manifest.json'))) {
+  const report = auditExtensionManifest(extensionDir);
+  if (!report.ok) {
+    console.error('\n❌ [Prebuild Guard] Chrome extension shared-global / syntax audit failed:');
+    for (const m of report.missingFiles) console.error(`   Missing: ${m}`);
+    for (const s of report.syntaxErrors) console.error(`   Syntax [${s.file}]: ${s.message}`);
+    for (const c of report.collisions) {
+      console.error(`   Collision [${c.group}] (${c.kind}): ${c.identifier} in ${c.files.join(' <-> ')}`);
+    }
+    process.exit(1);
   }
 }
