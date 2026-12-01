@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OneAI OpenAI-Compatible Preset & Vision Detection — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Live single-shot probe against `https://api.oneaiapikey.com/v1/chat/completions` confirmed `dealignai-deepseek-v4.1-flash-uncensored-fp8:free` returns `HTTP 404` (`no endpoints found for this model`), while `glm-4.6v-flash:free` and `nemotron-3.5-super-vl:free` both return `HTTP 200` and read image text accurately (routed to `step-5:free`).
+   - Added `{ id: "oneai", label: "OneAI", baseUrl: "https://api.oneaiapikey.com/v1", requiresApiKey: true, defaultModel: "nemotron-3.5-super-vl:free" }` to `OPENAI_COMPATIBLE_PRESETS` in `lib/translation/modelPreference.ts` so `SettingsAiModelSection.tsx` exposes a one-click `OneAI` preset button.
+   - Updated `isVisionModelName()` in `lib/translation/modelPreference.ts` to recognize `glm-4.6v` and `step-5` as vision-capable models, and added unit assertions in `tests/translation/fivePhaseUpgrades.test.ts`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint lib/translation/modelPreference.ts tests/translation/fivePhaseUpgrades.test.ts`: 0 errors, 0 warnings.
+   - `npx vitest run tests/translation/fivePhaseUpgrades.test.ts tests/translation/modelPreference.test.ts tests/api/localTranslateBranch.test.ts`: 3 files passed, 46 tests passed (3.08s).
+
 ## SQLite Job Store v2 Fix (patch `superk-sqlite-job-store-v2-fix`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

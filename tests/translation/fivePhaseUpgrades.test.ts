@@ -23,8 +23,11 @@ describe("5-Phase Upgrade v2: Provider, Stopwatch, and Safe Canvas Encoding", ()
       apiKey: "sk-or-test-123",
     });
     expect(OPENAI_COMPATIBLE_PRESETS.some((p) => p.id === "openrouter")).toBe(true);
+    expect(OPENAI_COMPATIBLE_PRESETS.some((p) => p.id === "oneai" && p.baseUrl === "https://api.oneaiapikey.com/v1")).toBe(true);
     expect(isVisionModelName("google/gemma-4-31b-it:free")).toBe(true);
     expect(isVisionModelName("grok-4.7")).toBe(true);
+    expect(isVisionModelName("glm-4.6v-flash:free")).toBe(true);
+    expect(isVisionModelName("step-5:free")).toBe(true);
   });
 
   it("sends Authorization Bearer header when probing OpenAI-compatible /models with apiKey", async () => {
