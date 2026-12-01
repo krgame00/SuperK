@@ -48,6 +48,20 @@ class JobSqliteStore:
         self.db_path = db_path
         self._lock = threading.RLock()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self._init_schema()
+        except sqlite3.Error:
+            # A corrupt jobs.db must never brick service startup: move it
+            # aside and start fresh (disk asset restore still covers
+            # completed jobs).
+            corrupt_path = self.db_path.with_name(
+                f"{self.db_path.name}.corrupt-{int(time.time())}"
+            )
+            with contextlib.suppress(OSError):
+                self.db_path.rename(corrupt_path)
+            self._init_schema()
+
+    def _init_schema(self) -> None:
         with self._lock, contextlib.closing(self._connect()) as conn:
             conn.executescript(_SCHEMA_SQL)
             conn.commit()

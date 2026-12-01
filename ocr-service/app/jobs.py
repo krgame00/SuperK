@@ -117,6 +117,12 @@ class JobStore:
         except Exception:
             LOGGER.warning("failed to persist job %s to sqlite", job.id, exc_info=True)
 
+    def _forget_job(self, job_id: str) -> None:
+        try:
+            self._sqlite.delete(job_id)
+        except Exception:
+            LOGGER.warning("failed to remove job %s from sqlite", job_id, exc_info=True)
+
     def _hydrate_from_sqlite(self) -> None:
         try:
             interrupted = self._sqlite.mark_interrupted_active_jobs(
@@ -478,7 +484,9 @@ class JobStore:
             )
             job.elapsed_ms = job._current_elapsed_ms()
             job.started_at = None
-        self._persist_job(job)
+        # A timed-out job is discarded entirely (no assets, no result) — a
+        # persisted row would resurrect it after a restart.
+        self._forget_job(job.id)
         LOGGER.error("cleaning job %s timed out", job.id)
 
     def _run(self, job: JobState) -> None:
@@ -700,7 +708,14 @@ class JobStore:
             parent_asset_dir=parent_asset_dir,
             parent_output=parent_output,
         )
-        self._persist_job(job)
+        with job.lock:
+            succeeded = job.status is JobStatus.SUCCEEDED
+        if succeeded:
+            self._persist_job(job)
+        else:
+            # complete_job discarded the late result (watchdog timeout) —
+            # remove the row so the job leaves no trace after a restart.
+            self._forget_job(job.id)
 
     @staticmethod
     def _fail(job: JobState, exc: Exception | str | None = None) -> None:

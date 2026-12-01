@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## SQLite Job Store v2 Fix (patch `superk-sqlite-job-store-v2-fix`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied remaining hunks from `c:\Users\PC\Downloads\superk-sqlite-job-store-v2-fix.patch` on top of `423f622` (`stage = 'failed'` removal and `test_job_store_sqlite.py` fixes were already landed in `423f622`).
+   - Added corrupt `jobs.db` recovery in `JobSqliteStore.__init__` (`_init_schema()` + rename corrupt DB aside on `sqlite3.Error`) in `ocr-service/app/job_store_sqlite.py`.
+   - Added `JobStore._forget_job()` in `ocr-service/app/jobs.py` for watchdog timeouts and late-discarded completions so timed-out jobs leave no SQLite row after restart.
+   - Restored `assert store2.get(job_id) is None` in `ocr-service/tests/test_jobs.py::test_watchdog_fails_timed_out_job_and_discards_late_result`.
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m pytest tests\test_jobs.py tests\test_job_store_sqlite.py tests\test_api.py tests\test_bubble_contour_api.py tests\test_textless_pair_api.py -v`: 56 passed in 27.63s.
+
 ## SQLite Job Store Persistence (patch `superk-fa1b445-pstack-sqlite-job-store`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
