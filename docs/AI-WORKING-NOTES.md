@@ -1,5 +1,17 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Golden Draft Exporter (patch `superk-3824a63-pstack-ocr-golden-draft-exporter`) — 2026-12-01
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-3824a63-pstack-ocr-golden-draft-exporter.patch` on top of `3824a63`.
+   - Added `ocr-service/scripts/export_golden_draft.py` (274 lines) for deterministic benchmark-compatible golden draft JSON and preview image export.
+   - Added `ocr-service/tests/test_export_golden_draft.py` (136 lines, 4 unit tests).
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m pytest tests/test_export_golden_draft.py -v`: 4 passed in 5.34s.
+
 ## `useTranslation` Persistence & Render Split (patches `superk-8e280bc-pstack-use-translation-persistence-and-render` + `superk-persistence-render-v2-fix`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
