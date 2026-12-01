@@ -115,7 +115,12 @@ def _build_default_detector(enable_paddle: bool) -> HybridTextDetector:
     from app.settings import Settings
 
     settings = Settings()
-    store = ModelStore(settings.model_dir, {})
+    manifest_path = settings.model_dir / "manifest.json"
+    store = (
+        ModelStore.from_manifest(settings.model_dir, manifest_path)
+        if manifest_path.exists()
+        else ModelStore(settings.model_dir, {})
+    )
     return HybridTextDetector.from_model_store(store, enable_paddle=enable_paddle)
 
 

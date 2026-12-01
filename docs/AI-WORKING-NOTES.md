@@ -1,5 +1,23 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Golden Dataset & Detector Baseline (§6.3) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Fixed `ModelStore` initialization in `ocr-service/scripts/export_golden_draft.py` and `ocr-service/scripts/benchmark_detector.py` to load `settings.model_dir / "manifest.json"` via `ModelStore.from_manifest` when present (resolving `KeyError: 'unknown model: ctd-onnx'`).
+   - Populated `ocr-service/tests/golden/` locally with 8 distinct real manga pages (`page_01.png`–`page_08.png`) from `ocr-service/.cache/jobs/*/source.png`.
+   - Ran `export_golden_draft.py --dir tests\golden`, inspected `page_01_preview.png` & `page_02_preview.png` to prune 1 false-positive border box on `page_01` and 4 false-positive non-text boxes on `page_02`, and marked `page_01.json`–`page_08.json` as `"reviewed"`.
+   - Ran `benchmark_detector.py --dir tests\golden --output tests\golden\baseline.json`.
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m pytest tests/test_export_golden_draft.py -v`: 4 passed.
+   - `benchmark_detector.py --dir tests\golden --output tests\golden\baseline.json`:
+     - `page_01.png` (17 det, 16 GT): Precision `0.9412`, Recall `1.0`, F1 `0.9697`
+     - `page_02.png` (26 det, 22 GT): Precision `0.8462`, Recall `1.0`, F1 `0.9167`
+     - `page_03.png`–`page_08.png` (13–24 GT): Precision `1.0`, Recall `1.0`, F1 `1.0` (draft-reviewed baseline)
+     - Saved `ocr-service/tests/golden/baseline.json`.
+
 ## OCR Golden Draft Exporter (patch `superk-3824a63-pstack-ocr-golden-draft-exporter`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

@@ -179,10 +179,12 @@ def run_real_detector_benchmark(image_dir: Path, enable_paddle: bool = True) -> 
     from app.settings import Settings
 
     settings = Settings()
-    # TextDetector reads ctd-fp16.onnx straight from model_dir; the manifest is
-    # only consulted by ModelStore.ensure() as a fallback, so an empty manifest
-    # is safe for a weights-on-disk setup.
-    store = ModelStore(settings.model_dir, {})
+    manifest_path = settings.model_dir / "manifest.json"
+    store = (
+        ModelStore.from_manifest(settings.model_dir, manifest_path)
+        if manifest_path.exists()
+        else ModelStore(settings.model_dir, {})
+    )
     detector = HybridTextDetector.from_model_store(store, enable_paddle=enable_paddle)
 
     rows: list[RealDetectorRow] = []
