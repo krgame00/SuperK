@@ -1,5 +1,28 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Detector Split (patch `superk-68b2e0a-pstack-ocr-detector-split`) — 2026-12-01
+
+### Status: VERIFIED WORKING (patch applied cleanly; OCR service lint, bytecode compile, full pytest suite, and the untouched TypeScript side all pass, per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-68b2e0a-pstack-ocr-detector-split.patch` with `git apply --check` then `git apply` (2 files, +588 / -521).
+   - 2. `ocr-service/app/detector.py` dropped from 1061 to 599 lines. It keeps the ONNX session handling, GPU suspend and CPU fallback, `TextDetector`, `HybridTextDetector` detection flow, `_Session`/`_SessionInput` protocols, and `LOGGER`.
+   - 3. New `ocr-service/app/detector_postprocess.py` (528 lines) owns the detector data model and pure post-processing: `LetterboxTransform`, `DetectedBlock`, `DetectionResult`, `MAX_CLASS_OFFSET`, the `FloatMask`/`RgbImage`/`BinaryMask` aliases, `prepare_input`, `restore_mask`, `non_max_suppression`, `decode_yolo_blocks`, and the twelve stroke, seed, glow, NMS, and plausibility helpers.
+   - 4. `app/detector.py` re-imports and re-exports all 23 moved names and lists them in `__all__`, so the 25 modules and test files that import `RgbImage`, `DetectionResult`, `DetectedBlock`, `LetterboxTransform`, or the underscored helpers from `app.detector` are unchanged.
+
+2) Verification Evidence:
+   - Patch application: `git apply --numstat` then `git apply --check` then `git apply` — clean, no whitespace warnings.
+   - Move fidelity, forward: all 1061 pre-patch lines of `detector.py` are present in the union of `detector.py` and `detector_postprocess.py` — 0 lines dropped.
+   - Move fidelity, reverse: the only 2 lines unique to `detector_postprocess.py` are `from collections.abc import Sequence` and `from app.schemas import PixelRect, TextEvidenceRegion`. Every moved `def`, dataclass, and constant line is byte-identical to the pre-patch version.
+   - Public surface: 28 top-level names existed before the split; 23 moved and 5 stayed (`TextDetector`, `HybridTextDetector`, `_Session`, `_SessionInput`, `LOGGER`). Scripted check confirms 0 names are unreachable through `app.detector`.
+   - Caller audit: no test or module monkeypatches a private `app.detector` helper, so moving the helper bodies into another module cannot desynchronize a patch target. The one patch target in this area is `app.cleaners.anime_lama.importlib.util.find_spec`, untouched.
+   - Import graph: `detector_postprocess` imports only `cv2`, `numpy`, and `app.schemas`, so the new leaf cannot cycle with `model_store`, `ort_utils`, or the many `app.detector` consumers. Confirmed by the suite importing `app.api`.
+   - Undefined-name and import-order check: `python -m ruff check app` (select `E,F,I,W,UP`) — all checks passed, which also proves no moved helper references a name left behind in `detector.py`. Bytecode compile: `python -m compileall -q app` — clean.
+   - OCR suite: `python -m pytest -q` — 334 passed, 3 skipped, 0 failed.
+   - Line endings: both touched modules are pure CRLF with no trailing whitespace.
+   - TypeScript side (patch touches no TS file): `npx tsc --noEmit` 0 errors; `npx vitest run --root .` — 305 files passed, 1 skipped; 2529 tests passed, 4 skipped.
+   - Production build: `npm run build` — 21/21 static pages; regenerated `chrome-extension/policy.js` reverted. Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded.
+
 ## OCR Job Store Split (patch `superk-dc96e30-pstack-ocr-jobs-split-v2`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (patch applied cleanly; OCR service lint, bytecode compile, full pytest suite, and the untouched TypeScript side all pass, per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
