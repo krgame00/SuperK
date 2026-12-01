@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OneAI Default `step-5:free` & Local `max_tokens` Bump — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Single-shot full-manga-page (`page_01.png`, WebP + `json_object`) probe on `step-5:free` returned `HTTP 200` and read NSFW manga speech bubbles accurately in `reasoning`, but revealed `max_tokens: 2048` in `handleLocalTranslate` (`lib/server/translationProviders.ts`) truncated reasoning models before emitting `content`.
+   - Switched OneAI preset `defaultModel` in `lib/translation/modelPreference.ts` from `nemotron-3.5-super-vl:free` (which intermittently hit `"unsupported multipart type for this model, only support text and audio"` in live testing) to `step-5:free`.
+   - Raised `handleLocalTranslate` `max_tokens` from `2048` to `8192` in `lib/server/translationProviders.ts` (matching the OpenAI-compatible 9router branch).
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint lib/translation/modelPreference.ts lib/server/translationProviders.ts`: 0 errors, 0 warnings.
+   - `npx vitest run tests/translation/fivePhaseUpgrades.test.ts tests/translation/modelPreference.test.ts tests/api/localTranslateBranch.test.ts`: 3 files passed, 46 tests passed (2.32s).
+
 ## OneAI OpenAI-Compatible Preset & Vision Detection — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
