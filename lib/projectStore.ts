@@ -1,211 +1,57 @@
 // IndexedDB helper for Manga Translator project state and blob asset persistence
 
 import { normalizePageExportSource, type PageExportSource } from "./export/pageSource";
-import type { BackgroundArtworkConfirmation } from "./cleaning/backgroundRemnantInspection";
-import type { CleaningMode, CleaningRegion } from "./cleaning/types";
 import type { TranslatedBubble } from "./translationOverlay";
 import type { PageTargetIdentity } from "./translation/pageEligibility";
-import {createPageTargetIdentity} from './translation/pageEligibility';
 import { pageBlobStore } from "./lifecycle/pageBlobStore";
 import { TEXT_RENDER_POLICY_VERSION, usesAutoSourceFill, needsWhiteArtworkPolicyRefresh } from "./colorMatching/resolveTextStyle";
 import { needsSourceOutlineRefresh } from "./colorMatching/outlineMigration";
 import { SOURCE_OUTLINE_VERSION } from "./colorMatching/sourceOutlineEvidence";
-
-const DB_NAME = "SuperKMangaTranslatorDB";
-const DB_VERSION = 3;
-const STORE_NAME = "project_session";
-const CLEANING_STORE_NAME = "cleaning_results";
-const ASSET_STORE_NAME = "assets";
-
-export interface StoredCleaningResult {
-  pageUrl: string;
-  pageId?: string;
-  sourceHash: string;
-  sourceFingerprint?: string;
-  maskFingerprint?: string;
-  pipelineVersion?: string;
-  revision?: number;
-  jobId: string;
-  regions: CleaningRegion[];
-  updatedAt: number;
-  cleanAssetId?: string;
-  maskAssetId?: string;
-  reviewMaskAssetId?: string;
-  protectedMaskAssetId?: string;
-  width?: number;
-  height?: number;
-  timingsMs?: Record<string, number | string>;
-  awaitingReview?: boolean;
-  cleaningMode?: CleaningMode;
-  /** Artwork confirmations bound to exact candidate ids and inspection revision keys. */
-  artworkConfirmations?: BackgroundArtworkConfirmation[];
-  /** Whole-image inspection acknowledgements bound to the exact source, mask and evidence revision. */
-  humanImageConfirmations?: { revisionKey: string; sourceFingerprint: string; maskFingerprint: string }[];
-}
-
-export interface StoredAsset {
-  id: string;
-  mimeType: string;
-  blob: Blob;
-  createdAt: number;
-}
-
-interface StoredSourceAsset {
-  id: string;
-  mimeType: string;
-  bytes: Uint8Array;
-  createdAt: number;
-}
-
-interface SessionData {
-  id: string;
-  pages: { id?: string; url: string; name: string; originUrl?: string; readerImageUrl?: string; exportSource?: PageExportSource; sourceAssetId?: string; sourceFingerprint?: string }[];
-  currentPage: number;
-  bubbleCache: [string, TranslatedBubble[]][];
-  /** Keys are stable page IDs, restored to current source URLs on load. */
-  pageTargetCache?: [string, PageTargetIdentity][];
-  translatedAssetIds?: [string, string][];
-  translatedImageCache?: [string, string][];
-  renderPolicyVersion?: string;
-  updatedAt: number;
-}
-
-export function dataUrlToBlob(dataUrl: string): Blob {
-  const [header, payload] = dataUrl.split(",");
-  const mime = header?.match(/data:([^;]+)/)?.[1] || "image/png";
-  // atob first — it exists in every browser and jsdom, and jsdom's Blob
-  // implementation stringifies Buffer parts into "[object Object]".
-  if (typeof atob === "function") {
-    try {
-      const binary = atob(payload || "");
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-      return new Blob([bytes], { type: mime });
-    } catch {
-      // payload wasn't valid base64 or had padding issues
-    }
-  }
-  if (typeof Buffer !== "undefined" && typeof Buffer.from === "function") {
-    const buffer = Buffer.from(payload || "", "base64");
-    return new Blob([buffer], { type: mime });
-  }
-  return new Blob([payload || ""], { type: mime });
-}
-
-function dataUrlToBytes(dataUrl: string): Uint8Array {
-  const payload = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  const binary = atob(payload);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-function legacyPageId(url: string, index: number): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < url.length; i++) {
-    hash ^= url.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return `legacy-${index}-${(hash >>> 0).toString(36)}`;
-}
-
 import { blobToDataUrl } from "./imageDataUrl";
-export { blobToDataUrl };
+import {
+  ASSET_STORE_NAME,
+  CLEANING_STORE_NAME,
+  STORE_NAME,
+  dataUrlToBlob,
+  dataUrlToBytes,
+  deleteAsset,
+  legacyPageId,
+  loadAsset,
+  openDB,
+  requestResult,
+  saveAsset,
+  transactionDone,
+  type SessionData,
+  type StoredAsset,
+  type StoredCleaningResult,
+  type StoredSourceAsset,
+} from "./storage/projectStoreDb";
+import {
+  loadCleaningResultAssets,
+  loadCleaningResultsMetadata,
+  saveCleaningAssets,
+  saveCleaningResultMetadata,
+} from "./storage/projectStoreCleaning";
+import {
+  appendPageToProjectSession,
+  type AppendPagePayload,
+} from "./storage/projectStoreAppend";
 
-const openDB = (): Promise<IDBDatabase> => {
-  return new Promise((resolve, reject) => {
-    if (typeof window === "undefined" || !window.indexedDB) {
-      reject(new Error("IndexedDB is not supported in this environment"));
-      return;
-    }
-    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
-
-    request.onupgradeneeded = (event: IDBVersionChangeEvent) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
-      }
-      if (!db.objectStoreNames.contains(CLEANING_STORE_NAME)) {
-        db.createObjectStore(CLEANING_STORE_NAME, { keyPath: "pageUrl" });
-      }
-      if (!db.objectStoreNames.contains(ASSET_STORE_NAME)) {
-        db.createObjectStore(ASSET_STORE_NAME, { keyPath: "id" });
-      }
-    };
-  });
-};
-
-export const saveAsset = async (
-  id: string,
-  blob: Blob,
-  mimeType = "image/png",
-): Promise<void> => {
-  let db: IDBDatabase | undefined;
-  try {
-    db = await openDB();
-    const tx = db.transaction(ASSET_STORE_NAME, "readwrite");
-    const done = transactionDone(tx);
-    const store = tx.objectStore(ASSET_STORE_NAME);
-    const asset: StoredAsset = {
-      id,
-      mimeType: blob.type || mimeType,
-      blob,
-      createdAt: Date.now(),
-    };
-    store.put(asset);
-    await done;
-  } catch (err) {
-    console.warn("Failed to save asset to IndexedDB", err);
-  } finally {
-    db?.close?.();
-  }
-};
-
-export const loadAsset = async (id: string): Promise<Blob | null> => {
-  let db: IDBDatabase | undefined;
-  try {
-    db = await openDB();
-    const tx = db.transaction(ASSET_STORE_NAME, "readonly");
-    const store = tx.objectStore(ASSET_STORE_NAME);
-    const asset = await requestResult<StoredAsset | StoredSourceAsset | undefined>(store.get(id));
-    if (asset && "bytes" in asset && asset.bytes) {
-      return new Blob([Uint8Array.from(asset.bytes)], { type: asset.mimeType });
-    }
-    if (!asset || !("blob" in asset) || !asset.blob) return null;
-    if (
-      asset.blob instanceof Blob ||
-      (typeof asset.blob === "object" &&
-        typeof (asset.blob as Blob).arrayBuffer === "function")
-    ) {
-      return asset.blob as Blob;
-    }
-    const blobType =
-      (asset.blob as { type?: string })?.type || asset.mimeType || "image/png";
-    return new Blob([asset.blob as BlobPart], { type: blobType });
-  } catch (err) {
-    console.warn("Failed to load asset from IndexedDB", err);
-    return null;
-  } finally {
-    db?.close?.();
-  }
-};
-
-export const deleteAsset = async (id: string): Promise<void> => {
-  let db: IDBDatabase | undefined;
-  try {
-    db = await openDB();
-    const tx = db.transaction(ASSET_STORE_NAME, "readwrite");
-    const done = transactionDone(tx);
-    tx.objectStore(ASSET_STORE_NAME).delete(id);
-    await done;
-  } catch (err) {
-    console.warn("Failed to delete asset from IndexedDB", err);
-  } finally {
-    db?.close?.();
-  }
+export {
+  appendPageToProjectSession,
+  blobToDataUrl,
+  dataUrlToBlob,
+  deleteAsset,
+  loadAsset,
+  loadCleaningResultAssets,
+  loadCleaningResultsMetadata,
+  saveAsset,
+  saveCleaningAssets,
+  saveCleaningResultMetadata,
+  transactionDone,
+  type AppendPagePayload,
+  type StoredAsset,
+  type StoredCleaningResult,
 };
 
 export const saveProjectSession = async (
@@ -641,351 +487,6 @@ export const clearProjectSession = async (): Promise<void> => {
     db?.close?.();
   }
 };
-
-export const saveCleaningResultMetadata = async (
-  result: StoredCleaningResult,
-): Promise<void> => {
-  let db: IDBDatabase | undefined;
-  try {
-    db = await openDB();
-    let shouldWrite = true;
-    try {
-      const readTx = db.transaction(CLEANING_STORE_NAME, "readonly");
-      const readDone = transactionDone(readTx);
-      const existing = await requestResult<StoredCleaningResult | undefined>(
-        readTx.objectStore(CLEANING_STORE_NAME).get(result.pageUrl),
-      );
-      await readDone;
-
-      const existingRevision = existing?.revision ?? 0;
-      const incomingRevision = result.revision ?? 0;
-      if (
-        existing &&
-        (existingRevision > incomingRevision ||
-          (existingRevision === incomingRevision && existing.updatedAt > result.updatedAt))
-      ) {
-        shouldWrite = false;
-      }
-    } catch {
-      // If reading fails, proceed to write
-    }
-
-    if (!shouldWrite) return;
-
-    const writeTx = db.transaction(CLEANING_STORE_NAME, "readwrite");
-    const writeDone = transactionDone(writeTx);
-    writeTx.objectStore(CLEANING_STORE_NAME).put(result);
-    await writeDone;
-  } catch (err) {
-    console.warn("Failed to save cleaning result metadata", err);
-  } finally {
-    db?.close?.();
-  }
-};
-
-export const loadCleaningResultsMetadata = async (): Promise<
-  Map<string, StoredCleaningResult>
-> => {
-  let db: IDBDatabase | undefined;
-  try {
-    db = await openDB();
-    const tx = db.transaction(CLEANING_STORE_NAME, "readonly");
-    const request = tx
-      .objectStore(CLEANING_STORE_NAME)
-      .getAll() as IDBRequest<StoredCleaningResult[]>;
-    const results = await requestResult(request);
-    return new Map(results.map((result) => [result.pageUrl, result]));
-  } catch (err) {
-    console.warn("Failed to load cleaning result metadata", err);
-    return new Map();
-  } finally {
-    db?.close?.();
-  }
-};
-
-export const saveCleaningAssets = async (
-  pageUrl: string,
-  assets: {
-    cleanBlob?: Blob;
-    maskBlob?: Blob;
-    reviewMaskBlob?: Blob;
-    protectedMaskBlob?: Blob;
-  },
-  pageId?: string,
-): Promise<{
-  cleanAssetId?: string;
-  maskAssetId?: string;
-  reviewMaskAssetId?: string;
-  protectedMaskAssetId?: string;
-}> => {
-  const result: {
-    cleanAssetId?: string;
-    maskAssetId?: string;
-    reviewMaskAssetId?: string;
-    protectedMaskAssetId?: string;
-  } = {};
-
-  let db: IDBDatabase | undefined;
-  try {
-    const assetKey = pageId || encodeURIComponent(pageUrl);
-    const entriesToWrite: StoredAsset[] = [];
-    const now = Date.now();
-    if (assets.cleanBlob && assets.cleanBlob.size > 0) {
-      result.cleanAssetId = `clean_${assetKey}`;
-      entriesToWrite.push({
-        id: result.cleanAssetId,
-        mimeType: assets.cleanBlob.type || "image/png",
-        blob: assets.cleanBlob,
-        createdAt: now,
-      });
-    }
-    if (assets.maskBlob && assets.maskBlob.size > 0) {
-      result.maskAssetId = `mask_${assetKey}`;
-      entriesToWrite.push({
-        id: result.maskAssetId,
-        mimeType: assets.maskBlob.type || "image/png",
-        blob: assets.maskBlob,
-        createdAt: now,
-      });
-    }
-    if (assets.reviewMaskBlob && assets.reviewMaskBlob.size > 0) {
-      result.reviewMaskAssetId = `review_mask_${assetKey}`;
-      entriesToWrite.push({
-        id: result.reviewMaskAssetId,
-        mimeType: assets.reviewMaskBlob.type || "image/png",
-        blob: assets.reviewMaskBlob,
-        createdAt: now,
-      });
-    }
-    if (assets.protectedMaskBlob && assets.protectedMaskBlob.size > 0) {
-      result.protectedMaskAssetId = `protected_mask_${assetKey}`;
-      entriesToWrite.push({
-        id: result.protectedMaskAssetId,
-        mimeType: assets.protectedMaskBlob.type || "image/png",
-        blob: assets.protectedMaskBlob,
-        createdAt: now,
-      });
-    }
-    if (entriesToWrite.length > 0) {
-      db = await openDB();
-      const tx = db.transaction(ASSET_STORE_NAME, "readwrite");
-      const done = transactionDone(tx);
-      const store = tx.objectStore(ASSET_STORE_NAME);
-      for (const item of entriesToWrite) {
-        store.put(item);
-      }
-      await done;
-    }
-  } catch (err) {
-    console.warn("Failed to save cleaning assets to IndexedDB", err);
-  } finally {
-    db?.close?.();
-  }
-
-  return result;
-};
-
-export const loadCleaningResultAssets = async (
-  metadata: StoredCleaningResult,
-): Promise<{
-  cleanBlob: Blob | null;
-  maskBlob: Blob | null;
-  reviewMaskBlob: Blob | null;
-  protectedMaskBlob: Blob | null;
-}> => {
-  const assetKey = metadata.pageId || encodeURIComponent(metadata.pageUrl);
-  const cleanAssetId = metadata.cleanAssetId || `clean_${assetKey}`;
-  const maskAssetId = metadata.maskAssetId || `mask_${assetKey}`;
-  const reviewMaskAssetId = metadata.reviewMaskAssetId || `review_mask_${assetKey}`;
-  const protectedMaskAssetId = metadata.protectedMaskAssetId || `protected_mask_${assetKey}`;
-
-  let [cleanBlob, maskBlob, reviewMaskBlob, protectedMaskBlob] = await Promise.all([
-    loadAsset(cleanAssetId),
-    loadAsset(maskAssetId),
-    loadAsset(reviewMaskAssetId),
-    loadAsset(protectedMaskAssetId),
-  ]);
-
-  if (!cleanBlob && metadata.pageId) {
-    const fallbackUrlKey = `clean_${encodeURIComponent(metadata.pageUrl)}`;
-    cleanBlob = await loadAsset(fallbackUrlKey);
-    if (cleanBlob) {
-      maskBlob = await loadAsset(`mask_${encodeURIComponent(metadata.pageUrl)}`);
-      reviewMaskBlob = await loadAsset(`review_mask_${encodeURIComponent(metadata.pageUrl)}`);
-      protectedMaskBlob = await loadAsset(`protected_mask_${encodeURIComponent(metadata.pageUrl)}`);
-    }
-  }
-
-  return { cleanBlob, maskBlob, reviewMaskBlob, protectedMaskBlob };
-};
-
-export interface AppendPagePayload {
-  targetIdentity?: PageTargetIdentity;
-  sourceFingerprint?: string;
-  pageUrl: string;
-  name?: string;
-  cleanUrl?: string;
-  bubbles?: TranslatedBubble[];
-  originUrl?: string;
-  readerImageUrl?: string;
-}
-
-export const appendPageToProjectSession = async (
-  payload: AppendPagePayload,
-): Promise<{ pageIndex: number; totalPages: number }> => {
-  const db = await openDB();
-  try {
-  const tx = db.transaction([STORE_NAME, ASSET_STORE_NAME], "readwrite");
-  const done = transactionDone(tx);
-  const sessionStore = tx.objectStore(STORE_NAME);
-  const assetStore = tx.objectStore(ASSET_STORE_NAME);
-
-  const rawSession = await requestResult<SessionData | undefined>(
-    sessionStore.get("latest_session"),
-  );
-
-  let pages: { url: string; name: string; originUrl?: string; readerImageUrl?: string; sourceFingerprint?: string }[] = [];
-  let bubbleCacheMap = new Map<string, TranslatedBubble[]>();
-  let translatedAssetIds: [string, string][] = [];
-
-  if (rawSession && Array.isArray(rawSession.pages)) {
-    pages = [...rawSession.pages];
-    if (Array.isArray(rawSession.bubbleCache)) {
-      bubbleCacheMap = new Map(rawSession.bubbleCache);
-    }
-    if (Array.isArray(rawSession.translatedAssetIds)) {
-      translatedAssetIds = [...rawSession.translatedAssetIds];
-    }
-  }
-
-  let pageIndex = pages.findIndex((p) => p.url === payload.pageUrl);
-  if (pageIndex === -1) {
-    pageIndex = pages.length;
-    pages.push({
-      url: payload.pageUrl,
-      name: payload.name || `Page ${pages.length + 1}`,
-      originUrl: payload.originUrl,
-      readerImageUrl: payload.readerImageUrl,
-      sourceFingerprint: payload.sourceFingerprint,
-    });
-  } else if (payload.originUrl) {
-    pages[pageIndex].originUrl = payload.originUrl;
-  }
-  if (payload.readerImageUrl) pages[pageIndex].readerImageUrl = payload.readerImageUrl;
-  if (payload.sourceFingerprint && /^[a-f0-9]{64}$/.test(payload.sourceFingerprint)) pages[pageIndex].sourceFingerprint = payload.sourceFingerprint;
-
-  if (Array.isArray(payload.bubbles)) {
-    const cleanBubbles = payload.bubbles.map((b) => {
-      const copy = { ...b };
-      delete copy.render;
-      return copy as TranslatedBubble;
-    });
-    bubbleCacheMap.set(payload.pageUrl, cleanBubbles);
-  }
-
-  let cleanDataUrl = payload.cleanUrl;
-  if (
-    cleanDataUrl &&
-    !cleanDataUrl.startsWith("data:") &&
-    !cleanDataUrl.startsWith("blob:") &&
-    !cleanDataUrl.startsWith("http")
-  ) {
-    cleanDataUrl = `data:image/png;base64,${cleanDataUrl}`;
-  }
-
-  if (cleanDataUrl && cleanDataUrl.startsWith("data:")) {
-    const assetId = `translated_${encodeURIComponent(payload.pageUrl)}`;
-    const blob = dataUrlToBlob(cleanDataUrl);
-    assetStore.put({
-      id: assetId,
-      mimeType: blob.type || "image/png",
-      blob,
-      createdAt: Date.now(),
-    });
-    const existingAssetIdx = translatedAssetIds.findIndex(
-      ([url]) => url === payload.pageUrl,
-    );
-    if (existingAssetIdx >= 0) {
-      translatedAssetIds[existingAssetIdx] = [payload.pageUrl, assetId];
-    } else {
-      translatedAssetIds.push([payload.pageUrl, assetId]);
-    }
-  }
-
-  const targetCache = new Map(rawSession?.pageTargetCache ?? []);
-  const validatedTarget = payload.targetIdentity && createPageTargetIdentity(payload.targetIdentity.targetId);
-  if (validatedTarget && validatedTarget.policyVersion === payload.targetIdentity?.policyVersion) {
-    const pageKey = (pages[pageIndex] as {id?:string}).id ?? payload.pageUrl;
-    targetCache.set(pageKey,payload.targetIdentity!);
-  }
-  const updatedSession: SessionData = {
-    id: "latest_session",
-    pages,
-    currentPage: pageIndex,
-    bubbleCache: Array.from(bubbleCacheMap.entries()),
-    pageTargetCache: Array.from(targetCache.entries()),
-    translatedAssetIds,
-    updatedAt: Date.now(),
-  };
-
-  sessionStore.put(updatedSession);
-  await done;
-
-  return {
-    pageIndex,
-    totalPages: pages.length,
-  };
-  } finally {
-    db?.close?.();
-  }
-};
-
-export const transactionDone = (
-  tx: IDBTransaction,
-  timeoutMs: number = 4000,
-): Promise<void> =>
-  new Promise((resolve, reject) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        // A transaction still running past the budget is reported as a
-        // failure: silently resolving here hid later aborts (e.g.
-        // QuotaExceeded on multi-MB manga blobs) behind a fake success.
-        reject(new Error(`IDBTransaction timed out after ${timeoutMs}ms`));
-      }
-    }, timeoutMs);
-
-    const onDone = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve();
-    };
-
-    const onFail = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(tx.error || new Error("IDBTransaction failed"));
-    };
-
-    if (typeof tx.addEventListener === "function") {
-      tx.addEventListener("complete", onDone, { once: true });
-      tx.addEventListener("error", onFail, { once: true });
-      tx.addEventListener("abort", onFail, { once: true });
-    } else {
-      tx.oncomplete = onDone;
-      tx.onerror = onFail;
-      tx.onabort = onFail;
-    }
-  });
-
-const requestResult = <T>(request: IDBRequest<T>): Promise<T> =>
-  new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
 
 export interface PortableProjectBundle {
   format: "superk-project-v1";

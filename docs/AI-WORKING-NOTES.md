@@ -1,5 +1,30 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Project Store Split (patch `superk-c357917-pstack-project-store-split`) — 2026-12-01
+
+### Status: VERIFIED WORKING (0 of 1108 moved lines dropped, the 23-name public surface and all ten pinned behaviors still hold, and typecheck, lint, tests, build, and madge are green, per principles: `principle-model-the-domain`, `principle-prove-it-works`, `principle-subtract-before-you-add`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-c357917-pstack-project-store-split.patch` with `git apply --check` then `git apply` (4 files, +615 / -543).
+   - 2. New `lib/storage/projectStoreDb.ts` (248 lines) owns the schema (`DB_NAME`, `DB_VERSION`, three store names), `SessionData`, `StoredAsset`, `StoredSourceAsset`, `dataUrlToBlob`, `dataUrlToBytes`, `legacyPageId`, `openDB`, `requestResult`, `saveAsset`, `loadAsset`, `deleteAsset`, and `transactionDone`.
+   - 3. New `lib/storage/projectStoreCleaning.ts` (189 lines) owns `saveCleaningResultMetadata`, `loadCleaningResultsMetadata`, `saveCleaningAssets`, `loadCleaningResultAssets`.
+   - 4. New `lib/storage/projectStoreAppend.ts` (134 lines) owns `appendPageToProjectSession` and `AppendPagePayload`.
+   - 5. `lib/projectStore.ts` drops from 1108 to 609 lines and keeps session save/load/clear, orphan purging, and the portable bundle. It imports the three modules and re-exports the eleven runtime names plus three types, so `import ... from "@/lib/projectStore"` still works everywhere.
+
+2) Verification Evidence:
+   - Patch application: `git apply --numstat` then `git apply --check` then `git apply` — clean.
+   - Move fidelity, forward: all 1108 pre-split lines are present in the union of the four files. The 15 lines that differ are each explained: `DB_NAME`, `DB_VERSION`, `STORE_NAME`, `CLEANING_STORE_NAME`, `ASSET_STORE_NAME`, `openDB`, and `requestResult` gained an `export` prefix, `StoredSourceAsset` and `SessionData` gained `export`, `dataUrlToBytes` and `legacyPageId` became exported functions, the standalone `export { blobToDataUrl };` folded into the new re-export block, and three imports only changed their relative path from `./` to `../`. No body line was rewritten.
+   - Move fidelity, reverse: the only new lines in the three modules are file-header comments, import blocks, and `export` keywords on moved declarations. Verified per file: 17, 11, and 12 new lines respectively.
+   - Public surface: the characterization suite asserts the exact 17-name runtime surface with `Object.keys` and the six exported types at compile time. `npx vitest run --root . tests/cleaning` — 33 files, 481 tests passed, so the surface pin and all ten pinned behaviors hold across the split. That test was proven non-tautological in the previous commit by appending a probe export and watching it fail.
+   - Dependency direction: `projectStore` imports `projectStoreDb`, `projectStoreCleaning`, and `projectStoreAppend`; the cleaning and append modules import only `projectStoreDb`. Nothing imports back into `projectStore`, so the new layer cannot cycle. `npx madge --circular --extensions ts,tsx lib/storage lib/projectStore.ts` — no circular dependency.
+   - Typecheck: `npx tsc --noEmit` — 0 errors, which also proves no consumer was importing a now-moved name directly.
+   - Lint: `npx eslint lib/projectStore.ts lib/storage` clean; repo-wide `npx eslint` clean.
+   - Full suite: `npx vitest run --root .` — 308 files passed, 1 skipped; 2573 tests passed, 5 skipped, identical to the pre-split baseline, so no test silently disappeared.
+   - Production build: `npm run build` — 21/21 static pages; regenerated `chrome-extension/policy.js` reverted.
+   - Circular dependencies: full-repo `npx madge --circular` — 992 files, same 8 pre-existing cycles as baseline (6 workspace/translation UI plus 2 in `scratch/user_zip/SuperK-main`), none involving the new storage layer.
+   - File hygiene: all four files pure CRLF, no trailing whitespace, single trailing newline.
+   - Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded from the patch scope.
+
 ## Project Store Characterization (patch `superk-e6a0ce3-pstack-project-store-characterization-v2`) — 2026-12-01
 
 ### Status: VERIFIED WORKING after one in-patch fix (the shipped test failed on this machine because Node's `localStorage` getter yields undefined; fixed with an explicit in-memory Storage, per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-model-the-domain`):
