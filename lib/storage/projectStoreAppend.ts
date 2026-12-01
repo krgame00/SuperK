@@ -11,6 +11,7 @@ import {
   transactionDone,
   type SessionData,
 } from "./projectStoreDb";
+import { CURRENT_SESSION_SCHEMA_VERSION } from "./projectStoreMigrations";
 
 export interface AppendPagePayload {
   targetIdentity?: PageTargetIdentity;
@@ -113,6 +114,7 @@ export const appendPageToProjectSession = async (
   }
   const updatedSession: SessionData = {
     id: "latest_session",
+    schemaVersion: CURRENT_SESSION_SCHEMA_VERSION,
     pages,
     currentPage: pageIndex,
     bubbleCache: Array.from(bubbleCacheMap.entries()),

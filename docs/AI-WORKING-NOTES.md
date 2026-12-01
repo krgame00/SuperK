@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## ProjectStore Schema Migrations (patch `superk-7192985-pstack-project-store-schema-migrations`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-7192985-pstack-project-store-schema-migrations.patch` on top of `29b8ac0`.
+   - Added `lib/storage/projectStoreMigrations.ts` (116 lines) and wired schema migration support into `lib/projectStore.ts`, `lib/storage/projectStoreDb.ts`, and `lib/storage/projectStoreAppend.ts`.
+   - Added `tests/cleaning/projectStore.migrations.test.ts` (167 lines, 4 tests).
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint lib/projectStore.ts lib/storage/projectStoreAppend.ts lib/storage/projectStoreDb.ts lib/storage/projectStoreMigrations.ts tests/cleaning/projectStore.migrations.test.ts`: 0 errors, 0 warnings.
+   - `npx vitest run` on all `*projectStore*.test.*` files: 4 files passed, 51 tests passed (2.45s).
+
 ## OneAI Default `step-5:free` & Local `max_tokens` Bump — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

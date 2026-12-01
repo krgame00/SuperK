@@ -54,6 +54,7 @@ export interface StoredSourceAsset {
 
 export interface SessionData {
   id: string;
+  schemaVersion?: number;
   pages: { id?: string; url: string; name: string; originUrl?: string; readerImageUrl?: string; exportSource?: PageExportSource; sourceAssetId?: string; sourceFingerprint?: string }[];
   currentPage: number;
   bubbleCache: [string, TranslatedBubble[]][];

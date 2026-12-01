@@ -36,6 +36,13 @@ import {
   appendPageToProjectSession,
   type AppendPagePayload,
 } from "./storage/projectStoreAppend";
+import {
+  CURRENT_BUNDLE_SCHEMA_VERSION,
+  CURRENT_SESSION_SCHEMA_VERSION,
+  migratePortableBundle,
+  migrateSessionData,
+  type PortableProjectBundle,
+} from "./storage/projectStoreMigrations";
 
 export {
   appendPageToProjectSession,
@@ -50,6 +57,7 @@ export {
   saveCleaningResultMetadata,
   transactionDone,
   type AppendPagePayload,
+  type PortableProjectBundle,
   type StoredAsset,
   type StoredCleaningResult,
 };
@@ -240,6 +248,7 @@ export const saveProjectSession = async (
     }
     const sessionData: SessionData = {
       id: "latest_session",
+      schemaVersion: CURRENT_SESSION_SCHEMA_VERSION,
       pages: storedPages,
       currentPage: data.currentPage,
       bubbleCache,
@@ -335,11 +344,12 @@ export const loadProjectSession = async (): Promise<LoadedProjectSession | null>
     const sessionStore = tx.objectStore(STORE_NAME);
     const assetStore = tx.objectStore(ASSET_STORE_NAME);
 
-    const data = await requestResult<SessionData | undefined>(
+    const rawData = await requestResult<SessionData | undefined>(
       sessionStore.get("latest_session"),
     );
 
-    if (!data || !data.pages || data.pages.length === 0) return null;
+    if (!rawData || !rawData.pages || rawData.pages.length === 0) return null;
+    const data = migrateSessionData(rawData);
 
     const translatedImageCache = new Map<string, string>();
     const sourceAssets: Array<{
@@ -488,25 +498,6 @@ export const clearProjectSession = async (): Promise<void> => {
   }
 };
 
-export interface PortableProjectBundle {
-  format: "superk-project-v1";
-  exportedAt: number;
-  currentPage: number;
-  pages: Array<{
-    id?: string;
-    url: string;
-    name: string;
-    originUrl?: string;
-    readerImageUrl?: string;
-    exportSource?: PageExportSource;
-    sourceFingerprint?: string;
-  }>;
-  bubbleCache: [string, TranslatedBubble[]][];
-  pageTargetCache: [string, PageTargetIdentity][];
-  translatedImageCache: [string, string][];
-  pronounMatrix?: unknown[];
-}
-
 export const exportPortableProjectBundle = async (): Promise<PortableProjectBundle | null> => {
   const session = await loadProjectSession();
   if (!session || session.pages.length === 0) return null;
@@ -567,6 +558,7 @@ export const exportPortableProjectBundle = async (): Promise<PortableProjectBund
 
   return {
     format: "superk-project-v1",
+    schemaVersion: CURRENT_BUNDLE_SCHEMA_VERSION,
     exportedAt: Date.now(),
     currentPage: session.currentPage,
     pages: portablePages,
@@ -580,28 +572,20 @@ export const exportPortableProjectBundle = async (): Promise<PortableProjectBund
 export const importPortableProjectBundle = async (
   rawJson: string,
 ): Promise<LoadedProjectSession | null> => {
-  const parsed = JSON.parse(rawJson) as Partial<PortableProjectBundle>;
-  if (
-    !parsed ||
-    parsed.format !== "superk-project-v1" ||
-    !Array.isArray(parsed.pages) ||
-    parsed.pages.length === 0
-  ) {
-    throw new Error("รูปแบบไฟล์โปรเจกต์ (.superk) ไม่ถูกต้อง");
-  }
+  const bundle = migratePortableBundle(JSON.parse(rawJson));
 
-  if (Array.isArray(parsed.pronounMatrix) && typeof window !== "undefined") {
+  if (Array.isArray(bundle.pronounMatrix) && typeof window !== "undefined") {
     try {
-      localStorage.setItem("superk:pronoun-matrix", JSON.stringify(parsed.pronounMatrix));
+      localStorage.setItem("superk:pronoun-matrix", JSON.stringify(bundle.pronounMatrix));
     } catch {}
   }
 
   await saveProjectSession({
-    pages: parsed.pages,
-    currentPage: typeof parsed.currentPage === "number" ? parsed.currentPage : 0,
-    bubbleCache: new Map(Array.isArray(parsed.bubbleCache) ? parsed.bubbleCache : []),
-    pageTargetCache: new Map(Array.isArray(parsed.pageTargetCache) ? parsed.pageTargetCache : []),
-    translatedImageCache: new Map(Array.isArray(parsed.translatedImageCache) ? parsed.translatedImageCache : []),
+    pages: bundle.pages,
+    currentPage: bundle.currentPage,
+    bubbleCache: new Map(bundle.bubbleCache),
+    pageTargetCache: new Map(bundle.pageTargetCache),
+    translatedImageCache: new Map(bundle.translatedImageCache),
   });
 
   return loadProjectSession();
