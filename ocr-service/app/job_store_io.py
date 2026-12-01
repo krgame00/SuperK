@@ -176,6 +176,7 @@ def restore_job_from_disk(self: JobStore, job_id: str) -> JobState | None:
             cleaning_mode=result.cleaning_mode,
         )
         self._jobs[job_id] = job
+        self._persist_job(job)
         return job
     except Exception:
         return None
@@ -256,6 +257,7 @@ def restore_client_job(
     )
     with self._jobs_lock:
         self._jobs[resolved_id] = job
+    self._persist_job(job)
     return job
 
 
@@ -345,6 +347,8 @@ def drop_jobs_with_missing_assets(self: JobStore) -> None:
         ]
         for job_id in stale:
             self._jobs.pop(job_id, None)
+    if stale:
+        self._sqlite.delete_many(stale)
 
 
 def delete_job(self: JobStore, job_id: str) -> bool:
@@ -357,7 +361,9 @@ def delete_job(self: JobStore, job_id: str) -> bool:
         job_dir = self.cache_dir / job_id
         if job_dir.is_dir():
             shutil.rmtree(job_dir, ignore_errors=True)
+            self._sqlite.delete(job_id)
             return True
+        self._sqlite.delete(job_id)
         return False
     with job.lock:
         if job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
@@ -369,6 +375,7 @@ def delete_job(self: JobStore, job_id: str) -> bool:
             shutil.rmtree(asset_dir, ignore_errors=True)
     with self._jobs_lock:
         self._jobs.pop(job_id, None)
+    self._sqlite.delete(job_id)
     return True
 
 

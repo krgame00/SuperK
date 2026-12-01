@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
 import shutil
@@ -27,10 +28,12 @@ from app.job_store_io import (
     sweep_completed,
     write_job_assets,
 )
+from app.job_store_sqlite import JobSqliteStore
 from app.ort_utils import is_gpu_device_error, mark_gpu_device_suspended
 from app.pipeline import PipelineOutput, ProgressCallback
 from app.schemas import (
     CleaningMode,
+    CleaningResult,
     JobStage,
     JobStatus,
     ManualRegionAction,
@@ -105,6 +108,69 @@ class JobStore:
         if self.cache_dir.exists():
             for tmp in self.cache_dir.glob(".*.tmp"):
                 shutil.rmtree(tmp, ignore_errors=True)
+        self._sqlite = JobSqliteStore(cache_dir / "jobs.db")
+        self._hydrate_from_sqlite()
+
+    def _persist_job(self, job: JobState) -> None:
+        try:
+            self._sqlite.upsert(job)
+        except Exception:
+            LOGGER.warning("failed to persist job %s to sqlite", job.id, exc_info=True)
+
+    def _hydrate_from_sqlite(self) -> None:
+        try:
+            interrupted = self._sqlite.mark_interrupted_active_jobs(
+                "Interrupted by service restart"
+            )
+            if interrupted > 0:
+                LOGGER.warning(
+                    "marked %d interrupted active job(s) as failed after restart",
+                    interrupted,
+                )
+            stale_ids: list[str] = []
+            for row in self._sqlite.load_all():
+                job_id = str(row["id"])
+                try:
+                    status = JobStatus(row["status"])
+                    stage = JobStage(row["stage"])
+                    cleaning_mode = CleaningMode(row["cleaning_mode"])
+                except ValueError:
+                    stale_ids.append(job_id)
+                    continue
+
+                asset_dir = Path(row["asset_dir"]) if row.get("asset_dir") else None
+                result: CleaningResult | None = None
+                if status is JobStatus.SUCCEEDED:
+                    if asset_dir is None or not asset_dir.is_dir() or not row.get("result_json"):
+                        stale_ids.append(job_id)
+                        continue
+                    try:
+                        result = CleaningResult.model_validate(json.loads(row["result_json"]))
+                    except Exception:
+                        stale_ids.append(job_id)
+                        continue
+
+                job = JobState(
+                    id=job_id,
+                    filename=str(row["filename"]),
+                    source_bytes=b"",
+                    parent_id=row.get("parent_id"),
+                    project_id=row.get("project_id"),
+                    cleaning_mode=cleaning_mode,
+                    status=status,
+                    stage=stage,
+                    completed_regions=int(row.get("completed_regions") or 0),
+                    total_regions=int(row.get("total_regions") or 0),
+                    elapsed_ms=int(row.get("elapsed_ms") or 0),
+                    result=result,
+                    asset_dir=asset_dir,
+                    error=row.get("error"),
+                )
+                self._jobs[job_id] = job
+            if stale_ids:
+                self._sqlite.delete_many(stale_ids)
+        except Exception:
+            LOGGER.warning("failed to hydrate jobs from sqlite", exc_info=True)
 
     def submit(
         self,
@@ -127,6 +193,7 @@ class JobStore:
                 self._idle_timer.cancel()
                 self._idle_timer = None
             self._jobs[job_id] = job
+        self._persist_job(job)
         self.executor.submit(self._run, job)
         return job_id
 
@@ -159,6 +226,7 @@ class JobStore:
                 self._idle_timer.cancel()
                 self._idle_timer = None
             self._jobs[job_id] = job
+        self._persist_job(job)
         self.executor.submit(
             self._run_retry,
             job,
@@ -410,6 +478,7 @@ class JobStore:
             )
             job.elapsed_ms = job._current_elapsed_ms()
             job.started_at = None
+        self._persist_job(job)
         LOGGER.error("cleaning job %s timed out", job.id)
 
     def _run(self, job: JobState) -> None:
@@ -417,6 +486,7 @@ class JobStore:
             job.status = JobStatus.RUNNING
             job.stage = JobStage.DETECTING
             job.started_at = perf_counter()
+        self._persist_job(job)
         self._worker_started()
         worker_active = True
         watchdog = self._start_watchdog(job)
@@ -461,6 +531,7 @@ class JobStore:
         except Exception as exc:
             LOGGER.exception("cleaning job %s failed", job.id)
             self._fail(job, exc)
+            self._persist_job(job)
         finally:
             if watchdog is not None:
                 watchdog.cancel()
@@ -493,6 +564,7 @@ class JobStore:
             job.status = JobStatus.RUNNING
             job.stage = JobStage.CLEANING
             job.started_at = perf_counter()
+        self._persist_job(job)
         self._worker_started()
         worker_active = True
         watchdog = self._start_watchdog(job)
@@ -603,6 +675,7 @@ class JobStore:
         except Exception as exc:
             LOGGER.exception("retry job %s failed", job.id)
             self._fail(job, exc)
+            self._persist_job(job)
         finally:
             if watchdog is not None:
                 watchdog.cancel()
@@ -627,6 +700,7 @@ class JobStore:
             parent_asset_dir=parent_asset_dir,
             parent_output=parent_output,
         )
+        self._persist_job(job)
 
     @staticmethod
     def _fail(job: JobState, exc: Exception | str | None = None) -> None:

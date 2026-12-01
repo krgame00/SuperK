@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## SQLite Job Store Persistence (patch `superk-fa1b445-pstack-sqlite-job-store`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-fa1b445-pstack-sqlite-job-store.patch` on top of `9b2e7fa`.
+   - Added `ocr-service/app/job_store_sqlite.py` (155 lines) and wired SQLite persistence/hydration into `ocr-service/app/jobs.py` and `ocr-service/app/job_store_io.py`.
+   - Fixed `mark_interrupted_active_jobs` in `ocr-service/app/job_store_sqlite.py` not to write invalid `stage = 'failed'` (not in `JobStage`), preserving the interrupted `stage` so `_hydrate_from_sqlite()` restores interrupted jobs cleanly instead of pruning them.
+   - Updated `ocr-service/tests/test_job_store_sqlite.py` (`PipelineOutput` `source_image`/`clean_image` args, `JobStore.get()` + `asset_dir` checks) and `ocr-service/tests/test_jobs.py` (`test_watchdog_fails_timed_out_job_and_discards_late_result` expects `FAILED` SQLite record with `result=None` and `asset_dir=None` on restart).
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m pytest tests\test_jobs.py tests\test_job_store_sqlite.py tests\test_api.py tests\test_bubble_contour_api.py tests\test_textless_pair_api.py -v`: 56 passed in 17.30s.
+
 ## Session Unload Flush Guard (patch `superk-fa1b445-pstack-session-unload-flush-guard`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

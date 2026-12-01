@@ -523,10 +523,15 @@ def test_watchdog_fails_timed_out_job_and_discards_late_result(tmp_path: Path) -
         assert not (tmp_path / "jobs" / job_id / "result.json").exists()
         assert not (tmp_path / "jobs" / job_id).exists()
 
-        # A "restart" must not resurrect the job from disk
+        # A "restart" must not resurrect the late result as succeeded;
+        # SQLite preserves only the FAILED record with no result/assets.
         store2 = JobStore(pipeline_factory=lambda: _TestPipeline(), cache_dir=tmp_path)
         try:
-            assert store2.get(job_id) is None
+            rehydrated = store2.get(job_id)
+            assert rehydrated is not None
+            assert rehydrated.status == JobStatus.FAILED
+            assert rehydrated.result is None
+            assert rehydrated.asset_dir is None
         finally:
             store2.shutdown()
     finally:
