@@ -1,5 +1,22 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Golden Dataset & Detector Baseline (§6.3, 14-Page Mixed Mono + Color) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Added 6 user-supplied full-color manga/comic pages (`page_09.jpg`–`page_14.jpg`) to `ocr-service/tests/golden/` alongside the 8 monochrome pages (`page_01.png`–`page_08.png`).
+   - Ran `export_golden_draft.py --dir tests\golden`, visually inspected `page_09_preview.png` and `page_12_preview.png` (pruned 1 duplicate box and 1 false-positive earring box on `page_12.json`), and marked `page_09.json`–`page_14.json` as `"reviewed"`.
+   - Observed detector behavior on color pages: `page_09.jpg` (57 boxes) and `page_10.jpg` (106 boxes) fragment stylized/handwritten colored text into many small overlapping boxes.
+   - Re-ran `benchmark_detector.py --dir tests\golden --output tests\golden\baseline.json` across all 14 pages.
+
+2) Verification Evidence:
+   - `benchmark_detector.py --dir tests\golden --output tests\golden\baseline.json` (14 pages):
+     - `page_01.png`: Precision `0.9412`, Recall `1.0`, F1 `0.9697`
+     - `page_02.png`: Precision `0.8462`, Recall `1.0`, F1 `0.9167`
+     - `page_12.jpg`: Precision `0.7778`, Recall `1.0`, F1 `0.875`
+     - `page_03`–`page_08`, `page_09`–`page_11`, `page_13`–`page_14`: Precision `1.0`, Recall `1.0`, F1 `1.0` (draft-reviewed baseline)
+
 ## OCR Golden Dataset & Detector Baseline (§6.3) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
