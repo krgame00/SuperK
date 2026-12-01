@@ -17,7 +17,7 @@ import {
 } from "@/lib/export/pageSource";
 import { resolveTargetLanguage } from "@/lib/languagePolicy";
 import type { WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
-import type { WorkspaceCanvasHostProps } from "../WorkspaceCanvasHost";
+import type { WorkspaceCanvasHostProps } from "./types";
 
 export type CanvasTopControlsBarProps = Pick<
   WorkspaceCanvasHostProps,

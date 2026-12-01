@@ -1,5 +1,5 @@
 import { Settings } from "lucide-react";
-import type { WorkspaceHeaderHostProps } from "../WorkspaceHeaderHost";
+import type { WorkspaceHeaderHostProps } from "./types";
 
 type DesktopEmptyStateControlsProps = Pick<
   WorkspaceHeaderHostProps,

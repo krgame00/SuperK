@@ -2,7 +2,7 @@
 
 import type { ReactElement } from "react";
 import { Loader2, Upload } from "lucide-react";
-import type { WorkspaceCanvasHostProps } from "../WorkspaceCanvasHost";
+import type { WorkspaceCanvasHostProps } from "./types";
 
 export type CanvasEmptyUploadStateProps = Pick<
   WorkspaceCanvasHostProps,

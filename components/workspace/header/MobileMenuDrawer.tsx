@@ -18,7 +18,7 @@ import {
   Sparkles,
   Undo2,
 } from "lucide-react";
-import type { WorkspaceHeaderHostProps } from "../WorkspaceHeaderHost";
+import type { WorkspaceHeaderHostProps } from "./types";
 import { normalizePageExportSource } from "@/lib/export/pageSource";
 
 export function formatStopwatchTime(elapsedMs: number): string {

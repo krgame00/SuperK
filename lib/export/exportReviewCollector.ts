@@ -1,5 +1,5 @@
 import type { PageCleaningResult, PageRemnantTextEvidence } from "@/hooks/useCleaning";
-import type { WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
+import type { WorkspaceExportPage } from "./types";
 import type { BackgroundInspectionResult } from "@/lib/cleaning/backgroundRemnantInspection";
 import { normalizePageExportSource } from "@/lib/export/pageSource";
 import { getUnconfirmedPages, type PageReviewInfo } from "@/lib/export/reviewGate";

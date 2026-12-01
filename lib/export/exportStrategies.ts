@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { jsPDF } from "jspdf";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
-import type { WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
+import type { WorkspaceExportPage } from "./types";
 import {
   generateArchiveFilename,
   generateComicInfoXml,

@@ -2,7 +2,7 @@
 
 import type { ReactElement } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import type { WorkspaceCanvasHostProps } from "../WorkspaceCanvasHost";
+import type { WorkspaceCanvasHostProps } from "./types";
 
 export type CanvasFocusAndStatusBarProps = Pick<
   WorkspaceCanvasHostProps,

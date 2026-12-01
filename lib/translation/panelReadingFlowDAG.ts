@@ -15,7 +15,7 @@
  * - principle-laziness-protocol: Pure closed-form 2D computational geometry with Kahn's algorithm.
  */
 
-import { extractNormalizedBox, type NormalizedBox } from "./bubbleReadingOrder";
+import { extractNormalizedBox, type NormalizedBox } from "./normalizedBox";
 
 export interface PanelBox {
   id: string | number;

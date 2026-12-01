@@ -9,7 +9,6 @@ import {
   normalizePageExportSource,
   resolvePageExportUrl,
   type ExportImageFormat,
-  type PageExportSource,
 } from "@/lib/export/pageSource";
 import {
   scanPageGeometry,
@@ -59,16 +58,9 @@ import type {
   OverlayTextStyle,
 } from "@/lib/translationOverlay";
 
-export type WorkspaceExportPage = {
-  id?: string;
-  url: string;
-  name: string;
-  originUrl?: string;
-  readerImageUrl?: string;
-  exportSource?: PageExportSource;
-  exportExcluded?: boolean;
-  sourceFingerprint?: string;
-};
+import type { WorkspaceExportPage } from "@/lib/export/types";
+
+export type { WorkspaceExportPage };
 
 export interface UseExportOrchestratorOptions {
   pages: WorkspaceExportPage[];

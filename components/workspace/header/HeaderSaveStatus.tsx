@@ -1,5 +1,5 @@
 import { AlertCircle, Check, Loader2, RefreshCw } from "lucide-react";
-import type { WorkspaceHeaderHostProps } from "../WorkspaceHeaderHost";
+import type { WorkspaceHeaderHostProps } from "./types";
 
 type HeaderSaveStatusProps = Pick<
   WorkspaceHeaderHostProps,

@@ -10,7 +10,7 @@ import type { ImageLayer, TextLayer, WarpEffect } from "@/lib/editing/commands";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 import { undoManager } from "@/lib/undoManager";
 import type { WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
-import type { WorkspaceCanvasHostProps } from "../WorkspaceCanvasHost";
+import type { WorkspaceCanvasHostProps } from "./types";
 
 export interface SelectedBubbleBridge {
   bubble: TranslatedBubble;

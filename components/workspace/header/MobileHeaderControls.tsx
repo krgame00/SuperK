@@ -1,7 +1,7 @@
 import { Loader2, Menu, X } from "lucide-react";
 import { WorkspaceAdvancedTools } from "@/components/workspace/WorkspaceAdvancedTools";
 import { WorkspacePrimaryAction } from "@/components/workspace/WorkspacePrimaryAction";
-import type { WorkspaceHeaderHostProps } from "../WorkspaceHeaderHost";
+import type { WorkspaceHeaderHostProps } from "./types";
 
 type MobileHeaderControlsProps = Pick<
   WorkspaceHeaderHostProps,

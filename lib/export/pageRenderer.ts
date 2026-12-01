@@ -1,6 +1,6 @@
 import type { MutableRefObject } from "react";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
-import type { WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
+import type { WorkspaceExportPage } from "./types";
 import { readPageImageLayers } from "@/lib/editing/imageLayerStore";
 import {
   convertExportBlobToFormat,

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { SavedTextSizeControls } from "@/components/workspace/SavedTextSizeControls";
 import { WorkspaceAdvancedTools } from "@/components/workspace/WorkspaceAdvancedTools";
-import type { WorkspaceHeaderHostProps } from "../WorkspaceHeaderHost";
+import type { WorkspaceHeaderHostProps } from "./types";
 
 type DesktopUtilitiesGroupProps = Pick<
   WorkspaceHeaderHostProps,

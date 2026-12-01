@@ -2,7 +2,7 @@ import { Loader2, Sparkles } from "lucide-react";
 import { WorkspaceExportMenu } from "@/components/workspace/WorkspaceExportMenu";
 import { WorkspacePrimaryAction } from "@/components/workspace/WorkspacePrimaryAction";
 import { normalizePageExportSource } from "@/lib/export/pageSource";
-import type { WorkspaceHeaderHostProps } from "../WorkspaceHeaderHost";
+import type { WorkspaceHeaderHostProps } from "./types";
 
 type DesktopPrimaryActionsProps = Pick<
   WorkspaceHeaderHostProps,

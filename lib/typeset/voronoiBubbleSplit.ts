@@ -11,7 +11,7 @@
  * - principle-laziness-protocol: Pure closed-form 2D computational geometry with zero external dependencies.
  */
 
-import type { TranslatedBubble } from "@/lib/translationOverlay";
+import type { TranslatedBubble } from "../overlay/overlayTypes";
 import { classifyPolygonGeometry } from "../typography/comicTypography";
 
 export interface Point2D {
