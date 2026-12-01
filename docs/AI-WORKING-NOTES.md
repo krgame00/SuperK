@@ -1,5 +1,82 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Color Matching Layer Split (patch `superk-68b2e0a-pstack-color-matching-split-v2`) — 2026-12-01
+
+### Status: VERIFIED WORKING (patch applied cleanly after the golden master; 0 moved lines dropped, all 35 public exports still reachable, and typecheck, lint, tests, build, and madge are green, per principles: `principle-model-the-domain`, `principle-prove-it-works`, `principle-subtract-before-you-add`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-68b2e0a-pstack-color-matching-split-v2.patch` with `git apply --check` then `git apply` (4 files, +690 / -636). No test file and no fixture changed, so the freshly recorded golden master now guards the split.
+   - 2. New `lib/colorMatching/colorClustering.ts` (300 lines) owns `ColorBucket`, `ColorCluster`, `clusterBuckets`, `colorDistance`, `rgbToHex`, `detectDirectionalGradient`, `estimateOutlineWidthRatio`, `finalizeColorProfile`, `discardBorderConnectedComponents`.
+   - 3. New `lib/colorMatching/colorMathAndBwModes.ts` (350 lines) owns `parseHexColor`, `rgbToHsl`, `hslToRgb`, `calculateColorLuminance`, `classifyAccentLuminance`, `isChromatic`, `cloneTextStyleProfile`, `deriveSourceAccentColor`, `strengthenSourceAccentOutline`, `measureFootprintBackgroundLuminance`, `preserveManualStyleProfiles`, plus the `AccentLuminanceClass` and `FootprintLuminanceMeasurement` types.
+   - 4. `sampleTextColors.ts` drops from 1189 to 914 lines and `resolveTextStyle.ts` from 1330 to 1010 lines. Both keep their original public functions, and `resolveTextStyle.ts` re-exports the ten luminance, accent, and profile helpers from `colorMathAndBwModes` so its existing import surface is unchanged.
+
+2) Verification Evidence:
+   - Patch application: `git apply --numstat` then `git apply --check` then `git apply` — clean.
+   - Move fidelity: all 1189 pre-split lines of `sampleTextColors.ts` and all 1330 of `resolveTextStyle.ts` are present in the union of the four modules. The only lines missing verbatim are the six moved function signatures, which gained an `export ` prefix: `estimateOutlineWidthRatio`, `finalizeColorProfile`, `discardBorderConnectedComponents`, `parseHexColor`, `rgbToHsl`, `hslToRgb`. Nothing was dropped or rewritten.
+   - Reverse fidelity: the only other new lines are the 8 import and type-import lines at the top of `colorMathAndBwModes.ts`. Every moved body is byte-identical.
+   - Public surface: 35 names were exported from the two originals before the split and all 35 are still exported across the four modules — 0 lost. The 6 newly exported names were previously module-private helpers now shared across the new boundary, not new API.
+   - Dependency direction: `colorClustering` imports only `./types`, and `colorMathAndBwModes` imports only `./colorClustering` and `./types`, so the new leaves cannot cycle back into `resolveTextStyle`. `npx madge --circular --extensions ts,tsx lib/colorMatching tests/extension tests/chrome-extension` — no circular dependency found.
+   - Golden master: `npx vitest run --root . tests/colorMatching` — 36 files, 323 passed, 1 skipped. The recorded fixtures still match exactly across all 28 cases, so the split is behavior-preserving, not merely compiling.
+   - Batch gates with all three patches in the tree: `npx tsc --noEmit` 0 errors; `npx eslint` repo-wide clean; `npx vitest run --root .` — 307 files passed, 1 skipped, 2563 tests passed, 5 skipped (previous 306/2559 plus the new guard file and its 4 tests); `npm run build` — 21/21 static pages with regenerated `chrome-extension/policy.js` reverted; full-repo `npx madge --circular` — 8 cycles, identical to the pre-patch baseline (6 in workspace/translation UI plus 2 in `scratch/user_zip/SuperK-main`), none involving the split modules.
+   - Line endings: all four modules pure CRLF, no trailing whitespace, EOF unchanged.
+
+## Extension Content Split (patch `superk-68b2e0a-pstack-extension-content-split`) — 2026-12-01
+
+### Status: VERIFIED WORKING (patch applied with one trailing-whitespace warning that is verbatim moved code; 0 lines dropped, injection order updated in all three places, and all gates green, per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-subtract-before-you-add`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-68b2e0a-pstack-extension-content-split.patch` with `git apply --check` then `git apply` (9 files, +430 / -393).
+   - 2. New `chrome-extension/content-ui-helpers.js` (409 lines) owns ten DOM and text helpers behind a `globalThis.SuperKContentHelpers` namespace object, wrapped in an IIFE with a `if (globalThis.SuperKContentHelpers) return;` load guard so reinjection is idempotent.
+   - 3. `chrome-extension/content.js` drops from 1075 to 699 lines and destructures the ten helpers at load, keeping every detection, persistence, overlay, and policy path in place.
+   - 4. The file is added to all three execution surfaces in the correct order: `manifest.json` `content_scripts[0].js`, the `chrome.scripting.executeScript` fallback in `background.js`, and the packaging allowlist in `scripts/package-chrome-extension.mjs`.
+   - 5. Four existing tests now evaluate the helpers script before `content.js`: `adaptiveBubbleOverlay`, `bidirectionalPublishing`, `content`, and `strictReader`.
+
+2) Verification Evidence:
+   - Move fidelity: all 1075 pre-split lines of `content.js` are present in the union of `content.js` and `content-ui-helpers.js` — 0 dropped. The only 14 new lines in the helpers file are the load guard and the 13-line export object; every moved function body is byte-identical, including the one pre-existing trailing-whitespace line inside moved code.
+   - Interface completeness: the helper export object contains all ten names `content.js` destructures, verified by script rather than by reading.
+   - Injection order: `manifest.json`, `background.js`, and the packager all list `policy.js` -> `content-ui-helpers.js` -> `content.js`. A page that receives only `content.js` would throw on the destructure, so all three call sites were audited and all three were updated.
+   - String-assertion tests: `strictParity` reads `content.js` as text and asserts six substrings. Scripted check confirms all six still live in `content.js` and none moved into the helpers file.
+   - Shared-global guard: `node scripts/check-extension-globals.mjs` — 7 JS files, 4 execution groups, 0 missing files, 0 syntax errors, 0 collisions.
+   - Runtime coverage: the four updated suites, plus the full suite, exercise the real injected scripts in a DOM, so a dangling helper reference would fail there rather than only at parse time.
+   - Observations, not defects: `content.js` still destructures `ensureViewportCaptureHost`, whose only caller moved into the helpers file, so that binding is now unused. ESLint on `chrome-extension/` is ignored by the repo config, and `--no-ignore` reports only that plus one pre-existing unused parameter, with 0 errors.
+
+## Extension Globals Guard (patch `superk-68b2e0a-pstack-extension-globals-guard`) — 2026-12-01
+
+### Status: VERIFIED WORKING after one in-patch fix (the shipped `@ts-expect-error` was unused because `allowJs` is on; removed, then typecheck clean; per principles: `principle-fix-root-causes`, `principle-prove-it-works`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-68b2e0a-pstack-extension-globals-guard.patch` with `git apply --check` then `git apply` (2 new files, +452 / -0).
+   - 2. New `scripts/check-extension-globals.mjs` (346 lines) collects execution groups from `manifest.json` — background service worker, each `content_scripts` entry, and the `popup.html` script chain — then checks three things: every referenced file exists, every `.js` file parses, and each group parses as one combined V8 script with no duplicate top-level declaration and no conflicting `globalThis.<name>` export.
+   - 3. New `tests/extension/manifestGlobalsGuard.test.ts` (106 lines) asserts the live extension is clean and proves the detector fires on a duplicate `const`, a duplicate `function`, and a conflicting `globalThis` export.
+   - 4. Fix applied on top of the patch: removed `// @ts-expect-error` above the `.mjs` import in the new test. The project sets `allowJs: true`, so `tsc` reported TS2578 "Unused '@ts-expect-error' directive" and failed the gate. With the directive gone the import type-checks from JSDoc.
+
+2) Verification Evidence:
+   - Detector is not tautological: the three negative cases build temp extension directories and assert `report.ok === false` with the expected collision kind and identifier, so the guard is proven to catch the failure mode it exists for rather than only reporting PASS.
+   - Live run: `node scripts/check-extension-globals.mjs` — PASS, and its output lists the post-split group `policy.js -> content-ui-helpers.js -> content.js`, confirming it sees the real manifest.
+   - Typecheck: `npx tsc --noEmit` — 0 errors after the directive removal.
+   - Note on wiring: the guard is a standalone CLI plus a test; it is not yet hooked into `prebuild-check.mjs` or the packaging script. `next build` therefore does not run it. Recording as scope observation, not changing the patch's intent.
+
+## Color Matching Golden Master (patch `superk-68b2e0a-pstack-color-matching-golden-master-v2`) — 2026-12-01
+
+### Status: VERIFIED WORKING (test-only patch; targeted and full suites, typecheck, lint, and production build pass, and the fixture was proven to fail on injected drift, per principles: `principle-prove-it-works`, `principle-model-the-domain`, `principle-subtract-before-you-add`):
+
+1) Changes & Implementation:
+   - 1. Applied `C:\Users\PC\Downloads\superk-68b2e0a-pstack-color-matching-golden-master-v2.patch` with `git apply --check` then `git apply` (2 new files, +8772 / -0). No production source changed.
+   - 2. New `tests/colorMatching/colorMatchingGoldenMaster.test.ts` (504 lines) pins the exact output of the hand-tuned color engine across 28 cases: 12 `extractTextColors` synthetic-region samples, 12 `resolveBubbleTextStyle` scenarios (auto, manual, rejected-evidence fallback, monochrome, sfx, narration, no-profile), 3 `selectAdaptiveReadableStyle` backgrounds, and 2 `applyBwContrastModeToBubble` round trips.
+   - 3. New `tests/fixtures/colorMatching.expected.json` (8268 lines) holds the recorded outputs. Regeneration is gated behind `GENERATE_COLOR_MATCHING_FIXTURES=1` so normal runs can never rewrite the baseline.
+   - 4. The suite also asserts `TEXT_RENDER_POLICY_VERSION`, `colorDistance`, `rgbToHex`, `calculateColorLuminance`, `classifyAccentLuminance`, and `isChromatic` directly, plus a coverage invariant that every computed case exists in the fixture and the fixture has no orphan keys.
+
+2) Verification Evidence:
+   - Patch application: `git apply --numstat` then `git apply --check` then `git apply` — clean.
+   - Non-tautology: the fixture is static JSON read from disk. Injected a `__probe` key into the first recorded case, re-ran the suite, and exactly one test failed with a readable expected/received diff while the other 29 passed. Fixture then restored to byte-identical content (sha256 `6f549d3bc28196f67c2b156ab6df8dba2863ec07f7aa91ba97682b9e0c32cf10` before and after).
+   - Determinism: three independent process runs of the file produce the same 30 passes and leave the fixture bytes unchanged.
+   - Fixture audit: 28 cases, 28 distinct output objects (no accidental duplicate case), and no absolute paths, home directories, timestamps, or `../` escapes in the payload.
+   - Targeted run: `npx vitest run --root . tests/colorMatching/colorMatchingGoldenMaster.test.ts` — 30 passed, 1 skipped (the generate-only test).
+   - Full suite: `npx vitest run --root .` — 306 files passed, 1 skipped; 2559 tests passed, 5 skipped. Delta against the previous baseline is exactly the new file, its 30 tests, and its 1 skipped generator.
+   - TypeScript: `npx tsc --noEmit` — 0 errors. ESLint on the new test file — clean.
+   - Line endings: repository uses `core.autocrlf=true` with no `.gitattributes`; the working-tree CRLF fixture normalizes to LF on commit like every other text file.
+   - Production build: `npm run build` — 21/21 static pages; regenerated `chrome-extension/policy.js` reverted. Pre-existing dirty `package.json` and `docs/ZCODE-WORKING-NOTES.md` remain excluded.
+
 ## OCR Detector Split (patch `superk-68b2e0a-pstack-ocr-detector-split`) — 2026-12-01
 
 ### Status: VERIFIED WORKING (patch applied cleanly; OCR service lint, bytecode compile, full pytest suite, and the untouched TypeScript side all pass, per principles: `principle-prove-it-works`, `principle-subtract-before-you-add`, `principle-model-the-domain`):
