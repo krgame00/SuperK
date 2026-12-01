@@ -1,5 +1,31 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Golden Dataset Audited Baseline (§6.3, Subagent-Reviewed 14 Pages) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Audited all remaining `_previews` (`page_03`–`page_11`, `page_13`–`page_14`) via two parallel `research` subagents (`Golden Preview Auditor Mono` and `Golden Preview Auditor Color`).
+   - Removed non-text artwork/border/dot false positives and redundant nested sub-boxes across `page_03.json`–`page_11.json`, `page_13.json`, `page_14.json`, and merged split bubble fragments on `page_05` (`[13, 15]`), `page_07` (`[11, 13]`), and `page_10` (`[59, 104]`).
+   - Refreshed `_previews` via `export_golden_draft.py` and re-ran `benchmark_detector.py --dir tests\golden --output tests\golden\baseline.json`.
+
+2) Verification Evidence:
+   - `benchmark_detector.py --dir tests\golden --output tests\golden\baseline.json` (14 pages, audited GT):
+     - `page_01.png` (17 det, 16 GT): P `0.9412`, R `1.0`, F1 `0.9697`
+     - `page_02.png` (26 det, 22 GT): P `0.8462`, R `1.0`, F1 `0.9167`
+     - `page_03.png` (13 det, 11 GT): P `0.8462`, R `1.0`, F1 `0.9167`
+     - `page_04.png` (21 det, 11 GT): P `0.5238`, R `1.0`, F1 `0.6875`
+     - `page_05.png` (18 det, 9 GT): P `0.5`, R `1.0`, F1 `0.6667`
+     - `page_06.png` (19 det, 13 GT): P `0.6842`, R `1.0`, F1 `0.8125`
+     - `page_07.png` (16 det, 12 GT): P `0.75`, R `1.0`, F1 `0.8571`
+     - `page_08.png` (24 det, 24 GT): P `1.0`, R `1.0`, F1 `1.0`
+     - `page_09.jpg` (57 det, 4 GT): P `0.0702`, R `1.0`, F1 `0.1311`
+     - `page_10.jpg` (106 det, 7 GT): P `0.066`, R `1.0`, F1 `0.1239`
+     - `page_11.jpg` (18 det, 7 GT): P `0.3889`, R `1.0`, F1 `0.56`
+     - `page_12.jpg` (9 det, 7 GT): P `0.7778`, R `1.0`, F1 `0.875`
+     - `page_13.jpg` (4 det, 3 GT): P `0.75`, R `1.0`, F1 `0.8571`
+     - `page_14.jpg` (9 det, 4 GT): P `0.4444`, R `1.0`, F1 `0.6154`
+
 ## OCR Golden Dataset & Detector Baseline (§6.3, 14-Page Mixed Mono + Color) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
