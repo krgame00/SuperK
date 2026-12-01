@@ -1,5 +1,16 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Golden `.gitignore` Guard (patch `superk-fa1b445-pstack-golden-gitignore-guard`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-fa1b445-pstack-golden-gitignore-guard.patch` to `.gitignore` on top of `d8466de`.
+   - Ignored raw manga page images (`ocr-service/tests/golden/*.{png,jpg,jpeg,webp,bmp}`) and `ocr-service/tests/golden/_previews/` while keeping `baseline.json` tracked.
+
+2) Verification Evidence:
+   - `git status --short`: all 14 golden images (`page_01.png`–`page_14.jpg`) and `_previews/` are excluded from untracked files.
+
 ## OCR Golden Dataset Audited Baseline (§6.3, Subagent-Reviewed 14 Pages) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

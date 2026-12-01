@@ -119,3 +119,11 @@ desktop.ini
 Thumbs.db
 
 .agents/
+
+# OCR Golden Dataset raw manga pages & generated previews (keep baseline.json tracked)
+ocr-service/tests/golden/*.png
+ocr-service/tests/golden/*.jpg
+ocr-service/tests/golden/*.jpeg
+ocr-service/tests/golden/*.webp
+ocr-service/tests/golden/*.bmp
+ocr-service/tests/golden/_previews/
