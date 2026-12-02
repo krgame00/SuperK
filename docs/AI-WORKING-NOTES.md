@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## God-File Wave 2 UI Split (`PageViewer` & `SystemLogsModal`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-01bb172-pstack-godfile-wave2-ui.patch`.
+   - Split `components/workspace/PageViewer.tsx` by extracting the virtual item component into `components/workspace/PageViewerVirtualItem.tsx`.
+   - Split `components/workspace/SystemLogsModal.tsx` by extracting the storage management tab into `components/workspace/SystemStorageTab.tsx`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint components/workspace/PageViewer.tsx components/workspace/PageViewerVirtualItem.tsx components/workspace/SystemLogsModal.tsx components/workspace/SystemStorageTab.tsx`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/unit/pageViewer.test.tsx tests/workspace/PageViewerMemory.test.tsx tests/workspace/PageViewerScroll.test.tsx tests/workspace/PageViewerZoom.test.tsx tests/workspace/SystemLogsModal.test.tsx`: 5 passed test files, 25 passed tests (`pageViewer.test.tsx` 6, `PageViewerMemory.test.tsx` 2, `PageViewerScroll.test.tsx` 3, `PageViewerZoom.test.tsx` 9, `SystemLogsModal.test.tsx` 5).
+
 ## God-File Wave 1 Pure Libs Split (`aiMaskInspector` & `resolveTextStyle`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
