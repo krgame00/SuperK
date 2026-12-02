@@ -1,5 +1,17 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR `baseline.json` Post-Containment Update & `min_seed_density` Flip Audit — 2026-12-02
+
+### Status: VERIFIED WORKING / CALIBRATION NEEDED (`min_seed_density=0.015` flipped `FP=0, GT=1` on `page_02.png`, per `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Re-ran `benchmark_detector.py --dir tests\golden --output tests\golden\baseline.json` to lock the post-containment-dedup metrics across all 14 pages (`Recall = 1.0` on all 14 pages).
+   - Ran `text_supported` flip audit comparing `min_seed_density=0.0` vs `0.015` across all 14 golden pages.
+
+2) Verification Evidence:
+   - `benchmark_detector.py --dir tests\golden --output tests\golden\baseline.json`: 14/14 pages `Recall = 1.0` (`page_09` F1 `0.8889`, `page_10` F1 `0.7778`, `page_11` F1 `0.7778`, `page_12` F1 `0.9333`, `page_14` F1 `0.8`).
+   - `text_supported` flip audit (`0.0` vs `0.015`): `page_02.png: flipped True->False (FP=0, GT=1)`, `TOTAL: FP=0, GT=1` — needs `min_seed_density` calibration.
+
 ## OCR Evidence Seed Density Check (patch `superk-6af9329-pstack-evidence-seed-density (1)`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
