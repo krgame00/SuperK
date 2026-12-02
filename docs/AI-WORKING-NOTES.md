@@ -1,5 +1,15 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Detector Containment Dedup v2 Fix (patch `superk-detector-containment-dedup-v2-fix`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-detector-containment-dedup-v2-fix.patch` on top of `ebe38c3` to sort `_suppress_contained_blocks` alphabetically in `ocr-service/app/detector.py` imports.
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m pytest tests/test_detector_containment.py -v`: 4 passed in 2.30s.
+
 ## OCR Detector Containment Dedup (patch `superk-0f16a74-pstack-detector-containment-dedup`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
