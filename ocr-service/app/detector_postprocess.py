@@ -491,7 +491,12 @@ def _detect_skin_tattoos(image_rgb: RgbImage) -> np.ndarray:
 
 
 
-def _has_glyph_support(probability: FloatMask, block: DetectedBlock) -> bool:
+def _has_glyph_support(
+    probability: FloatMask,
+    block: DetectedBlock,
+    *,
+    min_seed_density: float = 0.015,
+) -> bool:
     """Sparse isolated marks remain reviewable regardless of box confidence."""
     r = block.rect
     local = probability[r.y:r.y + r.height, r.x:r.x + r.width]
@@ -515,8 +520,12 @@ def _has_glyph_support(probability: FloatMask, block: DetectedBlock) -> bool:
     if not valid_comps:
         return False
 
-    # Multi-glyph text: at least 2 glyphs
-    if len(valid_comps) >= 2 and sum(c[0] for c in valid_comps) >= 10:
+    valid_area = sum(c[0] for c in valid_comps)
+    if float(valid_area) / float(seed.size) < min_seed_density:
+        return False
+
+    # Multi-glyph text: at least 2 glyphs with sufficient density
+    if len(valid_comps) >= 2 and valid_area >= 10:
         return True
 
     # Single glyph or solid text column/block

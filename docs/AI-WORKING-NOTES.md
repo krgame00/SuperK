@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Evidence Seed Density Check (patch `superk-6af9329-pstack-evidence-seed-density (1)`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-6af9329-pstack-evidence-seed-density (1).patch` on top of `6af9329`.
+   - Tightened `_has_glyph_support` in `ocr-service/app/detector_postprocess.py` (+12/-3 lines) so multi-speck sparse border boxes stay inspectable without `text_supported=True` while normal multi-glyph dialogue retains text support.
+   - Added `ocr-service/tests/test_evidence_seed_density.py` (47 lines, 2 tests).
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m pytest tests/test_evidence_seed_density.py tests/test_detector_containment.py tests/test_diagnose_detector_sources.py -v`: 9 passed in 6.27s.
+   - `benchmark_detector.py --dir tests\golden`: all 14 pages preserve `Recall = 1.0` and improved `ebe38c3` Precision/F1 metrics without regression.
+
 ## OCR Detector Containment Dedup v2 Fix (patch `superk-detector-containment-dedup-v2-fix`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
