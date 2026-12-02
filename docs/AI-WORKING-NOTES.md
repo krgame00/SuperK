@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Single-Page Diagnostic Modal Fallback (`ดูสาเหตุและแก้ไข`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Root cause: `TranslationDiagnosticModal` returns `null` when `failureGroups.length === 0`, and `useTranslationBatchRuntime` only populates `failureGroups` from `batchFailures`. When a single page failed (`pageTranslationFailures[pageUrl]`), clicking `ดูสาเหตุและแก้ไข` opened `isDiagnosticModalOpen = true` with `failureGroups = []`, rendering nothing.
+   - Updated `hooks/useWorkspaceController.ts` to derive fallback `effectiveFailureGroups` via `buildFailureGroups()` from `pageTranslationFailures` + `pages` whenever `diagnosticFailureGroups` is empty, and wired `onRetryFailureGroup` / `onEnableNsfwBypassAndRetry` for `single-page:*` groups to `handleTranslate()`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint hooks/useWorkspaceController.ts`: 0 errors, 0 warnings.
+   - `npx vitest run tests/workspace/useWorkspaceController.test.tsx tests/translation/failureGroups.test.ts`: 2 files passed, 9 tests passed (2.76s).
+
 ## OCR `baseline.json` Post-Containment Update & `min_seed_density` Flip Audit — 2026-12-02
 
 ### Status: VERIFIED WORKING / CALIBRATION NEEDED (`min_seed_density=0.015` flipped `FP=0, GT=1` on `page_02.png`, per `principle-prove-it-works`)

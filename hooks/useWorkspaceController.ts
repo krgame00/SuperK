@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect, type DragEvent } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo, type DragEvent } from "react";
+import { DIAGNOSTIC_TAXONOMY } from "@/lib/translation/diagnostics";
+import { buildFailureGroups, type FailureGroupSource } from "@/lib/translation/failureGroups";
 import type { WorkspaceHeaderHostProps } from "@/components/workspace/WorkspaceHeaderHost";
 import type { WorkspaceCanvasHostProps } from "@/components/workspace/WorkspaceCanvasHost";
 import type { WorkspaceBottomStripHostProps } from "@/components/workspace/WorkspaceBottomStripHost";
@@ -845,6 +847,31 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     ),
   };
 
+  const effectiveFailureGroups = useMemo(() => {
+    const baseGroups = diagnosticFailureGroups ?? [];
+    if (baseGroups.length > 0) return baseGroups;
+    const entries = Object.entries(pageTranslationFailures ?? {});
+    if (entries.length === 0) return baseGroups;
+    const sources: FailureGroupSource[] = [];
+    for (const [pageUrl, failure] of entries) {
+      const pageIndex = pages.findIndex((p) => p.url === pageUrl);
+      if (pageIndex === -1) continue;
+      const diagnostic =
+        (failure.code &&
+          DIAGNOSTIC_TAXONOMY[
+            failure.code as keyof typeof DIAGNOSTIC_TAXONOMY
+          ]) ||
+        DIAGNOSTIC_TAXONOMY.UNKNOWN_ERROR;
+      sources.push({
+        failureGroupId: `single-page:${diagnostic.code}`,
+        pageIndex,
+        diagnostic,
+        message: failure.message,
+      });
+    }
+    return buildFailureGroups(sources);
+  }, [diagnosticFailureGroups, pageTranslationFailures, pages]);
+
   const modalsProps: WorkspaceModalsHostProps = {
     isMaskEditorOpen,
     currentCleaningResult,
@@ -941,11 +968,16 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
 
     isDiagnosticModalOpen,
     onCloseDiagnosticModal: closeDiagnostics,
-    failureGroups: diagnosticFailureGroups,
-    onRetryFailureGroup: (failureGroupId) => retryFailureGroup(failureGroupId),
+    failureGroups: effectiveFailureGroups,
+    onRetryFailureGroup: (failureGroupId) =>
+      failureGroupId.startsWith("single-page:")
+        ? handleTranslate().then(() => undefined)
+        : retryFailureGroup(failureGroupId),
     onEnableNsfwBypassAndRetry: (failureGroupId) => {
       setNsfwBypassMode(true);
-      return retryFailureGroup(failureGroupId, { forceNsfw: true });
+      return failureGroupId.startsWith("single-page:")
+        ? handleTranslate().then(() => undefined)
+        : retryFailureGroup(failureGroupId, { forceNsfw: true });
     },
     onOpenSettingsApiKey: openSettingsApiKey,
     onRecoverCleaner: handleRecoverCleaner,
