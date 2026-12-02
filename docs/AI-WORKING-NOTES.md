@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## God-File Wave 1 Pure Libs Split (`aiMaskInspector` & `resolveTextStyle`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-a5351a2-pstack-godfile-wave1-pure-libs.patch` and `superk-godfile-wave1-pure-libs-v2-fix.patch`.
+   - Split `lib/cleaning/aiMaskInspector.ts` by extracting types to `lib/cleaning/aiMaskTypes.ts` and overlay/crop helpers to `lib/cleaning/aiMaskOverlayAndCrop.ts`.
+   - Split `lib/colorMatching/resolveTextStyle.ts` by extracting adaptive readability helpers to `lib/colorMatching/adaptiveReadability.ts` (including `inferTextStyleCategory` import fix).
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint lib/cleaning/aiMaskInspector.ts lib/cleaning/aiMaskOverlayAndCrop.ts lib/cleaning/aiMaskTypes.ts lib/colorMatching/adaptiveReadability.ts lib/colorMatching/resolveTextStyle.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/cleaning/aiMaskInspector.test.ts tests/colorMatching`: 37 passed test files, 335 passed tests (1 pre-existing skipped in `colorMatchingGoldenMaster.test.ts`), including 12/12 in `aiMaskInspector.test.ts`.
+
 ## Security Headers & Shutdown Local Guard Hardening — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-boundary-discipline`)
