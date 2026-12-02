@@ -1,10 +1,17 @@
 import fs from "fs";
 import path from "path";
 import type { LogCategory, LogEntry, LogLevel, LogSource } from "./types";
+import { redactLogText, safeSerializeLogValue } from "./sanitize";
 
 const LOGS_DIR = path.resolve(process.cwd(), "logs");
-const LOG_FILE = path.join(LOGS_DIR, "server.log");
+const LOG_FILE = path.join(
+  LOGS_DIR,
+  process.env.VITEST_WORKER_ID
+    ? `server.test-${process.env.VITEST_WORKER_ID}.log`
+    : "server.log",
+);
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+const INITIAL_TAIL_BYTES = 512 * 1024; // 512 KB tail window
 
 export function getLogFilePath(): string {
   return LOG_FILE;
@@ -52,10 +59,10 @@ export function writeServerLog(input: {
     isoTime: new Date(now).toISOString(),
     level: input.level,
     category: input.category,
-    message: input.message,
-    details: input.details,
+    message: redactLogText(input.message),
+    details: input.details !== undefined ? safeSerializeLogValue(input.details) : undefined,
     source: input.source ?? "server",
-    stack: input.stack,
+    stack: input.stack ? redactLogText(input.stack) : undefined,
   };
 
   try {
@@ -70,18 +77,41 @@ export function writeServerLog(input: {
   return entry;
 }
 
+function readTailLines(filePath: string, limit: number): string[] {
+  const fd = fs.openSync(filePath, "r");
+  try {
+    const fileSize = fs.fstatSync(fd).size;
+    if (fileSize === 0) return [];
+
+    let chunkSize = Math.min(fileSize, INITIAL_TAIL_BYTES);
+    while (true) {
+      const start = Math.max(0, fileSize - chunkSize);
+      const length = fileSize - start;
+      const buffer = Buffer.allocUnsafe(length);
+      fs.readSync(fd, buffer, 0, length, start);
+      const text = buffer.toString("utf8");
+      const rawLines = text.split("\n");
+      // If we started mid-file, discard the potentially partial first line.
+      const lines = (start > 0 ? rawLines.slice(1) : rawLines).filter((line) => line.trim().length > 0);
+      if (lines.length >= limit || start === 0) {
+        return lines.slice(-limit);
+      }
+      chunkSize = Math.min(fileSize, chunkSize * 2);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 export function readRecentServerLogs(limit = 200): LogEntry[] {
   try {
     if (!fs.existsSync(LOG_FILE)) {
       return [];
     }
-    const content = fs.readFileSync(LOG_FILE, "utf8");
-    const lines = content.trim().split("\n");
+    const targetLines = readTailLines(LOG_FILE, Math.max(1, Math.trunc(limit)));
     const entries: LogEntry[] = [];
 
-    const targetLines = lines.slice(-limit);
     for (const line of targetLines) {
-      if (!line.trim()) continue;
       try {
         const parsed = JSON.parse(line) as LogEntry;
         entries.push(parsed);

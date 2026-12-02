@@ -1,13 +1,16 @@
 import type { LogCategory, LogEntry, LogLevel, LogSource } from "./types";
+import { redactLogText, safeSerializeLogValue } from "./sanitize";
 
 const STORAGE_KEY = "superk_system_logs";
 const DEFAULT_MAX_ENTRIES = 500;
+const PERSIST_DEBOUNCE_MS = 250;
 
 class ClientLogger {
   private entries: LogEntry[] = [];
   private maxEntries: number = DEFAULT_MAX_ENTRIES;
   private subscribers: Set<(entry: LogEntry) => void> = new Set();
   private isBrowser: boolean;
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.isBrowser = typeof window !== "undefined";
@@ -37,7 +40,11 @@ class ClientLogger {
     }
   }
 
-  private persistToStorage(): void {
+  private flushToStorage(): void {
+    if (this.persistTimer !== null) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
     if (!this.isBrowser) return;
     try {
       // Keep only last 100 entries in localStorage to avoid quota limits
@@ -46,6 +53,15 @@ class ClientLogger {
     } catch {
       // Ignore quota errors
     }
+  }
+
+  private schedulePersistToStorage(): void {
+    if (!this.isBrowser) return;
+    if (this.persistTimer !== null) return;
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      this.flushToStorage();
+    }, PERSIST_DEBOUNCE_MS);
   }
 
   private setupGlobalHandlers(): void {
@@ -77,34 +93,24 @@ class ClientLogger {
         level: "error",
         category: "system",
         message,
-        details: reason && typeof reason === "object" ? this.safeSerialize(reason) : undefined,
+        details: reason && typeof reason === "object" ? safeSerializeLogValue(reason) : undefined,
         stack,
         source: "client",
       });
     });
-  }
 
-  private safeSerialize(val: unknown): unknown {
-    try {
-      const seen = new WeakSet();
-      return JSON.parse(
-        JSON.stringify(val, (key, value) => {
-          if (typeof value === "object" && value !== null) {
-            if (seen.has(value)) return "[Circular]";
-            seen.add(value);
-          }
-          if (value instanceof Error) {
-            return {
-              name: value.name,
-              message: value.message,
-              stack: value.stack,
-            };
-          }
-          return value;
-        })
-      );
-    } catch {
-      return String(val);
+    window.addEventListener("pagehide", () => {
+      if (this.persistTimer !== null) {
+        this.flushToStorage();
+      }
+    });
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden" && this.persistTimer !== null) {
+          this.flushToStorage();
+        }
+      });
     }
   }
 
@@ -123,10 +129,10 @@ class ClientLogger {
       isoTime: new Date(now).toISOString(),
       level: input.level,
       category: input.category,
-      message: input.message,
-      details: input.details ? this.safeSerialize(input.details) : undefined,
+      message: redactLogText(input.message),
+      details: input.details !== undefined ? safeSerializeLogValue(input.details) : undefined,
       source: input.source ?? "client",
-      stack: input.stack,
+      stack: input.stack ? redactLogText(input.stack) : undefined,
     };
 
     this.entries.push(entry);
@@ -134,7 +140,7 @@ class ClientLogger {
       this.entries.shift();
     }
 
-    this.persistToStorage();
+    this.schedulePersistToStorage();
 
     for (const listener of this.subscribers) {
       try {
@@ -150,6 +156,10 @@ class ClientLogger {
   }
 
   public clear(): void {
+    if (this.persistTimer !== null) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
     this.entries = [];
     if (this.isBrowser) {
       try {

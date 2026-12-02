@@ -8,7 +8,7 @@ describe("/api/system/logs route", () => {
   });
 
   it("GET returns empty entries initially with server health info", async () => {
-    const res = await GET();
+    const res = await GET(new Request("http://localhost:3000/api/system/logs"));
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.entries).toEqual([]);
@@ -53,7 +53,9 @@ describe("/api/system/logs route", () => {
     await POST(postReq);
     expect(readRecentServerLogs()).toHaveLength(1);
 
-    const deleteRes = await DELETE();
+    const deleteRes = await DELETE(
+      new Request("http://localhost:3000/api/system/logs", { method: "DELETE" }),
+    );
     expect(deleteRes.status).toBe(200);
     expect(readRecentServerLogs()).toHaveLength(0);
   });

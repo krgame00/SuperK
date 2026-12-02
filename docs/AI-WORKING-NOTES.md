@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Log Hardening v2 (Redaction, Debounce, Tail-Read, Local Guard) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`)
+
+1) Changes & Implementation:
+   - Applied `superk-a5351a2-pstack-log-hardening-v2.patch`: added `lib/logger/sanitize.ts` (`redactLogText`, `safeSerializeLogValue`), debounced `localStorage` persistence + `pagehide`/`visibilitychange` flush in `lib/logger/clientLogger.ts`, redaction + 512 KB tail-window reading in `lib/logger/serverLogger.ts`, `requireLocalRequest` + 256 KB / 100-entry limits + `no-store` headers + accurate `writtenCount` in `src/app/api/system/logs/route.ts`, plus `tests/unit/logHardening.test.ts` and updated `tests/unit/systemLogsRoute.test.ts`.
+   - Fixed parallel Vitest race on `logs/server.log`: when `logHardening.test.ts` and `systemLogsRoute.test.ts` ran together, both shared `logs/server.log` and `systemLogsRoute.test.ts` failed intermittently (`expected 2 to have length 1`). Isolated `LOG_FILE` per `process.env.VITEST_WORKER_ID` (`server.test-<id>.log`) in `lib/logger/serverLogger.ts` so parallel test workers do not collide with each other or clear the production `server.log`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint lib/logger/clientLogger.ts lib/logger/sanitize.ts lib/logger/serverLogger.ts src/app/api/system/logs/route.ts tests/unit/logHardening.test.ts tests/unit/systemLogsRoute.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/unit/logHardening.test.ts tests/unit/systemLogsRoute.test.ts`: 2 passed test files, 7 passed tests (4 in `logHardening.test.ts`, 3 in `systemLogsRoute.test.ts`).
+
 ## Remove OneAI Preset (Upstream Vision Instability) — 2026-12-02
 
 ### Status: KNOWN REGRESSION / REMOVED (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
