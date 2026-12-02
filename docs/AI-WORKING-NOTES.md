@@ -1,5 +1,24 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Detector Containment Dedup (patch `superk-0f16a74-pstack-detector-containment-dedup`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-0f16a74-pstack-detector-containment-dedup.patch` on top of `0f16a74`.
+   - Added nested-subbox containment suppression & identical-box deduplication in `ocr-service/app/detector_postprocess.py` (+50 lines) and wired it into `ocr-service/app/detector.py` (+6 lines).
+   - Added unit tests in `ocr-service/tests/test_detector_containment.py` (58 lines, 4 tests).
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m pytest tests/test_detector_containment.py tests/test_diagnose_detector_sources.py tests/test_export_golden_draft.py -v`: 11 passed in 7.38s.
+   - `benchmark_detector.py --dir tests\golden` (vs `baseline.json`, Recall `1.0` preserved on all 14 pages):
+     - `page_09.jpg`: Blocks `57 -> 5`, P `0.0702 -> 0.8`, F1 `0.1311 -> 0.8889`
+     - `page_10.jpg`: Blocks `106 -> 11`, P `0.066 -> 0.6364`, F1 `0.1239 -> 0.7778`
+     - `page_11.jpg`: Blocks `18 -> 11`, P `0.3889 -> 0.6364`, F1 `0.56 -> 0.7778`
+     - `page_12.jpg`: Blocks `9 -> 8`, P `0.7778 -> 0.875`, F1 `0.875 -> 0.9333`
+     - `page_14.jpg`: Blocks `9 -> 6`, P `0.4444 -> 0.6667`, F1 `0.6154 -> 0.8`
+     - `page_04.png`: Blocks `21 -> 20`, P `0.5238 -> 0.55`, F1 `0.6875 -> 0.7097`
+
 ## Disk Backup Recovery UI (patch `superk-3a13646-pstack-disk-backup-recovery-ui`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

@@ -28,6 +28,7 @@ from app.detector_postprocess import (
     _has_glyph_support,
     _is_plausible_text_block,
     _merge_adjacent_blocks,
+    _suppress_contained_blocks,
     _overlay_text_evidence,
     _restrict_to_seed_vicinity,
     _xywh_to_xyxy,
@@ -590,6 +591,11 @@ class HybridTextDetector:
                         )
                     )
 
+
+        combined_blocks = _suppress_contained_blocks(
+            combined_blocks,
+            containment_threshold=0.90,
+        )
 
         return DetectionResult(
             mask_probability=combined_prob,

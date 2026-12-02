@@ -526,3 +526,53 @@ def _has_glyph_support(probability: FloatMask, block: DetectedBlock) -> bool:
         return area >= 120 and extent >= 0.25
 
     return False
+
+
+def _suppress_contained_blocks(
+    blocks: list[DetectedBlock],
+    containment_threshold: float = 0.90,
+) -> list[DetectedBlock]:
+    """Drop nested child blocks whose area is >= `containment_threshold` covered by a kept parent.
+
+    Parents are prioritized by larger area first, then higher confidence (with original
+    index as a deterministic tie-breaker). Returned blocks preserve their original order.
+    """
+    if len(blocks) <= 1:
+        return list(blocks)
+
+    indexed = [
+        (
+            idx,
+            b,
+            b.rect.x,
+            b.rect.y,
+            b.rect.x + b.rect.width,
+            b.rect.y + b.rect.height,
+            max(1, b.rect.width * b.rect.height),
+        )
+        for idx, b in enumerate(blocks)
+    ]
+    ordered = sorted(
+        indexed,
+        key=lambda item: (-item[6], -float(item[1].confidence), item[0]),
+    )
+
+    kept: list[tuple[int, DetectedBlock, int, int, int, int, int]] = []
+    for cand in ordered:
+        _, _, cx1, cy1, cx2, cy2, c_area = cand
+        is_contained = False
+        for _, _, kx1, ky1, kx2, ky2, _ in kept:
+            ox1 = max(cx1, kx1)
+            oy1 = max(cy1, ky1)
+            ox2 = min(cx2, kx2)
+            oy2 = min(cy2, ky2)
+            if ox2 > ox1 and oy2 > oy1:
+                inter = (ox2 - ox1) * (oy2 - oy1)
+                if inter / c_area >= containment_threshold:
+                    is_contained = True
+                    break
+        if not is_contained:
+            kept.append(cand)
+
+    kept.sort(key=lambda item: item[0])
+    return [item[1] for item in kept]
