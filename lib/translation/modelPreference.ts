@@ -18,7 +18,6 @@ export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAICompatiblePreset[] = [
   { id: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", requiresApiKey: true, defaultModel: "qwen-3.8-27b" },
   { id: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1", requiresApiKey: true, defaultModel: "pixtral-12b-2409" },
   { id: "nvidia", label: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1", requiresApiKey: true, defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
-  { id: "oneai", label: "OneAI", baseUrl: "https://api.oneaiapikey.com/v1", requiresApiKey: true, defaultModel: "step-5:free" },
 ] as const;
 
 /** What may appear on the wire: legacy string or canonical object. */
@@ -45,9 +44,7 @@ export function isVisionModelName(modelName: string): boolean {
     lower.includes("gpt-4o") ||
     lower.includes("grok-4") ||
     lower.includes("claude-3") ||
-    lower.includes("claude-4") ||
-    lower.includes("glm-4.6v") ||
-    lower.includes("step-5")
+    lower.includes("claude-4")
   );
 }
 

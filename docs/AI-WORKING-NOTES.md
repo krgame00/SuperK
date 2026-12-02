@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Remove OneAI Preset (Upstream Vision Instability) — 2026-12-02
+
+### Status: KNOWN REGRESSION / REMOVED (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Removed the `oneai` preset (`https://api.oneaiapikey.com/v1`) and `glm-4.6v` / `step-5` patterns from `lib/translation/modelPreference.ts` and their assertions from `tests/translation/fivePhaseUpgrades.test.ts`.
+   - Reason: Live translation on page 41 with both `nemotron-3.5-super-vl:free` and `step-5:free` repeatedly hit upstream `400 unsupported multipart type for this model, only support text and audio` from OneAI.
+   - Kept `max_tokens: 8192` in `lib/server/translationProviders.ts` for other OpenAI-compatible reasoning models.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint lib/translation/modelPreference.ts tests/translation/fivePhaseUpgrades.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/translation/fivePhaseUpgrades.test.ts tests/translation/modelPreference.test.ts`: 2 passed test files, 30 passed tests (26 in `modelPreference.test.ts`, 4 in `fivePhaseUpgrades.test.ts`).
+
 ## Single-Page Diagnostic Modal Fallback (`ดูสาเหตุและแก้ไข`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
