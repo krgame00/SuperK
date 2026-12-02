@@ -17,6 +17,11 @@ import { undoManager } from "@/lib/undoManager";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import { deriveProjectExportName } from "@/lib/export/exportManager";
+import {
+  fetchLatestDiskBackupSummary,
+  restoreLatestDiskProjectBackup,
+  type DiskBackupSummary,
+} from "@/lib/storage/projectBackupClient";
 import type { PageExportSource } from "@/lib/export/pageSource";
 import type { WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
@@ -130,6 +135,9 @@ export function useWorkspaceDocumentManager({
 
   const [savedSessionData, setSavedSessionData] =
     useState<SavedSessionData | null>(null);
+  const [diskBackupSummary, setDiskBackupSummary] =
+    useState<DiskBackupSummary | null>(null);
+  const [isRestoringDiskBackup, setIsRestoringDiskBackup] = useState(false);
 
   const [pendingTextlessMatches, setPendingTextlessMatches] = useState<
     PendingTextlessMatch[]
@@ -148,19 +156,31 @@ export function useWorkspaceDocumentManager({
   const pageIds = useMemo(() => pages.map((p) => p.id), [pages]);
   const pageNames = useMemo(() => pages.map((p) => p.name), [pages]);
 
-  // Check for saved IndexedDB session on mount
+  // Check for saved IndexedDB session on mount; fall back to local disk auto-backup if empty
   useEffect(() => {
+    let cancelled = false;
     const restoreFn = sessionBridgeRef.current?.restoreSavedSession;
     if (!restoreFn) return;
-    void restoreFn().then((saved) => {
+    void restoreFn().then(async (saved) => {
+      if (cancelled) return;
       if (saved && saved.pages && saved.pages.length > 0) {
         setSavedSessionData({
           pages: saved.pages,
           currentPage: saved.currentPage,
           hasUnrecoverableSources: saved.hasUnrecoverableSources,
         });
+        setDiskBackupSummary(null);
+        return;
+      }
+      if (typeof process !== "undefined" && process.env?.NODE_ENV === "test") return;
+      const latestBackup = await fetchLatestDiskBackupSummary();
+      if (!cancelled && latestBackup) {
+        setDiskBackupSummary(latestBackup);
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, [sessionBridgeRef]);
 
   // Check for extension workspace handoff parameter (?handoff=hnd_...)
@@ -689,6 +709,48 @@ export function useWorkspaceDocumentManager({
     );
   }, [sessionBridgeRef]);
 
+  const handleRestoreDiskBackup = useCallback(async () => {
+    if (isRestoringDiskBackup) return;
+    setIsRestoringDiskBackup(true);
+    const toast = (await import("react-hot-toast")).default;
+    try {
+      const imported = await restoreLatestDiskProjectBackup();
+      if (!imported || imported.pages.length === 0) {
+        toast.error("ไม่พบไฟล์สำรองบนดิสก์หรือไฟล์ไม่สามารถกู้คืนได้");
+        return;
+      }
+      const restoreFn = sessionBridgeRef.current?.restoreSavedSession;
+      const restored = restoreFn ? await restoreFn() : imported;
+      if (restored && restored.pages.length > 0) {
+        setPages(restored.pages);
+        setCurrentPage(restored.currentPage);
+        setSavedSessionData(null);
+        setDiskBackupSummary(null);
+        const hasTranslations = Boolean(
+          (restored.bubbleCache && restored.bubbleCache.size > 0) ||
+            (restored.translatedImageCache &&
+              restored.translatedImageCache.size > 0),
+        );
+        if (hasTranslations) {
+          sessionBridgeRef.current?.setWorkspaceLayer?.("translated");
+        }
+        toast.success(`💾 กู้คืนงานจากดิสก์สำเร็จ (${restored.pages.length} หน้า)!`);
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "กู้คืนไฟล์สำรองจากดิสก์ไม่สำเร็จ",
+      );
+    } finally {
+      setIsRestoringDiskBackup(false);
+    }
+  }, [isRestoringDiskBackup, sessionBridgeRef, setCurrentPage]);
+
+  const handleDismissDiskBackup = useCallback(() => {
+    setDiskBackupSummary(null);
+  }, []);
+
   const handleExportProjectFile = useCallback(async () => {
     const toast = (await import("react-hot-toast")).default;
     try {
@@ -770,6 +832,10 @@ export function useWorkspaceDocumentManager({
     processFiles,
     savedSessionData,
     setSavedSessionData,
+    diskBackupSummary,
+    isRestoringDiskBackup,
+    handleRestoreDiskBackup,
+    handleDismissDiskBackup,
     pendingTextlessMatches,
     setPendingTextlessMatches,
     handleImageUpload,

@@ -60,6 +60,10 @@ export function WorkspaceCanvasHost({
   savedSessionData,
   onRestoreSavedSession,
   onClearSavedSession,
+  diskBackupSummary,
+  isRestoringDiskBackup,
+  onRestoreDiskBackup,
+  onDismissDiskBackup,
   workflowMessage,
   translationResult,
   onDismissTranslationResult,
@@ -550,6 +554,10 @@ export function WorkspaceCanvasHost({
           savedSessionData={savedSessionData}
           onRestoreSavedSession={onRestoreSavedSession}
           onClearSavedSession={onClearSavedSession}
+          diskBackupSummary={diskBackupSummary}
+          isRestoringDiskBackup={isRestoringDiskBackup}
+          onRestoreDiskBackup={onRestoreDiskBackup}
+          onDismissDiskBackup={onDismissDiskBackup}
         />
       )}
     </main>

@@ -12,6 +12,7 @@ import type { PageCleaningResult, CleaningHookError } from "@/hooks/useCleaning"
 import type { CleaningProgress } from "@/lib/cleaning/types";
 import type { ExportImageFormat, PageExportSource } from "@/lib/export/pageSource";
 import type { WorkspaceExportPage } from "@/lib/export/types";
+import type { DiskBackupSummary } from "@/lib/storage/projectBackupClient";
 import type { BatchPageFailure, PageTranslationFailure } from "@/hooks/useTranslation";
 
 export type OrganizeTargetMode = "readable" | "xlarge" | "original";
@@ -54,6 +55,10 @@ export interface WorkspaceCanvasHostProps {
   savedSessionData: SavedSessionSnapshot | null;
   onRestoreSavedSession: () => void | Promise<void>;
   onClearSavedSession: () => void;
+  diskBackupSummary?: DiskBackupSummary | null;
+  isRestoringDiskBackup?: boolean;
+  onRestoreDiskBackup?: () => void | Promise<void>;
+  onDismissDiskBackup?: () => void;
 
   // Workflow message / status
   workflowMessage: string | null;

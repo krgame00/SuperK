@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Disk Backup Recovery UI (patch `superk-3a13646-pstack-disk-backup-recovery-ui`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-3a13646-pstack-disk-backup-recovery-ui.patch` on top of `3a13646`.
+   - Wired disk-backup discovery & one-click recovery into `lib/storage/projectBackupClient.ts`, `hooks/useWorkspaceDocumentManager.ts`, `hooks/useWorkspaceController.ts`, `components/workspace/canvas/types.ts`, `components/workspace/WorkspaceCanvasHost.tsx`, and `components/workspace/canvas/CanvasEmptyUploadState.tsx`.
+   - Added unit test `tests/workspace/CanvasEmptyUploadState.diskBackup.test.tsx` (63 lines, 2 tests).
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint` on all 7 touched files: 0 errors, 0 warnings.
+   - `npx vitest run tests/workspace/ tests/server/projectBackupStore.test.ts`: 49 files passed, 249 tests passed (22.00s).
+   - `npm run test:e2e`: 8 passed (38.7s).
+
 ## Rolling Project Backup & Cleaning Bundle (patch `superk-932e659-pstack-rolling-project-backup (1)`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

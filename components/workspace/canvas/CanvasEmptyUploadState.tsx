@@ -13,7 +13,18 @@ export type CanvasEmptyUploadStateProps = Pick<
   | "savedSessionData"
   | "onRestoreSavedSession"
   | "onClearSavedSession"
+  | "diskBackupSummary"
+  | "isRestoringDiskBackup"
+  | "onRestoreDiskBackup"
+  | "onDismissDiskBackup"
 >;
+
+function formatBackupSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export function CanvasEmptyUploadState({
   isDragging,
@@ -23,6 +34,10 @@ export function CanvasEmptyUploadState({
   savedSessionData,
   onRestoreSavedSession,
   onClearSavedSession,
+  diskBackupSummary,
+  isRestoringDiskBackup,
+  onRestoreDiskBackup,
+  onDismissDiskBackup,
 }: CanvasEmptyUploadStateProps): ReactElement {
   return (
     <div className="flex-1 flex flex-col items-center justify-center w-full max-w-2xl px-4 gap-4">
@@ -66,6 +81,45 @@ export function CanvasEmptyUploadState({
             >
               ล้างแล้วเริ่มใหม่
             </button>
+          </div>
+        </div>
+      )}
+
+      {!savedSessionData && diskBackupSummary && onRestoreDiskBackup && (
+        <div
+          data-testid="disk-backup-recovery-banner"
+          className="w-full bg-emerald-500/10 border-emerald-500/30 border rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left animate-in fade-in slide-in-from-top-2 duration-300"
+        >
+          <div className="flex items-center gap-3">
+            <div className="text-2xl">🛡️</div>
+            <div>
+              <h4 className="text-sm font-semibold text-foreground">
+                พบไฟล์สำรองอัตโนมัติบนดิสก์ ({formatBackupSize(diskBackupSummary.bytes)})
+              </h4>
+              <p className="text-xs text-muted">
+                อัปเดตล่าสุด {new Date(diskBackupSummary.updatedAt).toLocaleString("th-TH")} · กู้คืนงานแปลและภาพคลีนได้ทันทีแม้ล้างข้อมูลเบราว์เซอร์แล้ว
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              disabled={isRestoringDiskBackup}
+              onClick={() => void onRestoreDiskBackup()}
+              className="bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 px-3.5 py-1.5 rounded-md text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            >
+              {isRestoringDiskBackup ? "กำลังกู้คืน..." : "💾 กู้คืนจากดิสก์"}
+            </button>
+            {onDismissDiskBackup && (
+              <button
+                type="button"
+                disabled={isRestoringDiskBackup}
+                onClick={onDismissDiskBackup}
+                className="bg-surface hover:bg-surface-hover text-muted hover:text-foreground border border-surface-hover px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
+              >
+                ซ่อน
+              </button>
+            )}
           </div>
         </div>
       )}

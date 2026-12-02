@@ -53,3 +53,41 @@ export async function restoreLatestDiskProjectBackup(): Promise<LoadedProjectSes
     return null;
   }
 }
+
+export interface DiskBackupSummary {
+  filename: string;
+  bytes: number;
+  updatedAt: number;
+}
+
+/**
+ * Checks `/api/system/project-backup` for the newest rolling snapshot metadata
+ * without downloading the full `.superk` payload.
+ */
+export async function fetchLatestDiskBackupSummary(): Promise<DiskBackupSummary | null> {
+  if (typeof fetch !== "function") return null;
+  try {
+    const response = await fetch("/api/system/project-backup", {
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { snapshots?: unknown };
+    if (!Array.isArray(data?.snapshots) || data.snapshots.length === 0) return null;
+    const latest = data.snapshots[0] as Partial<DiskBackupSummary> | undefined;
+    if (
+      !latest ||
+      typeof latest.filename !== "string" ||
+      typeof latest.bytes !== "number" ||
+      typeof latest.updatedAt !== "number"
+    ) {
+      return null;
+    }
+    return {
+      filename: latest.filename,
+      bytes: latest.bytes,
+      updatedAt: latest.updatedAt,
+    };
+  } catch {
+    return null;
+  }
+}
