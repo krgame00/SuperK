@@ -13,21 +13,13 @@ import { isSfxBubble, type SfxMode } from "@/lib/translation/sfxPolicy";
 import type { LRUMap } from "@/lib/lruMap";
 import { resolveTranslationOutcome } from "@/lib/translationPipeline";
 import { parseLLMJSON } from "@/lib/parseLLMJSON";
-import {
-  deduplicateOverlappingTranslations,
-  excludeDeletedTranslations,
-  findMissingTranslationRegions,
-  recoverMissingTranslations,
-} from "@/lib/translation/completeness";
-import { reviewTranslatedBubbles, type ReviewFailure } from "@/lib/translation/qualityReviewClient";
-import { showSupplementFailureToast } from "@/lib/notify/supplementFailureToast";
+import { deduplicateOverlappingTranslations } from "@/lib/translation/completeness";
 import { canvasToBase64Async } from "@/lib/translation/canvasEncode";
 import { needsQualityReview } from "@/lib/translation/qualityReview";
-import { inspectTargetText, normalizeTargetTranslationPayload, formatOffendingCharacters } from "@/lib/languagePolicy";
+import { normalizeTargetTranslationPayload } from "@/lib/languagePolicy";
 import { createPageTargetIdentity, type PageTargetIdentity } from "@/lib/translation/pageEligibility";
 import { auditBubbleWithPersona } from "@/lib/proofreading/personaGuard";
 import { runAdaptiveSlicing, type SliceTranslator } from "@/lib/translation/adaptiveSlicing";
-import { planBubbleCrops, remapCropBubbleBox } from "@/lib/translation/bubbleCropPack";
 import { classifyTranslationError } from "@/lib/translation/diagnostics";
 import type { PageCleaningResult } from "./useCleaning";
 import { collectPreviousPagesContext } from "@/lib/translation/crossPageContext";
@@ -38,27 +30,16 @@ import {
   deduplicateGlobalBubbles,
   type GlobalBubbleRecord,
 } from "@/lib/webtoon";
-import { logError, logWarn, logInfo } from "@/lib/logger/clientLogger";
-import type {
-  PageTranslationFailure,
-  PageTranslationSuccess,
-  PreparedTranslationPage,
-} from "@/lib/translation/types";
-import {
-  formatElapsedClock,
-  waitForRetry,
-  deduplicateBubbleSFX,
-  waitForImageReady,
-  enrichBubblesWithColorProfiles,
-} from "@/lib/translation/runtimeHelpers";
+import { logError, logInfo } from "@/lib/logger/clientLogger";
+import type { PageTranslationFailure, PageTranslationSuccess, PreparedTranslationPage } from "@/lib/translation/types";
+import { deduplicateBubbleSFX, waitForImageReady, enrichBubblesWithColorProfiles } from "@/lib/translation/runtimeHelpers";
 import { compressImageForTranslation, readBlobAsBase64 } from "@/lib/translation/imageCompression";
 import { preserveManualStyleProfiles } from "@/lib/colorMatching/resolveTextStyle";
 import type { ModelPreference } from "@/lib/translation/modelPreference";
 import type { GlossaryEntry } from "@/lib/translation/glossary";
 import type { PronounRelation } from "@/lib/translation/pronounMatrix";
-
-const RECOVERY_MAX_ATTEMPTS = 3;
-const RECOVERY_SLOW_NOTICE_MS = 15_000;
+import { createPageRunnerReviewHelpers } from "@/lib/translation/pageRunnerReview";
+import { runBubbleCropPack } from "@/lib/translation/pageRunnerCropPack";
 
 export interface UseTranslationPageRunnerOptions {
   activePageRef: MutableRefObject<string>;
@@ -177,189 +158,36 @@ export function useTranslationPageRunner({
 
       // Set once the final bubbles are cached, so a failed checker can offer a
       // retry that only re-runs the review instead of re-translating the page.
-      let rerunReview: (() => Promise<void>) | null = null;
-      const reportReviewFailure = (failure: ReviewFailure) => {
-        if (activePageRef.current !== pageUrl) return;
-        const chunkNote = failure.chunkCount > 1
-          ? ` · ชิ้นที่ ${failure.chunkIndex}/${failure.chunkCount}`
-          : "";
-        void showSupplementFailureToast({
-          id: "quality-review",
-          title: failure.scope === "repair" ? "ซ่อมคำแปลที่ปนภาษาอื่นไม่สำเร็จ" : "ตรวจคำแปลไม่สำเร็จ",
-          detail: `${failure.message}${chunkNote} · ใช้ผลแปลปกติ`,
-          // Resolved lazily: the retry is installed only after the page renders.
-          onRetry: () => {
-            if (rerunReview) {
-              void rerunReview();
-              return;
-            }
-            setTranslationResult("⚠️ ยังไม่มีผลแปลให้ตรวจซ้ำ กรุณาแปลหน้านี้ใหม่");
-          },
-        });
-      };
-      const reviewPage = async (bubbles: TranslatedBubble[]) => {
-        if (activePageRef.current === pageUrl && bubbles.some(b => !b.isManual && !b.deleted)) {
-          setTranslationResult("กำลังตรวจความหมายและสำนวนคำแปล…");
-        }
-        return reviewTranslatedBubbles(bubbles,{targetLang,apiKey:userApiKey,modelPreference,
-          allowPreview:allowPreviewModels,glossary:glossaryRef.current,signal,
-          sourceRevision:getPageSourceRevision(pageUrl),repairContamination:true,
-          onFailure:reportReviewFailure});
-      };
-      const unresolvedScriptWarning = (bubbles: TranslatedBubble[]) => {
-        const points = bubbles.flatMap((bubble,index) => {
-          if (bubble.deleted) return [];
-          const foreign = inspectTargetText(bubble.t || bubble.translated || "", targetLang).offendingCharacters;
-          return foreign.length ? [`#${index+1}: ${formatOffendingCharacters(foreign)}`] : [];
-        });
-        return points.length ? `⚠️ ยังมีตัวอักษรภาษาอื่นปน ${points.length} จุด (${points.slice(0,5).join(" · ")}) เปิดแก้ไขข้อความเพื่อเทียบต้นฉบับ` : null;
-      };
-
-      const recoverDetectedOmissions = async (initial: TranslatedBubble[]) => {
-        const manual = getManualBubblesForPage(pageUrl);
-        initial = excludeDeletedTranslations(initial, manual);
-        const seed = [...initial, ...manual];
-        const missingTargets = findMissingTranslationRegions(seed, textScope);
-        if (missingTargets.length === 0) return {bubbles:initial,missing:[] as number[][]};
-        // recoverMissingTranslations caps the work at six targets; mirror the cap
-        // so the progress label never promises more points than it will visit.
-        const totalTargets = Math.min(missingTargets.length, 6);
-        let targetIndex = 0;
-        let original: HTMLImageElement | undefined;
-        const reportRecovery = (message: string) => {
-          if (activePageRef.current === pageUrl) setTranslationResult(message);
-        };
-        const isTestRuntime =
-          typeof process !== "undefined" && process.env?.NODE_ENV === "test";
-        const recovered = await recoverMissingTranslations(seed, textScope, async target => {
-          targetIndex += 1;
-          const label = `จุด ${Math.min(targetIndex, totalTargets)}/${totalTargets}`;
-          const startedAt = Date.now();
-          const elapsed = () => formatElapsedClock(Date.now() - startedAt);
-          original ??= await waitForImageReady(recognitionUrl);
-          const width = original.naturalWidth;
-          const height = original.naturalHeight;
-          if (!(width > 0 && height > 0)) throw new Error("Cannot load original image for missing translation recovery.");
-          const paddingX = Math.max(4, (target[3]-target[1])*width/1000*.125);
-          const paddingY = Math.max(4, (target[2]-target[0])*height/1000*.125);
-          const sx = Math.max(0, Math.round(target[1]*width/1000-paddingX));
-          const sy = Math.max(0, Math.round(target[0]*height/1000-paddingY));
-          const ex = Math.min(width, Math.round(target[3]*width/1000+paddingX));
-          const ey = Math.min(height, Math.round(target[2]*height/1000+paddingY));
-          const crop = document.createElement("canvas");
-          crop.width = ex-sx; crop.height = ey-sy;
-          const context = crop.getContext("2d");
-          if (!context) throw new Error("Canvas unavailable for missing translation recovery.");
-          context.drawImage(original, sx, sy, crop.width, crop.height, 0, 0, crop.width, crop.height);
-          context.fillStyle = "white";
-          for (const protectedBox of textScope?.excluded ?? []) {
-            context.fillRect(protectedBox[1]*width/1000-sx, protectedBox[0]*height/1000-sy,
-              (protectedBox[3]-protectedBox[1])*width/1000, (protectedBox[2]-protectedBox[0])*height/1000);
-          }
-          const cropW = crop.width;
-          const cropH = crop.height;
-          let cropBase64 = "";
-          try {
-            // JPEG 0.95 keeps the crop visually lossless for the retry prompt
-            // while cutting the upload payload ~60% vs PNG.
-            cropBase64 = await canvasToBase64Async(crop, "image/jpeg", 0.95);
-          } finally {
-            crop.width = 0;
-            crop.height = 0;
-          }
-          // A single model call can sit for two minutes. Tick the elapsed clock
-          // so the pill never looks frozen, and switch to the "still waiting"
-          // wording at 15 s — long before the server's 120 s timeout.
-          let isWaitingOnRetry = false;
-          const slowTimer = isTestRuntime
-            ? null
-            : setInterval(() => {
-                if (isWaitingOnRetry) return;
-                const waitedMs = Date.now() - startedAt;
-                reportRecovery(waitedMs >= RECOVERY_SLOW_NOTICE_MS
-                  ? `⏳ โมเดลยังไม่ตอบ — กำลังลองใหม่… (${label} · ${formatElapsedClock(waitedMs)} · กดยกเลิกได้)`
-                  : `กำลังตรวจและเติมคำแปลที่ตกหล่น… (${label} · ${formatElapsedClock(waitedMs)})`);
-              }, 1_000);
-          let lastError: unknown = new Error("Missing translation recovery failed.");
-          try {
-            for (let attempt = 1; attempt <= RECOVERY_MAX_ATTEMPTS; attempt++) {
-              reportRecovery(`กำลังตรวจและเติมคำแปลที่ตกหล่น… (${label}${
-                attempt > 1 ? ` · ลองครั้งที่ ${attempt}/${RECOVERY_MAX_ATTEMPTS}` : ""
-              } · ${elapsed()})`);
-              try {
-                const response = await fetch("/api/translate", {
-                  method:"POST", headers:{"Content-Type":"application/json"}, signal,
-                  // isRetry: the full-page pass already missed this region, so the
-                  // crop gets the high-precision retry prompt and model rotation.
-                  body:JSON.stringify({imageBase64:cropBase64,mimeType:"image/jpeg",
-                    targetLang,sourceLang,modelPreference,apiKey:userApiKey,allowPreview:allowPreviewModels,glossary:glossaryRef.current,pronounMatrix:pronounMatrixRef.current,isRetry:true,policy:{sfx:sfxModeRef.current},context:priorContext || undefined}),
-                });
-                const data = await readTranslationResponse<{text:string}>(response);
-                const parsed = parseLLMJSON(data.text) as {bubbles?:TranslatedBubble[]} | null;
-                if (!Array.isArray(parsed?.bubbles)) throw new Error("Missing translation recovery response malformed.");
-                const candidates = normalizeTargetTranslationPayload(parsed!, targetLang).bubbles ?? [];
-                return candidates.filter(b=>b.box?.length===4 && b.box.every(Number.isFinite)).map(b=>({...b,box:[
-                  Math.round((sy+b.box![0]*cropH/1000)/height*1000),
-                  Math.round((sx+b.box![1]*cropW/1000)/width*1000),
-                  Math.round((sy+b.box![2]*cropH/1000)/height*1000),
-                  Math.round((sx+b.box![3]*cropW/1000)/width*1000),
-                ]}));
-              } catch (error) {
-                lastError = error;
-                if (signal?.aborted || isUserCancelledError(error)) throw error;
-                // Only retry failures the transport layer marks as transient.
-                const delay = getTranslationRetryDelay(error, attempt - 1);
-                if (attempt >= RECOVERY_MAX_ATTEMPTS || delay === null) throw error;
-                reportRecovery(`⚠️ เติมคำแปลไม่สำเร็จ (${label}) — กำลังลองใหม่ครั้งที่ ${attempt + 1}/${RECOVERY_MAX_ATTEMPTS} · ${elapsed()}`);
-                isWaitingOnRetry = true;
-                await waitForRetry(Math.min(delay, 8_000), signal);
-                isWaitingOnRetry = false;
-              }
-            }
-            throw lastError;
-          } finally {
-            if (slowTimer) clearInterval(slowTimer);
-          }
-        }, signal);
-        return {...recovered,bubbles:recovered.bubbles.filter(b=>!manual.includes(b))};
-      };
-
-      /**
-       * The checker runs after the page is already rendered, so a failure must
-       * not force a full re-translation. This retry re-runs only the review on
-       * the cached bubbles and re-renders the overlay.
-       */
-      const installReviewRetry = () => {
-        rerunReview = async () => {
-          const cached = bubbleCacheRef.current.get(pageUrl);
-          if (!cached || activePageRef.current !== pageUrl) return;
-          try {
-            setTranslationResult("กำลังตรวจคำแปลใหม่…");
-            const reviewed = await reviewPage(cached);
-            const styled = preserveManualStyleProfiles(reviewed, cached);
-            await renderAndCacheTranslation(
-              styled,
-              backgroundUrl,
-              pageUrl,
-              pageIndex,
-              jobTargetIdentity,
-            );
-            bubbleCacheRef.current.set(pageUrl, styled);
-            markPageDirty(pageUrl, true);
-            setTranslationResult(styled.some(needsQualityReview)
-              ? "⚠️ ตรวจใหม่แล้ว แต่ยังมีคำแปลที่ต้องตรวจ"
-              : "✅ ตรวจคำแปลใหม่แล้ว");
-          } catch (error) {
-            if (isUserCancelledError(error)) {
-              setTranslationResult("⏹ ยกเลิกการตรวจคำแปลแล้ว");
-              return;
-            }
-            setTranslationResult(
-              `❌ ตรวจคำแปลใหม่ไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`,
-            );
-          }
-        };
-      };
+      const {
+        reviewPage,
+        unresolvedScriptWarning,
+        recoverDetectedOmissions,
+        installReviewRetry,
+      } = createPageRunnerReviewHelpers({
+        activePageRef,
+        allowPreviewModels,
+        backgroundUrl,
+        bubbleCacheRef,
+        getPageSourceRevision,
+        getManualBubblesForPage,
+        glossaryRef,
+        jobTargetIdentity,
+        markPageDirty,
+        modelPreference,
+        pageIndex,
+        pageUrl,
+        pronounMatrixRef,
+        priorContext,
+        recognitionUrl,
+        renderAndCacheTranslation,
+        setTranslationResult,
+        sfxModeRef,
+        signal,
+        sourceLang,
+        targetLang,
+        textScope,
+        userApiKey,
+      });
 
       if (preparedPage.isLongStrip || nsfwBypassMode || forceNsfwBypass) {
         let allBubbles: TranslatedBubble[] = [];
@@ -689,259 +517,27 @@ export function useTranslationPageRunner({
       // Returns a response payload shaped like a normal translation
       // response (boxes already remapped to page coordinates), or null
       // when the rung is not viable for this page.
-      const attemptBubbleCropPack = async (): Promise<{
-        text: string;
-        meta?: TranslationObservabilityMeta;
-      } | null> => {
-        try {
-          const cleaningResult =
-            cleaningResultsByPageRef.current?.get(pageUrl) ??
-            (pagesRef.current?.[pageIndex]
-              ? cleaningResultsByPageRef.current?.get(pagesRef.current[pageIndex])
-              : undefined);
-          const regions = cleaningResult?.regions ?? [];
-          if (regions.length === 0) {
-            logWarn(
-              "translate",
-              `แปลหน้า ${pageIndex + 1}: ข้าม Bubble Crop Pack (ไม่มี text regions ในผลคลีน)`,
-              {
-                page: pageIndex + 1,
-                pageUrl,
-                reason: "crop:skipped-no-regions",
-              },
-            );
-            lastCropOutcomeRef.current = "crop:skipped-no-regions";
-            return null;
-          }
-          const imgEl = await waitForImageReady(preparedPage.recognitionUrl, 2000);
-          const pageW = imgEl.naturalWidth;
-          const pageH = imgEl.naturalHeight;
-          if (!pageW || !pageH) {
-            logWarn(
-              "translate",
-              `แปลหน้า ${pageIndex + 1}: ข้าม Bubble Crop Pack (ขนาดภาพไม่ถูกต้อง)`,
-              {
-                page: pageIndex + 1,
-                pageUrl,
-                reason: "crop:skipped-no-plan",
-              },
-            );
-            lastCropOutcomeRef.current = "crop:skipped-no-plan";
-            return null;
-          }
-          // Region rects live in cleaning-source pixel space; rescale to
-          // the recognition image if its dimensions differ.
-          const scaleX = cleaningResult?.width ? pageW / cleaningResult.width : 1;
-          const scaleY = cleaningResult?.height ? pageH / cleaningResult.height : 1;
-          const rects = regions.map((r) => ({
-            x: r.rect.x * scaleX,
-            y: r.rect.y * scaleY,
-            width: r.rect.width * scaleX,
-            height: r.rect.height * scaleY,
-          }));
-          const plan = planBubbleCrops(rects, pageW, pageH);
-          if (!plan) {
-            logWarn(
-              "translate",
-              `แปลหน้า ${pageIndex + 1}: ข้าม Bubble Crop Pack (planBubbleCrops คืนค่า null)`,
-              {
-                page: pageIndex + 1,
-                pageUrl,
-                reason: "crop:skipped-no-plan",
-                regionsCount: regions.length,
-              },
-            );
-            lastCropOutcomeRef.current = "crop:skipped-no-plan";
-            return null;
-          }
-          const renderCrop = (
-            rect: { x: number; y: number; width: number; height: number },
-            maxDim?: number,
-          ): string => {
-            const scale = maxDim
-              ? Math.min(1, maxDim / Math.max(rect.width, rect.height))
-              : 1;
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.max(1, Math.round(rect.width * scale));
-            canvas.height = Math.max(1, Math.round(rect.height * scale));
-            const ctx = canvas.getContext("2d");
-            if (!ctx) throw new Error("Canvas 2D context is unavailable for crop pack");
-            ctx.drawImage(
-              imgEl,
-              rect.x,
-              rect.y,
-              rect.width,
-              rect.height,
-              0,
-              0,
-              canvas.width,
-              canvas.height,
-            );
-            const data = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
-            canvas.width = 0;
-            canvas.height = 0;
-            return data;
-          };
-          const crops = plan.crops.map((c) => ({ base64: renderCrop(c.rect) }));
-
-          const executeCropRequest = async (omitContextThumbnail: boolean) => {
-            const thumbnailBase64 = omitContextThumbnail
-              ? undefined
-              : renderCrop({ x: 0, y: 0, width: pageW, height: pageH }, 640);
-            const cropRes = await fetch("/api/translate", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                ...(wantsProgress ? { Accept: "application/x-ndjson" } : {}),
-              },
-              body: JSON.stringify({
-                imageBase64: thumbnailBase64,
-                mimeType: "image/jpeg",
-                targetLang,
-                sourceLang,
-                modelPreference,
-                apiKey: userApiKey,
-                allowPreview: allowPreviewModels,
-                glossary: glossaryRef.current,
-                pronounMatrix: pronounMatrixRef.current,
-                policy: { sfx: sfxModeRef.current },
-                context: priorContext || undefined,
-                cropPack: { crops, omitContextThumbnail },
-              }),
-              signal,
-            });
-            return await readTranslationResponse<{
-              text: string;
-              meta?: TranslationObservabilityMeta;
-            }>(cropRes, wantsProgress ? reportModelSwitch : undefined);
-          };
-
-          let cropData: { text: string; meta?: TranslationObservabilityMeta } | null = null;
-          let omittedContext = false;
-          try {
-            cropData = await executeCropRequest(false);
-          } catch (firstErr) {
-            const isSafety =
-              (firstErr instanceof TranslationRequestError && firstErr.code === "SAFETY_BLOCKED") ||
-              classifyTranslationError(firstErr).code === "SAFETY_BLOCKED";
-            if (isSafety) {
-              logWarn(
-                "translate",
-                `แปลหน้า ${pageIndex + 1}: Crop Pack ติดคัดกรอง (SAFETY_BLOCKED) มีแนวโน้มเกิดจากภาพบริบททั้งหน้า — กำลังลองใหม่แบบตัด context thumbnail ออก...`,
-                { page: pageIndex + 1, pageUrl },
-              );
-              try {
-                cropData = await executeCropRequest(true);
-                omittedContext = true;
-              } catch (secondErr) {
-                const classified = classifyTranslationError(secondErr);
-                const code =
-                  (secondErr instanceof TranslationRequestError &&
-                  secondErr.code &&
-                  secondErr.code !== "bad_request"
-                    ? secondErr.code
-                    : classified.code) || "UNKNOWN";
-                const outcome = `crop:request-failed:${code}`;
-                logWarn("translate", `แปลหน้า ${pageIndex + 1}: Crop Pack ล้มเหลว (${outcome})`, {
-                  page: pageIndex + 1,
-                  pageUrl,
-                  reason: outcome,
-                  error: secondErr instanceof Error ? secondErr.message : String(secondErr),
-                });
-                lastCropOutcomeRef.current = outcome;
-                return null;
-              }
-            } else {
-              const classified = classifyTranslationError(firstErr);
-              const code =
-                (firstErr instanceof TranslationRequestError &&
-                firstErr.code &&
-                firstErr.code !== "bad_request"
-                  ? firstErr.code
-                  : classified.code) || "UNKNOWN";
-              const outcome = `crop:request-failed:${code}`;
-              logWarn("translate", `แปลหน้า ${pageIndex + 1}: Crop Pack ล้มเหลว (${outcome})`, {
-                page: pageIndex + 1,
-                pageUrl,
-                reason: outcome,
-                error: firstErr instanceof Error ? firstErr.message : String(firstErr),
-              });
-              lastCropOutcomeRef.current = outcome;
-              return null;
-            }
-          }
-
-          if (!cropData) return null;
-          const cropParsed = (cropData.text ? parseLLMJSON(cropData.text) : cropData) as
-            | { bubbles?: unknown[] }
-            | null;
-          if (!cropParsed || !Array.isArray(cropParsed.bubbles)) {
-            const outcome = "crop:invalid-response";
-            logWarn("translate", `แปลหน้า ${pageIndex + 1}: Crop Pack ตอบกลับไม่ถูกต้อง (${outcome})`, {
-              page: pageIndex + 1,
-              pageUrl,
-              reason: outcome,
-            });
-            lastCropOutcomeRef.current = outcome;
-            return null;
-          }
-          const remapped: Record<string, unknown>[] = [];
-          for (const raw of cropParsed.bubbles) {
-            if (!raw || typeof raw !== "object") continue;
-            const bubble = raw as Record<string, unknown>;
-            const cropIndex = typeof bubble.crop === "number" ? bubble.crop : NaN;
-            const item = plan.crops.find((c) => c.index === cropIndex);
-            if (!item || !Array.isArray(bubble.box) || bubble.box.length !== 4) continue;
-            const rest: Record<string, unknown> = { ...bubble };
-            delete rest.crop;
-            remapped.push({
-              ...rest,
-              box: remapCropBubbleBox(
-                bubble.box as number[],
-                item.rect,
-                pageW,
-                pageH,
-              ),
-            });
-          }
-          if (remapped.length === 0) {
-            const outcome = "crop:invalid-response";
-            logWarn("translate", `แปลหน้า ${pageIndex + 1}: Crop Pack ไม่มีบับเบิลที่ remap ได้ (${outcome})`, {
-              page: pageIndex + 1,
-              pageUrl,
-              reason: outcome,
-            });
-            lastCropOutcomeRef.current = outcome;
-            return null;
-          }
-          logInfo(
-            "translate",
-            `แปลหน้า ${pageIndex + 1}: กู้คืนสำเร็จด้วย Bubble Crop Pack (crop:recovered)`,
-            {
-              page: pageIndex + 1,
-              pageUrl,
-              reason: "crop:recovered",
-              bubbleCount: remapped.length,
-              omittedContext,
-            },
-          );
-          lastCropOutcomeRef.current = "crop:recovered";
-          return {
-            text: JSON.stringify({ bubbles: remapped }),
-            meta: cropData.meta,
-          };
-        } catch (unhandledErr) {
-          const outcome = "crop:invalid-response";
-          logWarn("translate", `แปลหน้า ${pageIndex + 1}: Crop Pack ขัดข้อง (${outcome})`, {
-            page: pageIndex + 1,
-            pageUrl,
-            reason: outcome,
-            error: unhandledErr instanceof Error ? unhandledErr.message : String(unhandledErr),
-          });
-          lastCropOutcomeRef.current = outcome;
-          return null;
-        }
-      };
+      const attemptBubbleCropPack = () =>
+        runBubbleCropPack({
+          allowPreviewModels,
+          cleaningResultsByPageRef,
+          glossaryRef,
+          lastCropOutcomeRef,
+          modelPreference,
+          pageIndex,
+          pageUrl,
+          pagesRef,
+          pronounMatrixRef,
+          priorContext,
+          recognitionUrl,
+          reportModelSwitch,
+          sfxModeRef,
+          signal,
+          sourceLang,
+          targetLang,
+          userApiKey,
+          wantsProgress,
+        });
       try {
         res = await fetch("/api/translate", {
           method: "POST",

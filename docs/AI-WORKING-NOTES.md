@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## God-File Wave 4 Split (`RemnantReviewPanel` & `useTranslationPageRunner`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-710d711-pstack-godfile-wave4-runner-remnant-v2.patch`.
+   - Extracted comparison modals from `components/cleaning/RemnantReviewPanel.tsx` into `components/cleaning/RemnantComparisonModals.tsx`.
+   - Extracted crop-packing and review helpers from `hooks/useTranslationPageRunner.ts` into `lib/translation/pageRunnerCropPack.ts` and `lib/translation/pageRunnerReview.ts`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint components/cleaning/RemnantComparisonModals.tsx components/cleaning/RemnantReviewPanel.tsx hooks/useTranslationPageRunner.ts lib/translation/pageRunnerCropPack.ts lib/translation/pageRunnerReview.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/cleaning/RemnantReviewPanel.test.tsx tests/cleaning/RemnantReviewPanel.docking.test.tsx tests/cleaning/remnantReview.test.ts tests/translation/useTranslation.translateCrop.test.tsx tests/translation/useTranslation.test.tsx`: 5 passed test files, 98 passed tests (`remnantReview.test.ts` 27, `RemnantReviewPanel.docking.test.tsx` 6, `RemnantReviewPanel.test.tsx` 23, `useTranslation.translateCrop.test.tsx` 1, `useTranslation.test.tsx` 41).
+
 ## God-File Wave 3 Controller Split (`useWorkspaceCanvasCallbacks`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-boundary-discipline`, `principle-prove-it-works`)
