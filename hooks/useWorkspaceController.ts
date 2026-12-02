@@ -1,20 +1,19 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect, useMemo, type DragEvent } from "react";
+import {
+  useState,
+  useRef,
+  useMemo,
+  type DragEvent,
+} from "react";
 import { DIAGNOSTIC_TAXONOMY } from "@/lib/translation/diagnostics";
 import { buildFailureGroups, type FailureGroupSource } from "@/lib/translation/failureGroups";
 import type { WorkspaceHeaderHostProps } from "@/components/workspace/WorkspaceHeaderHost";
 import type { WorkspaceCanvasHostProps } from "@/components/workspace/WorkspaceCanvasHost";
 import type { WorkspaceBottomStripHostProps } from "@/components/workspace/WorkspaceBottomStripHost";
 import type { WorkspaceModalsHostProps } from "@/components/workspace/WorkspaceModalsHost";
-import {
-  useExportOrchestrator,
-  type WorkspaceExportPage,
-} from "@/hooks/useExportOrchestrator";
-import {
-  useWorkspaceDocumentManager,
-  type WorkspaceDocumentSessionBridge,
-} from "@/hooks/useWorkspaceDocumentManager";
+import { useExportOrchestrator, type WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
+import { useWorkspaceDocumentManager, type WorkspaceDocumentSessionBridge } from "@/hooks/useWorkspaceDocumentManager";
 import { useWorkspaceToolbarView } from "@/hooks/useWorkspaceToolbarView";
 import { useWorkspaceModalsState } from "@/hooks/useWorkspaceModalsState";
 import { useCleaningOrchestrator } from "@/hooks/useCleaningOrchestrator";
@@ -24,21 +23,10 @@ import { useWorkspaceTextActions } from "@/hooks/useWorkspaceTextActions";
 import { useTranslationWorkspaceCoordinator } from "@/hooks/useTranslationWorkspaceCoordinator";
 import { useWorkspaceShortcuts } from "@/hooks/useWorkspaceShortcuts";
 import { useWorkspaceRemnantActions } from "@/hooks/useWorkspaceRemnantActions";
-import {
-  applyWorkspaceTranscriptUpdates,
-  batchApplyWorkspaceTypography,
-  detectAndTranslateOcrRegion,
-  exportWorkspaceLayeredArchive,
-  resolveTextSizePointsForPage,
-} from "@/lib/workspace/workspaceCanvasActions";
-import {
-  doesPageRequireReview,
-  missingTranslationSignature,
-} from "@/lib/export/reviewGate";
-import {
-  AUTO_MODEL_PREFERENCE,
-  modelPreferenceToString,
-} from "@/lib/translation/modelPreference";
+import { resolveTextSizePointsForPage } from "@/lib/workspace/workspaceCanvasActions";
+import { doesPageRequireReview } from "@/lib/export/reviewGate";
+import { AUTO_MODEL_PREFERENCE, modelPreferenceToString } from "@/lib/translation/modelPreference";
+import { useWorkspaceCanvasCallbacks } from "@/hooks/useWorkspaceCanvasCallbacks";
 
 export interface WorkspaceControllerOutput {
   headerProps: WorkspaceHeaderHostProps;
@@ -197,32 +185,6 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     translationBridgeRef,
   });
 
-  // Detached textless pairs arrive as pending matches; each registers the
-  // no-text image as its text page's clean base, then leaves the batch queue.
-  const registeringTextlessRef = useRef(false);
-  useEffect(() => {
-    if (pendingTextlessMatches.length === 0 || registeringTextlessRef.current) return;
-    const batch = pendingTextlessMatches;
-    registeringTextlessRef.current = true;
-    void (async () => {
-      try {
-        for (const match of batch) {
-          try {
-            await registerTextlessCleanResult(match.textPageUrl, match.scaledCleanBlob, match.detectedBoxes);
-          } catch (error) {
-            console.warn("Failed to register the textless clean base:", error);
-            const toast = (await import("react-hot-toast")).default;
-            toast.error("ไม่สามารถใช้ภาพ no-text เป็นพื้นหลังของหน้านี้ได้");
-          }
-        }
-      } finally {
-        registeringTextlessRef.current = false;
-        setPendingTextlessMatches((current) =>
-          current.filter((match) => !batch.includes(match)),
-        );
-      }
-    })();
-  }, [pendingTextlessMatches, registerTextlessCleanResult, setPendingTextlessMatches]);
 
   const {
     isTranslating,
@@ -593,31 +555,35 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     onToggleNsfwBypassMode: () => setNsfwBypassMode((prev) => !prev),
   };
 
-  const handleBatchApplyTypography = useCallback(
-    async (updates: { fontFamily?: string; isBold?: boolean; isItalic?: boolean }) => {
-      await batchApplyWorkspaceTypography({
-        updates,
-        pages,
-        currentPageUrl,
-        bubbleCacheRef,
-        dirtyExportPagesRef,
-        setActiveBubbles,
-        markPageDirty,
-      });
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Intentional: bubbleCacheRef is a stable ref whose identity never changes, so it is deliberately omitted from this dependency list. Do not add it.
-    [pages, currentPageUrl, dirtyExportPagesRef, setActiveBubbles, markPageDirty],
-  );
+  const {
+    handleBatchApplyTypography,
+    getBubblesForPage,
+    handleConfirmPageReview,
+    handleAddManualTextBubble,
+    handleDetectOcrRegion,
+    handleApplyTranscriptUpdates,
+    handleExportLayeredArchive,
+    transcriptPagesData,
+  } = useWorkspaceCanvasCallbacks({
+    pages,
+    currentPage,
+    currentPageUrl,
+    activeBubbles,
+    setActiveBubbles,
+    bubbleCacheRef,
+    cleaningResultsByPage,
+    dirtyExportPagesRef,
+    confirmedMissingTranslationsRef,
+    setConfirmedPages,
+    markPageDirty,
+    setWorkspaceLayer,
+    replaceBubbleText,
+    translateCrop,
+    pendingTextlessMatches,
+    setPendingTextlessMatches,
+    registerTextlessCleanResult,
+  });
 
-  const getBubblesForPage = useCallback(
-    (pageUrl: string) => {
-      if (pageUrl === currentPageUrl && activeBubbles.length > 0) {
-        return activeBubbles;
-      }
-      return bubbleCacheRef?.current?.get(pageUrl) ?? [];
-    },
-    [currentPageUrl, activeBubbles, bubbleCacheRef],
-  );
 
   const canvasProps: WorkspaceCanvasHostProps = {
     isFocusMode,
@@ -684,17 +650,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
       !confirmedPages.has(currentPageUrl) &&
       doesPageRequireReview(currentCleaningResult, activeBubbles),
     ),
-    onConfirmPageReview: () => {
-      if (!currentPageUrl) return;
-      confirmedMissingTranslationsRef.current.set(
-        currentPageUrl,
-        missingTranslationSignature(
-          cleaningResultsByPage.get(currentPageUrl),
-          bubbleCacheRef?.current?.get(currentPageUrl),
-        ),
-      );
-      setConfirmedPages((prev) => new Set(prev).add(currentPageUrl));
-    },
+    onConfirmPageReview: handleConfirmPageReview,
     batchFailures,
     pageTranslationFailures,
     onTranslateCurrentPage: () => void handleTranslate(),
@@ -707,57 +663,11 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     brokenPages,
     onOpenFindReplace: openFindReplace,
     onOpenShortcuts: openShortcuts,
-    onAddManualTextBubble: () => {
-      if (!currentPageUrl) return;
-      const newBubble = {
-        t: "ข้อความใหม่",
-        translated: "ข้อความใหม่",
-        original_text: "",
-        box: [420, 380, 540, 620],
-        isManual: true,
-      };
-      const next = [...activeBubbles, newBubble];
-      bubbleCacheRef?.current?.set(currentPageUrl, next);
-      markPageDirty(currentPageUrl);
-      setActiveBubbles(next);
-      setWorkspaceLayer("translated");
-    },
-    onDetectOcrRegion: async (rect) => {
-      await detectAndTranslateOcrRegion({
-        rect,
-        currentPageUrl,
-        translateCrop,
-      });
-    },
-    transcriptPagesData: pages.map((p, idx) => ({
-      pageIndex: idx,
-      pageName: p.name,
-      pageUrl: p.url,
-      bubbles:
-        idx === currentPage && activeBubbles.length > 0
-          ? activeBubbles
-          : (bubbleCacheRef?.current?.get(p.url) ?? []),
-    })),
-    onApplyTranscriptUpdates: (updatesByPageUrl) => {
-      applyWorkspaceTranscriptUpdates({
-        updatesByPageUrl,
-        currentPageUrl,
-        activeBubbles,
-        bubbleCacheRef,
-        cleaningResultsByPage,
-        setActiveBubbles,
-        replaceBubbleText,
-      });
-    },
-    onExportLayeredArchive: async () => {
-      await exportWorkspaceLayeredArchive({
-        pages,
-        currentPage,
-        activeBubbles,
-        bubbleCacheRef,
-        cleaningResultsByPage,
-      });
-    },
+    onAddManualTextBubble: handleAddManualTextBubble,
+    onDetectOcrRegion: handleDetectOcrRegion,
+    transcriptPagesData,
+    onApplyTranscriptUpdates: handleApplyTranscriptUpdates,
+    onExportLayeredArchive: handleExportLayeredArchive,
     glossary,
     onGlossaryChange: setGlossary,
     onAutoExtractGlossary: () => void handleAutoExtractGlossary(),

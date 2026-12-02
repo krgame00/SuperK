@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## God-File Wave 3 Controller Split (`useWorkspaceCanvasCallbacks`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-01bb172-pstack-godfile-wave3-controller.patch` and `superk-godfile-wave3-controller-seam-fix.patch`.
+   - Extracted canvas callback wiring from `hooks/useWorkspaceController.ts` into `hooks/useWorkspaceCanvasCallbacks.ts`, and tightened `cleaningResultsByPage` / `setConfirmedPages` boundary types to avoid over-broad `Dispatch<SetStateAction<...>>` and unused imports.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint hooks/useWorkspaceCanvasCallbacks.ts hooks/useWorkspaceController.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/workspace/useWorkspaceController.test.tsx tests/unit/workspacePage.test.tsx tests/workflow/WorkspacePage.test.tsx`: 3 passed test files, 61 passed tests (`useWorkspaceController.test.tsx` 4, `workspacePage.test.tsx` 3, `WorkspacePage.test.tsx` 54).
+
 ## God-File Wave 2 UI Split (`PageViewer` & `SystemLogsModal`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
