@@ -4,10 +4,18 @@
 import type { PageExportSource } from "../export/pageSource";
 import type { TranslatedBubble } from "../translationOverlay";
 import type { PageTargetIdentity } from "../translation/pageEligibility";
-import type { SessionData } from "./projectStoreDb";
+import type { SessionData, StoredCleaningResult } from "./projectStoreDb";
 
 export const CURRENT_SESSION_SCHEMA_VERSION = 1;
 export const CURRENT_BUNDLE_SCHEMA_VERSION = 1;
+
+export interface PortableCleaningResultEntry {
+  metadata: StoredCleaningResult;
+  cleanDataUrl?: string;
+  maskDataUrl?: string;
+  reviewMaskDataUrl?: string;
+  protectedMaskDataUrl?: string;
+}
 
 export interface PortableProjectBundle {
   format: "superk-project-v1";
@@ -27,6 +35,7 @@ export interface PortableProjectBundle {
   pageTargetCache: [string, PageTargetIdentity][];
   translatedImageCache: [string, string][];
   pronounMatrix?: unknown[];
+  cleaningResults?: [string, PortableCleaningResultEntry][];
 }
 
 /**
@@ -112,5 +121,6 @@ export function migratePortableBundle(raw: unknown): PortableProjectBundle {
       ? parsed.translatedImageCache
       : [],
     pronounMatrix: Array.isArray(parsed.pronounMatrix) ? parsed.pronounMatrix : undefined,
+    cleaningResults: Array.isArray(parsed.cleaningResults) ? parsed.cleaningResults : undefined,
   };
 }

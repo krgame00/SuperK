@@ -14,6 +14,7 @@ import { inspectPageOutputEligibility, type PageTargetIdentity } from "@/lib/tra
 import { sampleBubbleRegion } from "@/lib/colorMatching/canvasSampler";
 import { needsSourceOutlineRefresh, refreshSourceOutline } from "@/lib/colorMatching/outlineMigration";
 import { waitForImageReady } from "@/lib/translation/runtimeHelpers";
+import { pushRollingProjectBackup } from "@/lib/storage/projectBackupClient";
 
 export const TRANSLATED_IMAGE_CACHE_LIMIT = 8;
 
@@ -196,6 +197,7 @@ export function useTranslationSessionPersistence({
       if (!hasPendingEdits && saveRevisionRef.current === targetRevision) {
         setSaveStatus("saved");
         setSaveError(null);
+        void pushRollingProjectBackup();
       } else {
         // Newer revision or in-flight edits arrived; remain saving until debounced catchup fires
         setSaveStatus("saving");

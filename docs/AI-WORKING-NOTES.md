@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Rolling Project Backup & Cleaning Bundle (patch `superk-932e659-pstack-rolling-project-backup (1)`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `c:\Users\PC\Downloads\superk-932e659-pstack-rolling-project-backup (1).patch` on top of `932e659`.
+   - Added `lib/server/projectBackupStore.ts` (120 lines), `lib/storage/projectBackupClient.ts` (55 lines), and `src/app/api/system/project-backup/route.ts` (108 lines) for rolling project backups.
+   - Updated `hooks/useTranslationSessionPersistence.ts`, `lib/projectStore.ts`, and `lib/storage/projectStoreMigrations.ts` to support rolling backup & cleaning bundle persistence.
+   - Added `tests/cleaning/projectStore.cleaningBundle.test.ts` (113 lines) and `tests/server/projectBackupStore.test.ts` (62 lines).
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint` on all 8 touched files: 0 errors, 0 warnings.
+   - `npx vitest run` on all `*projectStore*.test.*`, `tests/server/projectBackupStore.test.ts`, and `tests/translation/useTranslationSessionPersistence.unloadGuard.test.tsx`: 7 files passed, 59 tests passed (4.19s).
+
 ## ProjectStore Schema Migrations (patch `superk-7192985-pstack-project-store-schema-migrations`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

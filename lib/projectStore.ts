@@ -41,6 +41,7 @@ import {
   CURRENT_SESSION_SCHEMA_VERSION,
   migratePortableBundle,
   migrateSessionData,
+  type PortableCleaningResultEntry,
   type PortableProjectBundle,
 } from "./storage/projectStoreMigrations";
 
@@ -556,6 +557,39 @@ export const exportPortableProjectBundle = async (): Promise<PortableProjectBund
     } catch {}
   }
 
+  const cleaningResults: [string, PortableCleaningResultEntry][] = [];
+  try {
+    const cleaningMetaMap = await loadCleaningResultsMetadata();
+    for (const [pageUrl, metadata] of cleaningMetaMap.entries()) {
+      const mappedUrl = urlRemap.get(pageUrl) ?? pageUrl;
+      const assets = await loadCleaningResultAssets(metadata);
+      const entry: PortableCleaningResultEntry = {
+        metadata: { ...metadata, pageUrl: mappedUrl },
+      };
+      if (assets.cleanBlob && assets.cleanBlob.size > 0) {
+        entry.cleanDataUrl = await blobToDataUrl(assets.cleanBlob, assets.cleanBlob.type || "image/png");
+      }
+      if (assets.maskBlob && assets.maskBlob.size > 0) {
+        entry.maskDataUrl = await blobToDataUrl(assets.maskBlob, assets.maskBlob.type || "image/png");
+      }
+      if (assets.reviewMaskBlob && assets.reviewMaskBlob.size > 0) {
+        entry.reviewMaskDataUrl = await blobToDataUrl(
+          assets.reviewMaskBlob,
+          assets.reviewMaskBlob.type || "image/png",
+        );
+      }
+      if (assets.protectedMaskBlob && assets.protectedMaskBlob.size > 0) {
+        entry.protectedMaskDataUrl = await blobToDataUrl(
+          assets.protectedMaskBlob,
+          assets.protectedMaskBlob.type || "image/png",
+        );
+      }
+      cleaningResults.push([mappedUrl, entry]);
+    }
+  } catch (err) {
+    console.warn("Failed to export cleaning results into portable bundle", err);
+  }
+
   return {
     format: "superk-project-v1",
     schemaVersion: CURRENT_BUNDLE_SCHEMA_VERSION,
@@ -566,6 +600,7 @@ export const exportPortableProjectBundle = async (): Promise<PortableProjectBund
     pageTargetCache,
     translatedImageCache,
     pronounMatrix,
+    ...(cleaningResults.length > 0 ? { cleaningResults } : {}),
   };
 };
 
@@ -587,6 +622,29 @@ export const importPortableProjectBundle = async (
     pageTargetCache: new Map(bundle.pageTargetCache),
     translatedImageCache: new Map(bundle.translatedImageCache),
   });
+
+  if (Array.isArray(bundle.cleaningResults) && bundle.cleaningResults.length > 0) {
+    for (const [pageUrl, entry] of bundle.cleaningResults) {
+      if (!entry || !entry.metadata) continue;
+      const assetIds = await saveCleaningAssets(
+        pageUrl,
+        {
+          cleanBlob: entry.cleanDataUrl ? dataUrlToBlob(entry.cleanDataUrl) : undefined,
+          maskBlob: entry.maskDataUrl ? dataUrlToBlob(entry.maskDataUrl) : undefined,
+          reviewMaskBlob: entry.reviewMaskDataUrl ? dataUrlToBlob(entry.reviewMaskDataUrl) : undefined,
+          protectedMaskBlob: entry.protectedMaskDataUrl
+            ? dataUrlToBlob(entry.protectedMaskDataUrl)
+            : undefined,
+        },
+        entry.metadata.pageId,
+      );
+      await saveCleaningResultMetadata({
+        ...entry.metadata,
+        pageUrl,
+        ...assetIds,
+      });
+    }
+  }
 
   return loadProjectSession();
 };

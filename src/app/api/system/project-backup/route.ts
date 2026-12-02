@@ -1,0 +1,108 @@
+import path from "node:path";
+import { NextResponse } from "next/server";
+import { requireLocalRequest } from "@/lib/server/localRequest";
+import {
+  MAX_AUTO_BACKUP_SNAPSHOTS,
+  listAutoBackups,
+  readAutoBackup,
+  writeAtomicRollingBackup,
+} from "@/lib/server/projectBackupStore";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function resolveBackupDir(): string {
+  return path.join(process.cwd(), "saved_projects");
+}
+
+export async function GET(request: Request) {
+  const denied = requireLocalRequest(request);
+  if (denied) return denied;
+
+  const backupDir = resolveBackupDir();
+  const url = new URL(request.url);
+  const fileParam = url.searchParams.get("file");
+  const wantLatest = url.searchParams.get("latest") === "1";
+
+  try {
+    if (fileParam || wantLatest) {
+      const found = await readAutoBackup(backupDir, fileParam);
+      if (!found) {
+        return NextResponse.json(
+          { error: "No auto-backup snapshot found" },
+          { status: 404, headers: { "cache-control": "no-store" } },
+        );
+      }
+      return new Response(found.rawJson, {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "x-superk-backup-file": found.filename,
+          "cache-control": "no-store",
+        },
+      });
+    }
+
+    const snapshots = await listAutoBackups(backupDir);
+    return NextResponse.json(
+      {
+        snapshots,
+        maxSnapshots: MAX_AUTO_BACKUP_SNAPSHOTS,
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    const status = message === "Invalid backup filename" ? 400 : 500;
+    return NextResponse.json(
+      { error: message },
+      { status, headers: { "cache-control": "no-store" } },
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  const denied = requireLocalRequest(request);
+  if (denied) return denied;
+
+  try {
+    const rawJson = await request.text();
+    let parsed: { format?: unknown; pages?: unknown };
+    try {
+      parsed = JSON.parse(rawJson) as { format?: unknown; pages?: unknown };
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON payload" },
+        { status: 400, headers: { "cache-control": "no-store" } },
+      );
+    }
+
+    if (
+      !parsed ||
+      parsed.format !== "superk-project-v1" ||
+      !Array.isArray(parsed.pages) ||
+      parsed.pages.length === 0
+    ) {
+      return NextResponse.json(
+        { error: "Invalid .superk project bundle" },
+        { status: 400, headers: { "cache-control": "no-store" } },
+      );
+    }
+
+    const saved = await writeAtomicRollingBackup(
+      resolveBackupDir(),
+      rawJson,
+      MAX_AUTO_BACKUP_SNAPSHOTS,
+    );
+    return NextResponse.json(
+      { ok: true, ...saved },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return NextResponse.json(
+      { error: "Failed to write project backup", details: message },
+      { status: 500, headers: { "cache-control": "no-store" } },
+    );
+  }
+}
