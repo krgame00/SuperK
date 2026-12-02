@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Security Headers & Shutdown Local Guard Hardening — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-boundary-discipline`)
+
+1) Changes & Implementation:
+   - Applied `superk-a5351a2-pstack-security-headers-guard.patch`: added `allowExtensionOrigins` option to `requireLocalRequest()` in `lib/server/localRequest.ts` (default `true`, disabled on `/api/system/shutdown`).
+   - Added `lib/server/securityHeaders.ts` (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`) and wired it to `/:path*` in `next.config.ts`.
+   - Updated `src/app/api/system/shutdown/route.ts` to use `requireLocalRequest(req, { allowExtensionOrigins: false })` with `no-store` 403 responses and replaced `exec` with `execFile("cmd.exe", ["/c", stopBat])`.
+   - Updated `tests/server/productionShutdown.test.ts` for `execFile` and added `tests/server/securityHardening.test.ts`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint lib/server/localRequest.ts lib/server/securityHeaders.ts next.config.ts src/app/api/system/shutdown/route.ts tests/server/productionShutdown.test.ts tests/server/securityHardening.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/server/productionShutdown.test.ts tests/server/securityHardening.test.ts`: 2 passed test files, 4 passed tests (1 in `productionShutdown.test.ts`, 3 in `securityHardening.test.ts`).
+
 ## Log Hardening v2 (Redaction, Debounce, Tail-Read, Local Guard) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`)

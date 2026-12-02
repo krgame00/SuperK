@@ -1,46 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import path from "path";
 import fs from "fs";
+import { requireLocalRequest } from "@/lib/server/localRequest";
 
-function isLocalLoopback(req: NextRequest): boolean {
-  const host = req.headers.get("host") || "";
-  const origin = req.headers.get("origin") || "";
-
-  const hostWithoutPort = host.startsWith("[")
-    ? host.slice(0, host.indexOf("]") + 1).toLowerCase()
-    : host.split(":")[0].toLowerCase();
-  const isLoopbackHost =
-    hostWithoutPort === "127.0.0.1" ||
-    hostWithoutPort === "localhost" ||
-    hostWithoutPort === "[::1]" ||
-    hostWithoutPort === "::1";
-
-  if (!isLoopbackHost) return false;
-
-  if (origin) {
-    try {
-      const parsedOrigin = new URL(origin);
-      const originHost = parsedOrigin.hostname;
-      if (
-        originHost !== "127.0.0.1" &&
-        originHost !== "localhost" &&
-        originHost !== "::1"
-      ) {
-        return false;
-      }
-    } catch {
-      return false;
-    }
-  }
-
-  return true;
+function rejectIfNotLoopback(req: NextRequest): NextResponse | null {
+  const denied = requireLocalRequest(req, { allowExtensionOrigins: false });
+  if (!denied) return null;
+  return NextResponse.json(
+    { error: "Forbidden: Local access only" },
+    { status: 403, headers: { "cache-control": "no-store" } },
+  );
 }
 
 export async function GET(req: NextRequest) {
-  if (!isLocalLoopback(req)) {
-    return NextResponse.json({ error: "Forbidden: Local access only" }, { status: 403 });
-  }
+  const denied = rejectIfNotLoopback(req);
+  if (denied) return denied;
 
   return NextResponse.json({
     status: "ok",
@@ -51,9 +26,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isLocalLoopback(req)) {
-    return NextResponse.json({ error: "Forbidden: Local access only" }, { status: 403 });
-  }
+  const denied = rejectIfNotLoopback(req);
+  if (denied) return denied;
 
   // If not in testing environment, initiate graceful teardown after sending response
   if (process.env.NODE_ENV !== "test") {
@@ -63,7 +37,7 @@ export async function POST(req: NextRequest) {
         const stopBat = path.join(rootDir, "stop.bat");
 
         if (fs.existsSync(stopBat)) {
-          exec(`cmd.exe /c "${stopBat}"`, () => {
+          execFile("cmd.exe", ["/c", stopBat], () => {
             process.exit(0);
           });
         } else {
