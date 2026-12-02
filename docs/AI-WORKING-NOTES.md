@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## God-File Wave 5 Python OCR Split (`api.py` & `jobs.py`) — 2026-12-02
+
+### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-1da49f9-pstack-godfile-wave5-python-ocr-v2.patch`.
+   - Extracted helper functions and tool routes from `ocr-service/app/api.py` into `ocr-service/app/api_helpers.py` and `ocr-service/app/api_tools_routes.py`.
+   - Extracted job worker execution logic from `ocr-service/app/jobs.py` into `ocr-service/app/job_worker.py`.
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m ruff check ocr-service/app/api.py ocr-service/app/api_helpers.py ocr-service/app/api_tools_routes.py ocr-service/app/job_worker.py ocr-service/app/jobs.py`: All checks passed (exit code 0).
+   - `pytest tests/test_jobs.py tests/test_textless_pair_api.py tests/test_job_store_sqlite.py -q` (via `ocr-service\.venv\Scripts\python.exe`): 27 passed in 11.47s (exit code 0).
+
 ## God-File Wave 4 Split (`RemnantReviewPanel` & `useTranslationPageRunner`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
