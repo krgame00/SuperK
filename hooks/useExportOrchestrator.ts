@@ -1,7 +1,12 @@
 "use client";
 /* eslint-disable react-hooks/exhaustive-deps */
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+} from "react";
 import { getWorkspaceSetting, hasStoredWorkspaceSetting, setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 import {
   exportImageBlob,
@@ -10,15 +15,7 @@ import {
   resolvePageExportUrl,
   type ExportImageFormat,
 } from "@/lib/export/pageSource";
-import {
-  scanPageGeometry,
-  type PageGeometryResult,
-  type ReadabilityFinding,
-} from "@/lib/export/readabilityScan";
-import {
-  readabilityAcknowledgmentKey,
-  type ReadabilityPageSnapshot,
-} from "@/lib/export/readabilityAcknowledgment";
+import { readabilityAcknowledgmentKey, type ReadabilityPageSnapshot } from "@/lib/export/readabilityAcknowledgment";
 import {
   exportArchiveZipCbz,
   exportLayeredPack,
@@ -26,14 +23,8 @@ import {
   exportWebtoonStrip,
 } from "@/lib/export/exportStrategies";
 import { collectExportReviewPagesData } from "@/lib/export/exportReviewCollector";
-import {
-  renderExportPageImage,
-  saveSingleExportPageImage,
-} from "@/lib/export/pageRenderer";
-import {
-  buildExportReportRowsData,
-  computeExportInputSignature,
-} from "@/lib/export/exportReportHelpers";
+import { renderExportPageImage, saveSingleExportPageImage } from "@/lib/export/pageRenderer";
+import { computeExportInputSignature } from "@/lib/export/exportReportHelpers";
 import {
   getAskExportDirectory,
   getOrPickExportDirectory,
@@ -41,24 +32,14 @@ import {
   type DirectoryHandleLike,
 } from "@/lib/export/saveLocation";
 import { blobToDataUrl } from "@/lib/projectStore";
-import {
-  missingTranslationSignature,
-  type PageReviewInfo,
-} from "@/lib/export/reviewGate";
+import { missingTranslationSignature, type PageReviewInfo } from "@/lib/export/reviewGate";
 import type { BackgroundInspectionResult } from "@/lib/cleaning/backgroundRemnantInspection";
 import type { PageTargetIdentity } from "@/lib/translation/pageEligibility";
-import type {
-  PageCleaningResult,
-  PageRemnantTextEvidence,
-} from "@/hooks/useCleaning";
+import type { PageCleaningResult, PageRemnantTextEvidence } from "@/hooks/useCleaning";
 import type { WorkspaceLayer } from "@/components/cleaning/CleaningToolbar";
-import type { ExportReportRow } from "@/components/workspace/ExportReportModal";
-import type {
-  TranslatedBubble,
-  OverlayTextStyle,
-} from "@/lib/translationOverlay";
-
+import type { TranslatedBubble, OverlayTextStyle } from "@/lib/translationOverlay";
 import type { WorkspaceExportPage } from "@/lib/export/types";
+import { useExportReadabilityReport } from "@/hooks/useExportReadabilityReport";
 
 export type { WorkspaceExportPage };
 
@@ -183,145 +164,40 @@ export function useExportOrchestrator({
     setWorkspaceSetting("exportImageFormat", normalized);
   }, []);
 
-  const [isExportReportOpen, setIsExportReportOpen] = useState(false);
-  const [exportReportRows, setExportReportRows] = useState<ExportReportRow[]>([]);
-  const [pendingReadabilityExport, setPendingReadabilityExport] = useState<(() => void) | null>(null);
-  const [pendingReadabilityAck, setPendingReadabilityAck] = useState<string | null>(null);
-  const acknowledgedReadabilityRef = useRef(new Set<string>());
-  const [exportScanProgress, setExportScanProgress] = useState<{ completed: number; total: number } | null>(null);
-  const [exportRenderProgress, setExportRenderProgress] = useState<{ completed: number; total: number } | null>(null);
-  const reportScanGenerationRef = useRef(0);
-  const [pendingReadabilityTarget, setPendingReadabilityTarget] = useState<ReadabilityFinding | null>(null);
-
-  const buildExportReportRows = useCallback(
-    (): ExportReportRow[] =>
-      buildExportReportRowsData({
-        pages,
-        inspectedPages: inspectTranslatedPages?.() ?? [],
-        cleaningResultsByPage,
-      }),
-    [pages, inspectTranslatedPages, cleaningResultsByPage],
-  );
-
-  const scanReadabilityPage = useCallback(
-    async (pageIndex: number): Promise<PageGeometryResult> => {
-      const page = (exportSnapshotRef.current?.pages ?? pages)[pageIndex];
-      if (page && normalizePageExportSource(page.exportSource) !== "translated") return { findings: [] };
-      if (!page) return { findings: [], unavailableReason: "ไม่พบหน้านี้" };
-      try {
-        return await scanPageGeometry({
-          pageUrl: page.url,
-          backgroundUrl: cleaningResultsByPage.get(page.url)?.cleanUrl ?? page.url,
-          pageIndex,
-          bubbles: bubbleCacheRef.current.get(page.url) ?? [],
-          textStyle: textStyleRef.current,
-        });
-      } catch {
-        return { findings: [], unavailableReason: "ประเมินหน้านี้ไม่สำเร็จ" };
-      }
-    },
-    [pages, cleaningResultsByPage, bubbleCacheRef, textStyleRef],
-  );
-
-  const handleOpenExportReport = useCallback(() => {
-    if (exportSnapshotRef.current) return;
-    const generation = ++reportScanGenerationRef.current;
-    setPendingReadabilityAck(null);
-    setPendingReadabilityExport(null);
-    const rows = buildExportReportRows();
-    setExportReportRows(rows);
-    setIsExportReportOpen(true);
-    void (async () => {
-      for (const row of rows) {
-        const page = pages[row.pageIndex];
-        const bubbles = bubbleCacheRef.current.get(page.url) ?? [];
-        if (bubbles.length === 0) {
-          setExportReportRows((current) =>
-            current.map((item) =>
-              item.pageIndex === row.pageIndex ? { ...item, readabilityFindings: [] } : item,
-            ),
-          );
-          continue;
-        }
-        const result = await scanReadabilityPage(row.pageIndex);
-        if (generation !== reportScanGenerationRef.current) return;
-        setExportReportRows((current) =>
-          current.map((item) =>
-            item.pageIndex === row.pageIndex
-              ? { ...item, readabilityFindings: result.findings, readabilityUnavailable: result.unavailableReason }
-              : item,
-          ),
-        );
-      }
-    })();
-  }, [pages, buildExportReportRows, bubbleCacheRef, scanReadabilityPage]);
-
-  const closeExportReport = useCallback(() => {
-    reportScanGenerationRef.current += 1;
-    setIsExportReportOpen(false);
-    setPendingReadabilityExport(null);
-    setPendingReadabilityAck(null);
-    setExportScanProgress(null);
-    setIsChoosingExport(false);
-  }, []);
-
-  const continueReadabilityExport = useCallback(() => {
-    const action = pendingReadabilityExport;
-    if (!exportScanProgress && pendingReadabilityAck) acknowledgedReadabilityRef.current.add(pendingReadabilityAck);
-    closeExportReport();
-    action?.();
-  }, [pendingReadabilityExport, pendingReadabilityAck, exportScanProgress, closeExportReport]);
-
-  const selectReadabilityFinding = useCallback(
-    (finding: ReadabilityFinding) => {
-      closeExportReport();
-      exportSnapshotRef.current = null;
-      setViewLayout("single");
-      setWorkspaceLayer("translated");
-      setCurrentPage(finding.pageIndex);
-      setPendingReadabilityTarget(finding);
-    },
-    [closeExportReport, setViewLayout, setWorkspaceLayer, setCurrentPage],
-  );
-
-  useEffect(() => {
-    if (!pendingReadabilityTarget || currentPage !== pendingReadabilityTarget.pageIndex || workspaceLayer !== "translated")
-      return;
-    const host = document.getElementById("pageContainer");
-    if (!host) return;
-    const findTarget = () => {
-      const target = [...host.querySelectorAll<HTMLElement>("[data-bubble-id]")].find(
-        (item) => item.dataset.bubbleId === pendingReadabilityTarget.bubbleId,
-      );
-      if (!target) return false;
-      target.dataset.readabilityTarget = "true";
-      target.style.outline = "3px solid #f59e0b";
-      target.focus();
-      target.scrollIntoView?.({ block: "center", inline: "center" });
-      window.setTimeout(() => {
-        if (target.dataset.readabilityTarget === "true") {
-          delete target.dataset.readabilityTarget;
-          target.style.outline = "";
-        }
-      }, 3000);
-      setPendingReadabilityTarget(null);
-      return true;
-    };
-    if (findTarget()) return;
-    const observer = new MutationObserver(() => {
-      if (findTarget()) observer.disconnect();
-    });
-    observer.observe(host, { childList: true, subtree: true });
-    const timeout = window.setTimeout(() => {
-      observer.disconnect();
-      setPendingReadabilityTarget(null);
-      import("react-hot-toast").then((module) => module.default("ไปยังหน้าแล้ว แต่ไม่พบจุดข้อความเดิม"));
-    }, 3000);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(timeout);
-    };
-  }, [pendingReadabilityTarget, currentPage, workspaceLayer]);
+  const {
+    isExportReportOpen,
+    setIsExportReportOpen,
+    exportReportRows,
+    setExportReportRows,
+    pendingReadabilityExport,
+    setPendingReadabilityExport,
+    setPendingReadabilityAck,
+    acknowledgedReadabilityRef,
+    exportScanProgress,
+    setExportScanProgress,
+    exportRenderProgress,
+    setExportRenderProgress,
+    reportScanGenerationRef,
+    buildExportReportRows,
+    scanReadabilityPage,
+    handleOpenExportReport,
+    closeExportReport,
+    continueReadabilityExport,
+    selectReadabilityFinding,
+  } = useExportReadabilityReport({
+    pages,
+    currentPage,
+    setCurrentPage,
+    workspaceLayer,
+    setWorkspaceLayer,
+    setViewLayout,
+    cleaningResultsByPage,
+    bubbleCacheRef,
+    textStyleRef,
+    exportSnapshotRef,
+    inspectTranslatedPages,
+    setIsChoosingExport,
+  });
 
   const collectExportReviewPages = useCallback(
     (snapshotPages: WorkspaceExportPage[], targetIndices?: number[], allowUnreviewedExport = false) =>

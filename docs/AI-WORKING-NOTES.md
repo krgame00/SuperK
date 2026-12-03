@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## God-File Wave 3 Export Split (`useExportReadabilityReport`) — 2026-12-03
+
+### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-33adcb9-pstack-godfile-wave3-export-half-combined.patch`.
+   - Extracted export readability report state, caching, and acknowledgment logic from `hooks/useExportOrchestrator.ts` into `hooks/useExportReadabilityReport.ts`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint hooks/useExportOrchestrator.ts hooks/useExportReadabilityReport.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/workspace/useExportOrchestrator.test.tsx tests/workspace/useExportOrchestratorCharacterization.test.tsx tests/export`: 15 passed test files, 107 passed tests (`useExportOrchestrator.test.tsx` 7, `useExportOrchestratorCharacterization.test.tsx` 6, plus all 13 suites under `tests/export`).
+
 ## Cloud Mode Support (Vercel + Modal) & Cleaner Shared Secret — 2026-12-03
 
 ### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`)
