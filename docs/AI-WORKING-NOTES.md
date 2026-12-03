@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Fix Cleaning Proxy `content-encoding: zstd` Mismatch (`Missing job_id`) — 2026-12-03
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-boundary-discipline`)
+
+1) Changes & Implementation:
+   - Root cause: Modal's HTTPS edge responds with `content-encoding: zstd` when Node `fetch()` calls `/v1/*`. Node `fetch()` automatically decompresses `upstream.body` into plain JSON, but `src/app/api/clean/[...path]/handler.ts` forwarded `upstream.headers` verbatim with `content-encoding: zstd` intact. The browser failed to zstd-decode plaintext JSON, `requestJson()` in `lib/cleaning/client.ts` caught the parse failure as `{}`, and `decodeJob()` / `decodeResult()` threw `Missing job_id in cleaning service response.`.
+   - Deleted `content-encoding` and `content-length` from `responseHeaders` in `src/app/api/clean/[...path]/handler.ts` before returning `new Response(upstream.body, ...)`.
+   - Added regression test in `tests/cleaning/proxy.test.ts` verifying `content-encoding` and `content-length` are stripped while preserving the JSON payload.
+
+2) Verification Evidence:
+   - Reproduced upstream `content-encoding: zstd` from `https://krgame00--superk-ocr-service-fastapi-app.us-east.modal.run/v1/jobs/.../result` via Node `fetch()` (status 200, `content-encoding: zstd`, plain body length 941).
+   - TDD Red-Green: new test in `tests/cleaning/proxy.test.ts` failed before the fix (`expected 'zstd' to be null`) and passed after.
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint src/app/api/clean/[...path]/handler.ts tests/cleaning/proxy.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/cleaning/proxy.test.ts tests/server/cloudModeSecurity.test.ts`: 2 passed test files, 18 passed tests (`proxy.test.ts` 14, `cloudModeSecurity.test.ts` 4).
+
 ## Modal Deployment Live Smoke Fix (`ModelStore.manifest.get`) — 2026-12-03
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

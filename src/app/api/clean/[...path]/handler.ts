@@ -89,6 +89,8 @@ async function forward(
       responseHeaders.set("cache-control", "no-store");
       responseHeaders.delete("connection");
       responseHeaders.delete("transfer-encoding");
+      responseHeaders.delete("content-encoding");
+      responseHeaders.delete("content-length");
       return new Response(upstream.body, {
         status: upstream.status,
         statusText: upstream.statusText,

@@ -110,3 +110,28 @@ test("POST rejects bodies over 80 MB before contacting the cleaner", async () =>
   expect(response.status).toBe(413);
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+test("strips upstream content-encoding and content-length after fetch decompression", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ job_id: "job-zstd", status: "queued" }), {
+      status: 202,
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "zstd",
+        "content-length": "12",
+      },
+    }),
+  );
+  const response = await POST(
+    new Request("http://localhost/api/clean/v1/jobs", {
+      method: "POST",
+      body: new Uint8Array([1, 2, 3]),
+      headers: { "content-type": "multipart/form-data; boundary=test" },
+    }),
+    { params: Promise.resolve({ path: ["v1", "jobs"] }) },
+  );
+  expect(response.status).toBe(202);
+  expect(response.headers.get("content-encoding")).toBeNull();
+  expect(response.headers.get("content-length")).toBeNull();
+  expect(await response.json()).toEqual({ job_id: "job-zstd", status: "queued" });
+});
