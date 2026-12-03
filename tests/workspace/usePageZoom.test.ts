@@ -606,4 +606,38 @@ describe("usePageZoom", () => {
     expect(result.current.fitScale).toBeCloseTo(884 / 1200, 3);
     expect(result.current.pan.x).toBeCloseTo((686 - 800 * (884 / 1200)) / 2, 1);
   });
+
+  test("allows fitScale below MIN_ZOOM_SCALE on small containers with tall images and lets manual zoom reach fit", () => {
+    const container = createMockContainer(400, 500);
+    const containerRef = { current: container };
+
+    const { result } = renderHook(() =>
+      usePageZoom({
+        currentPage: 0,
+        workspaceLayer: "original",
+        viewLayout: "single",
+        containerRef,
+        imageNaturalWidth: 1200,
+        imageNaturalHeight: 4000,
+      }),
+    );
+
+    // 400 / 1200 = 0.333..., 500 / 4000 = 0.125 -> true fit is 0.125 (< MIN_ZOOM_SCALE 0.25)
+    expect(result.current.fitScale).toBeCloseTo(0.125, 4);
+    expect(result.current.scale).toBeCloseTo(0.125, 4);
+    expect(result.current.isFit).toBe(true);
+    expect(4000 * result.current.scale).toBeLessThanOrEqual(500);
+
+    // Zoom in, then manually zoom back out past MIN_ZOOM_SCALE: should clamp to fitScale (0.125), not 0.25
+    act(() => {
+      result.current.zoomTo(0.5);
+    });
+    expect(result.current.scale).toBeCloseTo(0.5, 4);
+
+    act(() => {
+      result.current.zoomTo(0.05);
+    });
+    expect(result.current.scale).toBeCloseTo(0.125, 4);
+    expect(result.current.isFit).toBe(true);
+  });
 });

@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Fix `usePageZoom` Fit Scale Floor on Small Viewports (`fitScale < 0.25`) — 2026-12-03
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-experience-first`)
+
+1) Changes & Implementation:
+   - Root cause: `fitScale` in `hooks/usePageZoom.ts` was clamped up to `MIN_ZOOM_SCALE` (`0.25`). On small viewports (e.g., mobile or narrow windows) displaying tall manga pages where true fit is `< 0.25`, the image overflowed the viewport vertically while pan/wheel remained locked at `isFit`.
+   - Changed `fitScale` in `hooks/usePageZoom.ts` to use a positive safety floor (`0.01`) instead of `MIN_ZOOM_SCALE`, and updated `clampScale` to clamp against `Math.min(MIN_ZOOM_SCALE, fitScale)` so manual zoom-out can always return to `fitScale`.
+   - Added TDD regression test in `tests/workspace/usePageZoom.test.ts` covering a small container (`400x500`) with a tall image (`1200x4000`, true `fitScale = 0.125`).
+
+2) Verification Evidence:
+   - TDD Red-Green: new test in `tests/workspace/usePageZoom.test.ts` failed before the fix (`expected 0.25 to be close to 0.125`) and passed after.
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint hooks/usePageZoom.ts tests/workspace/usePageZoom.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/workspace/usePageZoom.test.ts tests/workspace/PageViewerZoom.test.tsx tests/workspace/PageViewerScroll.test.tsx`: 3 passed test files, 29 passed tests (`usePageZoom.test.ts` 17, `PageViewerScroll.test.tsx` 3, `PageViewerZoom.test.tsx` 9).
+
 ## Fix Cleaning Proxy `content-encoding: zstd` Mismatch (`Missing job_id`) — 2026-12-03
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-boundary-discipline`)

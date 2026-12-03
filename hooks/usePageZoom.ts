@@ -101,7 +101,7 @@ export function usePageZoom({
     const scaleX = availableDimensions.width / imageNaturalWidth;
     const scaleY = availableDimensions.height / imageNaturalHeight;
     const computedFit = Math.min(scaleX, scaleY);
-    return Math.max(MIN_ZOOM_SCALE, Math.min(MAX_ZOOM_SCALE, computedFit));
+    return Math.max(0.01, Math.min(MAX_ZOOM_SCALE, computedFit));
   }, [availableDimensions.width, availableDimensions.height, imageNaturalWidth, imageNaturalHeight]);
 
   const fitPan = useMemo(() => {
@@ -180,10 +180,11 @@ export function usePageZoom({
     setZoomState({ scale: fitScale, pan: fitPan });
   }
 
-  // Helper to clamp scale
+  // Helper to clamp scale (allow manual zoom-out down to fitScale when fitScale < MIN_ZOOM_SCALE)
   const clampScale = useCallback((val: number) => {
-    return Math.max(MIN_ZOOM_SCALE, Math.min(MAX_ZOOM_SCALE, val));
-  }, []);
+    const minScale = Math.min(MIN_ZOOM_SCALE, fitScale);
+    return Math.max(minScale, Math.min(MAX_ZOOM_SCALE, val));
+  }, [fitScale]);
 
   // Pan clamping calculation
   const clampPan = useCallback(
