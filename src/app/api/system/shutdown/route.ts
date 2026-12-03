@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { execFile } from "child_process";
 import path from "path";
 import fs from "fs";
-import { requireLocalRequest } from "@/lib/server/localRequest";
+import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 
 function rejectIfNotLoopback(req: NextRequest): NextResponse | null {
+  if (isCloudDeployMode()) {
+    return NextResponse.json(
+      { error: "Forbidden: Shutdown is disabled in cloud deploy mode." },
+      { status: 403, headers: { "cache-control": "no-store" } },
+    );
+  }
   const denied = requireLocalRequest(req, { allowExtensionOrigins: false });
   if (!denied) return null;
   return NextResponse.json(

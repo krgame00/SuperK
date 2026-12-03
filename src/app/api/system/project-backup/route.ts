@@ -1,6 +1,6 @@
 import path from "node:path";
 import { NextResponse } from "next/server";
-import { requireLocalRequest } from "@/lib/server/localRequest";
+import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 import {
   MAX_AUTO_BACKUP_SNAPSHOTS,
   listAutoBackups,
@@ -15,7 +15,17 @@ function resolveBackupDir(): string {
   return path.join(process.cwd(), "saved_projects");
 }
 
+function rejectIfCloudMode(): NextResponse | null {
+  if (!isCloudDeployMode()) return null;
+  return NextResponse.json(
+    { detail: "Disk project backup is disabled in cloud deploy mode." },
+    { status: 403, headers: { "cache-control": "no-store" } },
+  );
+}
+
 export async function GET(request: Request) {
+  const cloudDenied = rejectIfCloudMode();
+  if (cloudDenied) return cloudDenied;
   const denied = requireLocalRequest(request);
   if (denied) return denied;
 
@@ -62,6 +72,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const cloudDenied = rejectIfCloudMode();
+  if (cloudDenied) return cloudDenied;
   const denied = requireLocalRequest(request);
   if (denied) return denied;
 

@@ -35,3 +35,5 @@ class Settings(BaseSettings):
     model_idle_timeout_seconds: float = Field(default=15.0, ge=0.0)
     ocr_engine: str = Field(default="paddle")
     service_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:8765")
+    # Optional shared secret (SUPERK_CLEANER_SECRET) required on /v1/* in cloud mode.
+    cleaner_secret: str = Field(default="")

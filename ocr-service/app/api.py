@@ -3,14 +3,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import time
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.api_helpers import (
     RETRY_CLEANERS,
@@ -97,6 +98,21 @@ def create_app(
             store.shutdown()
 
     app = FastAPI(title="SuperK Cleaner", version="0.1.0", lifespan=lifespan)
+
+    expected_secret = runtime_settings.cleaner_secret.strip()
+    if expected_secret:
+
+        @app.middleware("http")
+        async def verify_cleaner_secret(request: Request, call_next):
+            if request.url.path.startswith("/v1/"):
+                provided = request.headers.get("x-superk-cleaner-secret", "")
+                if not secrets.compare_digest(provided, expected_secret):
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "Unauthorized: invalid cleaner secret."},
+                        headers={"cache-control": "no-store"},
+                    )
+            return await call_next(request)
     app.state.job_store = store
 
     @app.get("/health")

@@ -73,6 +73,8 @@ async function forward(
   const headers = new Headers();
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
+  const cleanerSecret = process.env.SUPERK_CLEANER_SECRET?.trim();
+  if (cleanerSecret) headers.set("x-superk-cleaner-secret", cleanerSecret);
 
   const attempts = request.method === "GET" ? 3 : 1;
   for (let attempt = 0; attempt < attempts; attempt++) {

@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Cloud Mode Support (Vercel + Modal) & Cleaner Shared Secret — 2026-12-03
+
+### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-83bf96b-pstack-cloud-mode-vercel-modal.patch`.
+   - Added Cloud Mode origin/access-gate support in `lib/server/localRequest.ts` and `src/middleware.ts`, and blocked local-only endpoints (`/api/system/project-backup`, `/api/system/shutdown`) in Cloud Mode.
+   - Added cleaner/OCR shared secret enforcement across `src/app/api/clean/[...path]/handler.ts`, `ocr-service/app/api.py`, and `ocr-service/app/settings.py`, plus `ocr-service/modal_app.py`, `docs/DEPLOY-VERCEL-MODAL.md`, `tests/server/cloudModeSecurity.test.ts`, and `ocr-service/tests/test_cleaner_secret.py`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint lib/server/localRequest.ts src/app/api/clean/[...path]/handler.ts src/app/api/system/project-backup/route.ts src/app/api/system/shutdown/route.ts src/middleware.ts tests/server/cloudModeSecurity.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/server/cloudModeSecurity.test.ts tests/server/securityHardening.test.ts tests/server/productionShutdown.test.ts`: 3 passed test files, 8 passed tests (`cloudModeSecurity.test.ts` 4, `securityHardening.test.ts` 3, `productionShutdown.test.ts` 1).
+   - `ocr-service\.venv\Scripts\python.exe -m ruff check ocr-service/app/api.py ocr-service/app/settings.py ocr-service/modal_app.py ocr-service/tests/test_cleaner_secret.py`: All checks passed (exit code 0).
+   - `pytest tests/test_cleaner_secret.py tests/test_jobs.py -q` (via `ocr-service\.venv\Scripts\python.exe`): 20 passed in 11.44s (exit code 0).
+
 ## God-File Wave 5 Python OCR Split (`api.py` & `jobs.py`) — 2026-12-02
 
 ### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)
