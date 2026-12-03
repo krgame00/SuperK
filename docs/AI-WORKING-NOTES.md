@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Modal Deployment Live Smoke Fix (`ModelStore.manifest.get`) — 2026-12-03
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Root cause: Live Modal container startup failed with `AttributeError: 'ModelStore' object has no attribute 'get_spec'` in `ocr-service/modal_app.py` because `ModelStore` exposes `store.manifest` directly (`dict[str, ModelSpec]`).
+   - Replaced `store.get_spec(model_id)` with `store.manifest.get(model_id)` in `ocr-service/modal_app.py` while keeping `gpu="T4"` intact on `main`.
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m ruff check ocr-service/modal_app.py`: All checks passed (exit code 0).
+   - Live Modal deploy & smoke test (`https://krgame00--superk-ocr-service-fastapi-app.us-east.modal.run`, temporary CPU-only deploy):
+     - `GET /health` -> `200 {"status":"ok"}`.
+     - `GET /v1/models/status` (no header) -> `401 Unauthorized`.
+     - `GET /v1/models/status` (with `x-superk-cleaner-secret`) -> `200 {"loaded":false,"idle_timeout_seconds":0.0}`.
+
 ## God-File Wave 3 Export Split (`useExportReadabilityReport`) — 2026-12-03
 
 ### Status: VERIFIED WORKING (per principles: `principle-minimize-reader-load`, `principle-prove-it-works`)

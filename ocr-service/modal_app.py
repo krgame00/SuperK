@@ -50,7 +50,7 @@ def _ensure_baseline_models(model_dir: Path, manifest_path: Path) -> None:
     store = ModelStore.from_manifest(model_dir, manifest_path)
     downloaded = False
     for model_id in ("ctd-onnx", "aot-onnx"):
-        spec = store.get_spec(model_id)
+        spec = store.manifest.get(model_id)
         if spec is None or not (model_dir / spec.filename).exists():
             store.ensure(model_id)
             downloaded = True
