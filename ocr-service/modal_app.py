@@ -19,6 +19,7 @@ CACHE_MOUNT = "/vol/cache"
 
 app = modal.App(APP_NAME)
 models_volume = modal.Volume.from_name("superk-ocr-models", create_if_missing=True)
+cache_volume = modal.Volume.from_name("superk-ocr-cache", create_if_missing=True)
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
@@ -65,7 +66,10 @@ def _ensure_baseline_models(model_dir: Path, manifest_path: Path) -> None:
     timeout=600,
     scaledown_window=120,
     max_containers=1,
-    volumes={MODELS_MOUNT: models_volume},
+    volumes={
+        MODELS_MOUNT: models_volume,
+        CACHE_MOUNT: cache_volume,
+    },
     secrets=[modal.Secret.from_name("superk-cleaner-secret")],
 )
 @modal.asgi_app()
@@ -83,7 +87,7 @@ def fastapi_app():
     from app.api import create_app
     from app.settings import Settings
 
-    return create_app(
+    asgi_app = create_app(
         settings=Settings(
             model_dir=model_dir,
             cache_dir=Path(CACHE_MOUNT),
@@ -91,3 +95,19 @@ def fastapi_app():
             model_idle_timeout_seconds=0.0,
         )
     )
+    store = asgi_app.state.job_store
+    original_persist_job = store._persist_job
+    original_shutdown = store.shutdown
+
+    def _persist_and_commit(job) -> None:
+        original_persist_job(job)
+        if job.status.value in ("succeeded", "failed"):
+            cache_volume.commit()
+
+    def _shutdown_and_commit() -> None:
+        original_shutdown()
+        cache_volume.commit()
+
+    store._persist_job = _persist_and_commit
+    store.shutdown = _shutdown_and_commit
+    return asgi_app

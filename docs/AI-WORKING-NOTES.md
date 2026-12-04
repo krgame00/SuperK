@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Persist Modal Cleaner Job Cache Across Cold Starts (`superk-ocr-cache`) — 2026-12-04
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Root cause: `ocr-service/modal_app.py` configured `cache_dir=/vol/cache` for `jobs.db` (SQLite) and job PNG assets, but only mounted `superk-ocr-models` at `/vol/models`. When containers scaled down after `scaledown_window=120`, `/vol/cache` was wiped, causing `GET /v1/jobs/{id} -> 404` on the next request.
+   - Mounted a second Modal Volume (`superk-ocr-cache`) at `/vol/cache` in `ocr-service/modal_app.py` and wrapped `store._persist_job` (for terminal `succeeded` / `failed` jobs) and `store.shutdown` to call `cache_volume.commit()`, while keeping `gpu="T4"` intact on `main`.
+
+2) Verification Evidence:
+   - `ocr-service\.venv\Scripts\python.exe -m ruff check ocr-service/modal_app.py`: All checks passed (exit code 0).
+   - Live Modal deploy & cold-start persistence test (`https://krgame00--superk-ocr-service-fastapi-app.us-east.modal.run`, temporary CPU-only deploy):
+     - `POST /v1/jobs` -> `202`, `job_id: f480578668234ea792a157c5caf19c46`, reached `200 succeeded complete` and `/result` `200`.
+     - Stopped active container `ta-01M90E9HSJM9NH0D09ZS72XG1R` via `modal container stop -y` and confirmed 0 active containers via `modal container list`.
+     - Post-cold-start `GET /v1/jobs/f480578668234ea792a157c5caf19c46` -> `200 succeeded complete` and `GET /v1/jobs/f480578668234ea792a157c5caf19c46/result` -> `200` (no `sqlite3.Error`, `OSError`, or volume commit errors in Modal logs).
+
 ## Fix `usePageZoom` Fit Scale Floor on Small Viewports (`fitScale < 0.25`) — 2026-12-03
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-experience-first`)
