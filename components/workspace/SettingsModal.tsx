@@ -92,7 +92,7 @@ export function SettingsModal({
         aria-modal="true"
         aria-labelledby="settings-title"
         onKeyDown={handleKeyDown}
-        className="fixed inset-x-4 top-16 z-[100] mx-auto max-h-[85vh] w-auto max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-surface-hover bg-surface/95 p-4 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200 sm:absolute sm:inset-auto sm:right-6 sm:top-14 sm:w-[30rem]"
+        className="fixed inset-x-4 top-16 z-[100] mx-auto max-h-[85dvh] w-auto max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-surface-hover bg-surface/95 p-4 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200 sm:absolute sm:inset-auto sm:right-6 sm:top-14 sm:w-[30rem]"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>

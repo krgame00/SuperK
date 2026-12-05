@@ -42,7 +42,7 @@ export function MaskEditorHeaderBar({
   closeAndRestoreFocus,
 }: MaskEditorHeaderBarProps): ReactElement {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-surface/90 px-4 py-2.5 backdrop-blur-md">
+    <header className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-3 border-b border-border/80 bg-surface/90 px-2.5 py-1.5 sm:px-4 sm:py-2.5 backdrop-blur-md">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/20 text-primary">

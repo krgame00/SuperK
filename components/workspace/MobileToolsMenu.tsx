@@ -60,7 +60,7 @@ export function MobileToolsMenu({
         id="mobile-tools-menu"
         role="region"
         aria-label="เมนูเครื่องมือ"
-        className="absolute top-[60px] right-3 left-3 z-50 flex max-h-[calc(100vh-80px)] flex-col gap-3 overflow-y-auto rounded-xl border border-surface bg-background p-3.5 shadow-2xl animate-in fade-in slide-in-from-top-2 duration-200 sm:right-6 sm:left-auto sm:w-80 xl:hidden"
+        className="absolute top-[60px] right-3 left-3 z-50 flex max-h-[calc(100dvh-80px)] flex-col gap-3 overflow-y-auto rounded-xl border border-surface bg-background p-3.5 shadow-2xl animate-in fade-in slide-in-from-top-2 duration-200 sm:right-6 sm:left-auto sm:w-80 xl:hidden"
       >
         {/* ── Section: 👁️ การแสดงผล ── */}
         <div>

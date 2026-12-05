@@ -151,7 +151,7 @@ export function TranscriptModal({
       onClick={onClose}
     >
       <div
-        className="bg-surface border border-border rounded-2xl shadow-2xl max-w-3xl w-full flex flex-col max-h-[90vh] overflow-hidden"
+        className="bg-surface border border-border rounded-2xl shadow-2xl max-w-3xl w-full flex flex-col max-h-[90dvh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-background/60">

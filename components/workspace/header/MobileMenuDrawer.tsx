@@ -120,7 +120,7 @@ export function MobileMenuDrawer({
             className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[60] lg:hidden animate-in fade-in duration-200"
             onClick={onCloseMobileMenu}
           />
-          <div className="fixed top-[60px] right-3 left-3 sm:right-6 sm:w-80 sm:left-auto bg-background border border-surface shadow-2xl rounded-xl p-3.5 z-[61] lg:hidden flex flex-col gap-3 max-h-[calc(100vh-80px)] overflow-y-auto overscroll-contain animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="fixed top-[60px] right-3 left-3 sm:right-6 sm:w-80 sm:left-auto bg-background border border-surface shadow-2xl rounded-xl p-3.5 pb-6 z-[61] lg:hidden flex flex-col gap-3 max-h-[calc(100dvh-76px)] overflow-y-auto overscroll-contain animate-in fade-in slide-in-from-top-2 duration-200">
             {/* ── Section: 🔤 การแปล ── */}
             <div>
               <div className="text-[10px] font-bold text-muted uppercase tracking-wider px-1 mb-1.5 flex items-center gap-1.5">

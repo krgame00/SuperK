@@ -154,7 +154,7 @@ export function GlossaryModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[86vh] overflow-hidden"
+        className="w-full max-w-2xl bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[86dvh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-background/60">

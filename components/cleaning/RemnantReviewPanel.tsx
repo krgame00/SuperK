@@ -130,7 +130,7 @@ export function RemnantReviewPanel({
   onRetryTranslation,
 }: RemnantReviewPanelProps) {
   const [side, setSide] = useState<"right" | "left">(() => getWorkspaceSetting("remnantPanelSide"));
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(() => typeof window !== "undefined" && window.innerWidth > 0 && window.innerWidth < 640);
   const [isBubbleSelected, setIsBubbleSelected] = useState(false);
   const effectiveSide = isInspectorOpen || isBubbleSelected ? "left" : side;
   useEffect(() => {

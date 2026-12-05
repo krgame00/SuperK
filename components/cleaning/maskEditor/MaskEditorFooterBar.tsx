@@ -72,12 +72,12 @@ export function MaskEditorFooterBar({
   handleClearRegion,
 }: MaskEditorFooterBarProps): ReactElement {
   return (
-    <>
+    <div className="shrink-0 max-h-[44dvh] overflow-y-auto sm:max-h-none sm:overflow-visible">
       {/* Instruction Tips */}
-      <div className="border-t border-border/80 bg-surface/50 px-4 py-1.5">
+      <div className="border-t border-border/80 bg-surface/50 px-2.5 py-1 sm:px-4 sm:py-1.5">
         <p id={instructionsId} className="text-[11px] text-muted flex items-center justify-between flex-wrap gap-2">
           <span>
-            <b>สีแดง = พื้นที่ที่จะลบ</b> · สีฟ้า = จุดที่จะกู้ภาพเดิม · บันทึกเฉพาะในกรอบที่เลือก · <b>Space + ลาก</b> เลื่อนภาพ · <b>Ctrl+Z</b> เลิกทำ
+            <b>สีแดง = พื้นที่ที่จะลบ</b> · สีฟ้า = จุดที่จะกู้ภาพเดิม<span className="hidden sm:inline"> · บันทึกเฉพาะในกรอบที่เลือก · <b>Space + ลาก</b> เลื่อนภาพ · <b>Ctrl+Z</b> เลิกทำ</span>
           </span>
           {selectedRegion && (
             <span className="text-[11px] font-medium text-cyan-400">
@@ -92,7 +92,7 @@ export function MaskEditorFooterBar({
       </div>
 
       {/* Footer Actions & Tools */}
-      <footer className="flex flex-col gap-3 border-t border-border/80 bg-surface/90 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <footer className="flex flex-col gap-2 sm:gap-3 border-t border-border/80 bg-surface/90 px-2.5 py-2 sm:px-4 sm:py-3 sm:flex-row sm:items-center sm:justify-between">
         {/* Left: Tools, Quick Fills, Radius */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Paint / Erase / Restore Mode Buttons */}
@@ -284,6 +284,6 @@ export function MaskEditorFooterBar({
           </div>
         </div>
       </details>
-    </>
+    </div>
   );
 }

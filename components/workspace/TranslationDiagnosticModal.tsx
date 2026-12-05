@@ -104,7 +104,7 @@ export function TranslationDiagnosticModal({
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-5 space-y-4">
+        <div className="max-h-[60dvh] overflow-y-auto p-5 space-y-4">
           {failureGroups.map((group) => {
             const { diagnostic, pages } = group;
             const cleanerRecovery = cleanerRecoveryByGroup[group.id] ?? { status: "idle" as const };

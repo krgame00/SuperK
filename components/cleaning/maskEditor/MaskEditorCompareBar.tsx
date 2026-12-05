@@ -48,7 +48,7 @@ export function MaskEditorCompareBar({
 }: MaskEditorCompareBarProps): ReactElement {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2" aria-label="เปรียบเทียบภาพ">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 border-b border-border px-2.5 py-1.5 sm:px-4 sm:py-2" aria-label="เปรียบเทียบภาพ">
         <div className="flex flex-wrap items-center gap-2">
           {cleanUrl && (["original", "cleaned"] as const).map(view => (
             <button
@@ -124,7 +124,7 @@ export function MaskEditorCompareBar({
         <div
           role="region"
           aria-label="ผลเปรียบเทียบ AI Mask"
-          className="flex flex-col gap-2 border-b border-emerald-500/30 bg-emerald-950/25 px-4 py-2.5 text-xs"
+          className="flex max-h-[28dvh] overflow-y-auto sm:max-h-none sm:overflow-visible flex-col gap-2 border-b border-emerald-500/30 bg-emerald-950/25 px-2.5 py-2 sm:px-4 sm:py-2.5 text-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">

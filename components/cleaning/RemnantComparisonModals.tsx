@@ -16,7 +16,7 @@ export function WholeImageComparison({ comparison, dimensions, canConfirm, onLoa
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-label="เทียบภาพต้นฉบับกับภาพคลีนทั้งหน้า" tabIndex={-1}
-        className="max-h-[94vh] max-w-[96vw] overflow-auto rounded-lg bg-surface p-4 text-foreground"
+        className="max-h-[94dvh] max-w-[96vw] overflow-auto rounded-lg bg-surface p-4 text-foreground"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}>
         <p className="mb-3 font-semibold">ตรวจภาพทั้งหน้า · การยืนยันอนุมัติเฉพาะภาพและ Mask รอบนี้</p>
@@ -26,7 +26,7 @@ export function WholeImageComparison({ comparison, dimensions, canConfirm, onLoa
               <figcaption className="mb-2">{label}</figcaption>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={url} alt={label} draggable={false} onLoad={() => markLoaded(key)}
-                style={{ display: "block", width: "auto", height: "auto", maxWidth: "43vw", maxHeight: "76vh", objectFit: "contain", aspectRatio: `${dimensions.width}/${dimensions.height}` }} />
+                style={{ display: "block", width: "auto", height: "auto", maxWidth: "43vw", maxHeight: "76dvh", objectFit: "contain", aspectRatio: `${dimensions.width}/${dimensions.height}` }} />
             </figure>
           ))}
         </div>
@@ -75,7 +75,7 @@ export function CandidateComparison({ candidate, sourceUrl, cleanUrl, dimensions
         aria-modal="true"
         aria-label="เปรียบเทียบจุดสงสัย"
         tabIndex={-1}
-        className="flex flex-col max-h-[92vh] max-w-[95vw] sm:max-w-4xl w-full rounded-2xl border border-border/80 bg-surface shadow-2xl text-foreground overflow-hidden animate-in zoom-in-95 duration-150"
+        className="flex flex-col max-h-[92dvh] max-w-[95vw] sm:max-w-4xl w-full rounded-2xl border border-border/80 bg-surface shadow-2xl text-foreground overflow-hidden animate-in zoom-in-95 duration-150"
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();

@@ -113,7 +113,7 @@ export function ExportReportModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border/80 bg-background shadow-2xl">
+      <div className="flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border/80 bg-background shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border/60 bg-surface/50 px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-2.5">

@@ -44,7 +44,7 @@ export function KeyboardShortcutsDialog({
     <aside
       role="dialog"
       aria-label="คีย์ลัดสำหรับแก้ไขมังงะ"
-      className="fixed left-4 lg:left-20 top-20 z-[58] w-[calc(100vw-2rem)] sm:w-96 max-h-[calc(100vh-100px)] bg-surface/95 border border-surface-hover rounded-2xl p-4 shadow-2xl text-foreground flex flex-col gap-3 select-none animate-in fade-in slide-in-from-left-3 duration-150"
+      className="fixed left-4 lg:left-20 top-20 z-[58] w-[calc(100vw-2rem)] sm:w-96 max-h-[calc(100dvh-100px)] bg-surface/95 border border-surface-hover rounded-2xl p-4 shadow-2xl text-foreground flex flex-col gap-3 select-none animate-in fade-in slide-in-from-left-3 duration-150"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-surface-hover/60 pb-2.5 flex-shrink-0">
@@ -64,7 +64,7 @@ export function KeyboardShortcutsDialog({
       </div>
 
       {/* Scrollable Shortcut List */}
-      <div className="flex flex-col gap-1.5 max-h-[calc(100vh-180px)] overflow-y-auto pr-1">
+      <div className="flex flex-col gap-1.5 max-h-[calc(100dvh-180px)] overflow-y-auto pr-1">
         {SHORTCUTS.map((item, idx) => (
           <div
             key={idx}

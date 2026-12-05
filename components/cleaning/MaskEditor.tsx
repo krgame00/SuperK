@@ -660,14 +660,14 @@ export function MaskEditor({
   return (
     <div
       ref={dialogRef}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-2 sm:p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-0 sm:p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
       onKeyDown={handleDialogKeyDown}
       onKeyUp={handleDialogKeyUp}
     >
-      <div className="flex h-[94vh] max-h-[95vh] w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-border/80 bg-background shadow-2xl">
+      <div className="flex h-[100dvh] max-h-[100dvh] sm:h-[94dvh] sm:max-h-[95dvh] w-full max-w-7xl flex-col overflow-hidden rounded-none sm:rounded-xl border-0 sm:border sm:border-border/80 bg-background shadow-2xl">
         <MaskEditorHeaderBar
           titleId={titleId}
           regions={regions}
@@ -731,7 +731,7 @@ export function MaskEditor({
                 }}
                 src={comparison === "cleaned" ? (fastPreviewUrl ?? cleanUrl ?? sourceUrl) : sourceUrl}
                 alt={comparison === "cleaned" && (fastPreviewUrl || cleanUrl) ? "ภาพที่คลีนแล้ว" : "ภาพเดิม"}
-                className="block max-h-[72vh] max-w-full pointer-events-none"
+                className="block max-h-[55dvh] sm:max-h-[72dvh] max-w-full pointer-events-none"
               />
 
               {/* Interactive Region Bounding Boxes Overlay */}

@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Mobile Viewport `dvh` Modals & Compact MaskEditor Layout — 2026-12-05
+
+### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-2b39aee-pstack-mobile-dvh-modals-v3.patch` across 16 modal, drawer, and panel components (`MaskEditor`, `RemnantComparisonModals`, `RemnantReviewPanel`, `MaskEditorCompareBar`, `MaskEditorFooterBar`, `MaskEditorHeaderBar`, `FindReplaceDialog`, `GlossaryModal`, `KeyboardShortcutsDialog`, `TranscriptModal`, `ExportReportModal`, `MobileToolsMenu`, `SettingsModal`, `SystemLogsModal`, `TranslationDiagnosticModal`, `MobileMenuDrawer`).
+   - Replaced `vh` heights with `dvh` to prevent mobile browser URL bars from clipping modal action buttons, made `MaskEditor` full-bleed `100dvh` with scrollable compact bars on `< 640px`, and auto-collapsed `RemnantReviewPanel` on `< 640px` viewports.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint` on all 16 modified files: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/cleaning/MaskEditor.test.tsx tests/cleaning/MaskEditorAllButtons.test.tsx tests/cleaning/RemnantReviewPanel.test.tsx tests/cleaning/RemnantReviewPanel.docking.test.tsx tests/workspace/SystemLogsModal.test.tsx tests/workspace/WorkspaceModalsHost.test.tsx`: 6 passed test files, 95 passed tests (`MaskEditor.test.tsx` 46, `MaskEditorAllButtons.test.tsx` 9, `RemnantReviewPanel.test.tsx` 23, `RemnantReviewPanel.docking.test.tsx` 6, `SystemLogsModal.test.tsx` 5, `WorkspaceModalsHost.test.tsx` 6).
+
 ## Persist Modal Cleaner Job Cache Across Cold Starts (`superk-ocr-cache`) — 2026-12-04
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
