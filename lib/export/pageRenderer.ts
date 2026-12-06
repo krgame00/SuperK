@@ -41,6 +41,19 @@ export interface RenderExportPageImageParams {
   setTranslationResult: (msg: string | null) => void;
 }
 
+// The offscreen pair is one shared DOM node, so concurrent export workers must take turns.
+let offscreenRenderQueue: Promise<unknown> = Promise.resolve();
+
+// The image load is part of the wait. Without a bound, an element that never fires
+// load or error parks its page and every page queued behind it forever.
+const OFFSCREEN_LOAD_TIMEOUT_MS = 15_000;
+
+function withExclusiveOffscreenRender<T>(task: () => Promise<T>): Promise<T> {
+  const run = offscreenRenderQueue.then(task);
+  offscreenRenderQueue = run.catch(() => {});
+  return run;
+}
+
 export async function renderExportPageImage({
   pageUrl,
   index,
@@ -83,70 +96,122 @@ export async function renderExportPageImage({
   if ((hasRenderableBubbles && bubbles) || hasImageLayers) {
     setTranslationResult(`⏳ กำลังเตรียมรูปภาพหน้า ${index + 1}/${pagesToRender.length}...`);
     try {
-      return await new Promise<string>((resolve, reject) => {
-        const offscreenContainer = document.getElementById("offscreen-container");
-        const offscreenImg = document.getElementById("offscreen-image") as HTMLImageElement | null;
+      const renderThroughSharedOffscreenImage = () =>
+        new Promise<string>((resolve, reject) => {
+          const offscreenContainer = document.getElementById("offscreen-container");
+          const offscreenImg = document.getElementById("offscreen-image") as HTMLImageElement | null;
 
-        if (!offscreenContainer || !offscreenImg) {
-          reject(new Error("ไม่พบพื้นที่เรนเดอร์สำหรับสร้างภาพ"));
-          return;
-        }
+          if (!offscreenContainer || !offscreenImg) {
+            reject(new Error("ไม่พบพื้นที่เรนเดอร์สำหรับสร้างภาพ"));
+            return;
+          }
 
-        let timeout: ReturnType<typeof setTimeout> | undefined;
-        const fail = (reason: string) => {
-          clearTimeout(timeout);
-          reject(new Error(`เรนเดอร์คำแปลไม่สำเร็จ (${reason})`));
-        };
+          let timeout: ReturnType<typeof setTimeout> | undefined;
+          let settled = false;
+          let started = false;
 
-        offscreenContainer.querySelectorAll(".tl-overlay,.tl-canvas").forEach((el) => el.remove());
+          // Listeners rather than onload/onerror properties: applyTranslationOverlay
+          // also assigns img.onload on this shared element while it paints.
+          let detachHandlers = () => {};
 
-        const targetSrc = cleaningResultsByPage.get(pageUrl)?.cleanUrl ?? pageUrl;
+          // Settle exactly once. A completion that arrives after a timeout, a
+          // signature change, or an overlay failure must not write the caches:
+          // by then the next queued page owns the shared image element.
+          const settleReject = (error: Error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            detachHandlers();
+            reject(error);
+          };
 
-        const startRender = () => {
-          const megapixels =
-            ((offscreenImg.naturalWidth || 1000) * (offscreenImg.naturalHeight || 1000)) / 1_000_000;
-          timeout = setTimeout(
-            () => fail("หมดเวลา"),
-            Math.max(10_000, Math.min(30_000, 2_000 + Math.round(megapixels * 1_000))),
-          );
-          applyTranslationOverlay(
-            bubbles ?? [],
-            "offscreen",
-            -1,
-            () => {},
-            (renderedUrl) => {
-              clearTimeout(timeout);
-              const approxBytes = Math.round(renderedUrl.length * 0.75);
-              if (
-                hasUnconfirmedReviewPage(pagesToRender, index) ||
-                beforeSignature !== exportInputSignature(pageUrl)
-              ) {
-                reject(new Error("ข้อความหรือหลักฐานเปลี่ยนระหว่างเรนเดอร์ กรุณาลองส่งออกใหม่"));
-                return;
-              }
-              translatedImageCache.set(pageUrl, renderedUrl);
-              const freshSig = getPageSignature?.(pageUrl) ?? "rev-0";
-              workspaceResourceManager.registerRenderedImage(pageId, freshSig, renderedUrl, approxBytes);
-              dirtyExportPages.delete(pageUrl);
-              resolve(renderedUrl);
-            },
-            textStyleRef as unknown as MutableRefObject<OverlayTextStyle>,
-            undefined,
-            pageUrl,
-            undefined,
-            getPageTargetLanguage(pageUrl),
-          );
-        };
+          const settleResolve = (renderedUrl: string) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            detachHandlers();
+            resolve(renderedUrl);
+          };
 
-        offscreenImg.onload = () => startRender();
-        offscreenImg.onerror = () => fail("โหลดภาพไม่สำเร็จ");
+          const fail = (reason: string) => settleReject(new Error(`เรนเดอร์คำแปลไม่สำเร็จ (${reason})`));
 
-        if (offscreenImg.complete && offscreenImg.naturalWidth > 0 && offscreenImg.src === targetSrc) {
-          startRender();
-        } else {
-          offscreenImg.src = targetSrc;
-        }
+          const armWatchdog = (ms: number) => {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => fail("หมดเวลา"), ms);
+          };
+
+          offscreenContainer.querySelectorAll(".tl-overlay,.tl-canvas").forEach((el) => el.remove());
+
+          const targetSrc = cleaningResultsByPage.get(pageUrl)?.cleanUrl ?? pageUrl;
+
+          const startRender = () => {
+            // A duplicate load event must not paint a second overlay over the first.
+            if (started || settled) return;
+            started = true;
+            const megapixels =
+              ((offscreenImg.naturalWidth || 1000) * (offscreenImg.naturalHeight || 1000)) / 1_000_000;
+            armWatchdog(Math.max(10_000, Math.min(30_000, 2_000 + Math.round(megapixels * 1_000))));
+            const overlayRun = applyTranslationOverlay(
+              bubbles ?? [],
+              "offscreen",
+              -1,
+              () => {},
+              (renderedUrl) => {
+                if (settled) return;
+                const approxBytes = Math.round(renderedUrl.length * 0.75);
+                if (
+                  hasUnconfirmedReviewPage(pagesToRender, index) ||
+                  beforeSignature !== exportInputSignature(pageUrl)
+                ) {
+                  settleReject(new Error("ข้อความหรือหลักฐานเปลี่ยนระหว่างเรนเดอร์ กรุณาลองส่งออกใหม่"));
+                  return;
+                }
+                translatedImageCache.set(pageUrl, renderedUrl);
+                const freshSig = getPageSignature?.(pageUrl) ?? "rev-0";
+                workspaceResourceManager.registerRenderedImage(pageId, freshSig, renderedUrl, approxBytes);
+                dirtyExportPages.delete(pageUrl);
+                settleResolve(renderedUrl);
+              },
+              textStyleRef as unknown as MutableRefObject<OverlayTextStyle>,
+              undefined,
+              pageUrl,
+              undefined,
+              getPageTargetLanguage(pageUrl),
+            );
+            // The overlay is async. When it rejects, the callback above never runs,
+            // so fail now with the real cause instead of waiting for the watchdog.
+            void overlayRun.catch((err) => fail(err instanceof Error ? err.message : String(err)));
+          };
+
+          const startRenderOrFail = () => {
+            try {
+              startRender();
+            } catch (err) {
+              fail(err instanceof Error ? err.message : String(err));
+            }
+          };
+
+          const onImageLoad = () => startRenderOrFail();
+          const onImageError = () => fail("โหลดภาพไม่สำเร็จ");
+
+          detachHandlers = () => {
+            offscreenImg.removeEventListener("load", onImageLoad);
+            offscreenImg.removeEventListener("error", onImageError);
+          };
+
+          offscreenImg.addEventListener("load", onImageLoad, { once: true });
+          offscreenImg.addEventListener("error", onImageError, { once: true });
+
+          // Armed before assigning src so a silent element cannot park the queue.
+          armWatchdog(OFFSCREEN_LOAD_TIMEOUT_MS);
+
+          if (offscreenImg.complete && offscreenImg.naturalWidth > 0 && offscreenImg.src === targetSrc) {
+            startRenderOrFail();
+          } else {
+            offscreenImg.src = targetSrc;
+          }
       });
+      return await withExclusiveOffscreenRender(renderThroughSharedOffscreenImage);
     } catch (err) {
       console.warn(`Offscreen render failed for page ${index + 1}`, err);
       throw err instanceof Error ? err : new Error(String(err));
