@@ -7,6 +7,10 @@ import {
   loadProjectSession,
   appendPageToProjectSession,
 } from "@/lib/projectStore";
+import type { TranslatedBubble } from "@/lib/translationOverlay";
+import { SOURCE_OUTLINE_VERSION } from "@/lib/colorMatching/sourceOutlineEvidence";
+import { TEXT_RENDER_POLICY_VERSION } from "@/lib/colorMatching/resolveTextStyle";
+import { openDB, requestResult, STORE_NAME, type SessionData } from "@/lib/storage/projectStoreDb";
 import {
   POST as appendEndpoint,
   GET as handoffEndpoint,
@@ -14,6 +18,28 @@ import {
   _setHandoffTtlForTest,
 } from "@/src/app/api/extension/workspace/append/handler";
 import { _resetPairingTokenForTest } from "@/lib/server/pairing";
+
+const readStoredSession = async (): Promise<SessionData | undefined> => {
+  const db = await openDB();
+  try {
+    return await requestResult<SessionData | undefined>(
+      db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get("latest_session"),
+    );
+  } finally {
+    db.close();
+  }
+};
+
+// A page using automatic source fill is the kind the loader re-renders when the
+// stored session does not claim the current render policy.
+const AUTO_FILL_PROFILE: NonNullable<TranslatedBubble["styleProfile"]> = {
+  source: "auto",
+  fill: "#159f9d",
+  outline: "#ffffff",
+  evidenceState: "admitted",
+  fillConfidence: 0.95,
+  sourceOutlineVersion: SOURCE_OUTLINE_VERSION,
+};
 
 describe("Workspace Handoff & Session Append Protocol (Ticket 04)", () => {
   beforeEach(async () => {
@@ -65,6 +91,31 @@ describe("Workspace Handoff & Session Append Protocol (Ticket 04)", () => {
       expect(session?.bubbleCache.get("data:image/png;base64,YQ==")?.[0].t).toBe("คำพูดหน้าใหม่จาก Extension");
     });
 
+    it("appends to an existing session without invalidating its rendered pages", async () => {
+      const source = "data:image/png;base64,c291cmNl";
+      const rendered = "data:image/png;base64,cmVuZGVyZWQ=";
+      const bubbleCache = new Map<string, TranslatedBubble[]>([[source, [{
+        translated_text: "text",
+        styleProfile: AUTO_FILL_PROFILE,
+      }]]]);
+
+      await saveProjectSession({
+        pages: [{ id: "auto", url: source, name: "auto.png" }],
+        currentPage: 0,
+        bubbleCache,
+        translatedImageCache: new Map([[source, rendered]]),
+      });
+      await appendPageToProjectSession({
+        pageUrl: "https://manga.test/appended.png",
+        bubbles: [{ t: "text", box: [20, 20, 100, 100] }],
+      });
+
+      const session = await loadProjectSession();
+      expect(session?.pages.length).toBe(2);
+      expect(session?.translatedImageCache.get(source)).toBe(rendered);
+      expect((await readStoredSession())?.renderPolicyVersion).toBe(TEXT_RENDER_POLICY_VERSION);
+    });
+
     it("creates a new session when no session previously exists", async () => {
       const appendResult = await appendPageToProjectSession({
         pageUrl: "https://manga.test/single.png",
@@ -77,6 +128,23 @@ describe("Workspace Handoff & Session Append Protocol (Ticket 04)", () => {
       const session = await loadProjectSession();
       expect(session?.pages.length).toBe(1);
       expect(session?.pages[0].url).toBe("https://manga.test/single.png");
+      expect((await readStoredSession())?.renderPolicyVersion).toBe(TEXT_RENDER_POLICY_VERSION);
+    });
+
+    it("keeps the image handed off by the extension through the next load", async () => {
+      const pageUrl = "https://manga.test/fresh.png";
+      const cleanImage = "data:image/png;base64,Y2xlYW4=";
+
+      await appendPageToProjectSession({
+        pageUrl,
+        cleanUrl: cleanImage,
+        bubbles: [{ t: "text", box: [20, 20, 100, 100], styleProfile: AUTO_FILL_PROFILE }],
+      });
+
+      const session = await loadProjectSession();
+      // Only presence is asserted. A Blob cloned by fake-indexeddb is not the
+      // window's Blob here, so the load path's bytes differ from the input.
+      expect(session?.translatedImageCache.get(pageUrl)).toMatch(/^data:image\/png;base64,/);
     });
   });
 

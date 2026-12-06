@@ -2,6 +2,7 @@
 
 import type { TranslatedBubble } from "../translationOverlay";
 import { createPageTargetIdentity, type PageTargetIdentity } from "../translation/pageEligibility";
+import { TEXT_RENDER_POLICY_VERSION } from "../colorMatching/resolveTextStyle";
 import {
   ASSET_STORE_NAME,
   STORE_NAME,
@@ -120,6 +121,9 @@ export const appendPageToProjectSession = async (
     bubbleCache: Array.from(bubbleCacheMap.entries()),
     pageTargetCache: Array.from(targetCache.entries()),
     translatedAssetIds,
+    // Keep the previous record's claim so the next load does not discard renders
+    // made under the current policy. Only this path writes a record without it.
+    renderPolicyVersion: rawSession?.renderPolicyVersion ?? TEXT_RENDER_POLICY_VERSION,
     updatedAt: Date.now(),
   };
 
