@@ -91,7 +91,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(downloadTranslatedImage).mockReset();
   vi.mocked(applyTranslationOverlay).mockReset();
-  vi.mocked(applyTranslationOverlay).mockImplementation((...args) => { args[4]?.("data:image/png;base64,UkVOREVSRUQ="); return true as never; });
+  vi.mocked(applyTranslationOverlay).mockImplementation((...args) => {
+    const onComplete =
+      typeof args[0] === "object" && args[0] !== null && !Array.isArray(args[0])
+        ? (args[0] as { onComplete?: (url: string) => void }).onComplete
+        : args[4];
+    onComplete?.("data:image/png;base64,UkVOREVSRUQ=");
+    return Promise.resolve(true) as never;
+  });
   const imageSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
   vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function(this: HTMLImageElement, url) { imageSrc.set?.call(this, url); if (this.id === "offscreen-image") queueMicrotask(() => this.dispatchEvent(new Event("load"))); });
   translationMockState = {
@@ -487,8 +494,12 @@ test("single export renders fresh pixels and rejects text mutation during the as
  await restoreWorkspaceWith({bubbleCacheRef:{current:cache}, translatedImageCacheRef:{current:new Map([[PAGE_ONE_URL,STALE_RENDER_URL]])}});
  vi.mocked(applyTranslationOverlay).mockImplementation((...args) => {
    cache.set(PAGE_ONE_URL,[cleanVerified("รอก่อนนะ")]);
-   args[4]?.("data:image/png;base64,UkVOREVSRUQ=");
-   return true as never;
+   const onComplete =
+     typeof args[0] === "object" && args[0] !== null && !Array.isArray(args[0])
+       ? (args[0] as { onComplete?: (url: string) => void }).onComplete
+       : args[4];
+   onComplete?.("data:image/png;base64,UkVOREVSRUQ=");
+   return Promise.resolve(true) as never;
  });
  await requestExport("รูปภาพหน้านี้");
  await waitFor(() => expect(applyTranslationOverlay).toHaveBeenCalled());

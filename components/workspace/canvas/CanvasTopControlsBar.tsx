@@ -247,7 +247,7 @@ export function CanvasTopControlsBar({
               position={toolbarPosition}
               onTogglePosition={onToggleToolbarPosition}
               onCollapse={onToggleToolbarCollapsed}
-              className="relative z-30 flex flex-wrap w-full items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 rounded-xl border border-border/80 bg-surface/90 px-2 sm:px-3 py-1.5 shadow-xl backdrop-blur-md transition-all"
+              className="relative z-30 flex flex-wrap w-full items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 rounded-xl border border-border/80 bg-surface/90 px-2 sm:px-3 py-1.5 shadow-xl backdrop-blur-md transition-all overflow-visible"
             >
               {activePage && (
                 <div className="flex flex-wrap min-w-0 items-center gap-1.5 sm:gap-2 text-xs select-none">

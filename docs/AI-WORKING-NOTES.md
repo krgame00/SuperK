@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Restore `overflow-visible` on `CleaningToolbar` & Align Workflow Overlay Mocks — 2026-12-07
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Restored explicit `overflow-visible` in `components/cleaning/CleaningToolbar.tsx` and `components/workspace/canvas/CanvasTopControlsBar.tsx` to satisfy the dropdown-unclipped CI guard in `tests/workflow/WorkspacePage.test.tsx`.
+   - Guarded `overlayRun` with `Promise.resolve(overlayRun).catch(...)` in `lib/export/pageRenderer.ts` and updated `applyTranslationOverlay` mocks in `tests/workflow/WorkspacePage.test.tsx` and `tests/workflow/workspaceExportEligibility.test.tsx` to read `onComplete` from the options-object signature introduced in `0f47f60`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint components/cleaning/CleaningToolbar.tsx components/workspace/canvas/CanvasTopControlsBar.tsx lib/export/pageRenderer.ts tests/workflow/WorkspacePage.test.tsx tests/workflow/workspaceExportEligibility.test.tsx`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/workflow/WorkspacePage.test.tsx tests/workflow/workspaceExportEligibility.test.tsx tests/cleaning/CleaningToolbar.test.tsx tests/export/exportPngFormat.test.ts`: 4 passed test files, 81 passed tests (`WorkspacePage.test.tsx` 54, `workspaceExportEligibility.test.tsx` 18, `CleaningToolbar.test.tsx` 7, `exportPngFormat.test.ts` 2).
+
 ## Batch 1 Hardening (Export PNG Format, Watchdog Test & CI) — 2026-12-07
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

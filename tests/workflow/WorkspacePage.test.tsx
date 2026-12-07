@@ -199,8 +199,12 @@ beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.mocked(applyTranslationOverlay).mockImplementation((...args) => {
-    args[4]?.(TRANSLATED_URL);
-    return true as never;
+    const onComplete =
+      typeof args[0] === "object" && args[0] !== null && !Array.isArray(args[0])
+        ? (args[0] as { onComplete?: (url: string) => void }).onComplete
+        : args[4];
+    onComplete?.(TRANSLATED_URL);
+    return Promise.resolve(true) as never;
   });
   const imageSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
   vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function(this: HTMLImageElement, url) {
@@ -961,7 +965,14 @@ test.each(["ZIP", "CBZ"])("mixed %s includes original, clean and translated byte
   const translatedPage = "data:image/png;base64,dGhpcmQ=";
   const clean = "data:image/png;base64,Y2xlYW4=";
   const translated = "data:image/jpeg;base64,dHJhbnNsYXRlZA==";
-  vi.mocked(applyTranslationOverlay).mockImplementation((...args) => { args[4]?.(translated); return true as never; });
+  vi.mocked(applyTranslationOverlay).mockImplementation((...args) => {
+    const onComplete =
+      typeof args[0] === "object" && args[0] !== null && !Array.isArray(args[0])
+        ? (args[0] as { onComplete?: (url: string) => void }).onComplete
+        : args[4];
+    onComplete?.(translated);
+    return Promise.resolve(true) as never;
+  });
   vi.mocked(useCleaning).mockReturnValue({ ...cleaningMockState,
     resultsByPage: new Map([[cleanPage, { ...cleaningResult, cleanUrl: clean }],
       [translatedPage, { ...cleaningResult, cleanUrl: clean, regions: [] }]]) } as never);

@@ -196,7 +196,7 @@ export async function renderExportPageImage({
             });
             // The overlay is async. When it rejects, the callback above never runs,
             // so fail now with the real cause instead of waiting for the watchdog.
-            void overlayRun.catch((err) => fail(err instanceof Error ? err.message : String(err)));
+            void Promise.resolve(overlayRun).catch((err) => fail(err instanceof Error ? err.message : String(err)));
           };
 
           const startRenderOrFail = () => {

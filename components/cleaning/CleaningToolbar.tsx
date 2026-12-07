@@ -57,7 +57,7 @@ export function CleaningToolbar({
       aria-label="เครื่องมือคลีนข้อความ"
       className={
         className ??
-        "relative z-30 flex flex-wrap w-full max-w-7xl items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 rounded-lg border border-border bg-surface px-2 sm:px-3 py-1.5 shadow-sm transition-colors duration-150"
+        "relative z-30 flex flex-wrap w-full max-w-7xl items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 rounded-lg border border-border bg-surface px-2 sm:px-3 py-1.5 shadow-sm transition-colors duration-150 overflow-visible"
       }
     >
       <div className="flex flex-wrap min-w-0 items-center gap-1.5 sm:gap-2">
