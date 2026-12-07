@@ -49,7 +49,7 @@ export function StudioToolbar({
     <div
       role="toolbar"
       aria-label="แถบเครื่องมือสตูดิโอ"
-      className="flex flex-col items-center gap-1.5 bg-surface/90 backdrop-blur-md rounded-2xl p-1.5 border border-border shadow-2xl select-none w-14"
+      className="flex flex-col items-center gap-1.5 bg-surface rounded-lg p-1.5 border border-border shadow-sm select-none w-14"
     >
       {/* 1. Pointer / Select Tool */}
       <button

@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Hallmark UI Polish v2 (Design Tokens, Inter Font & A11y) — 2026-12-07
+
+### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk_hallmark_ui_polish_v2.patch` across 26 files (`DESIGN.md`, `src/app/globals.css`, `src/app/layout.tsx`, `src/app/error.tsx`, `src/app/page.tsx`, cleaning/editing/workspace/settings components, and 4 UI test files).
+   - Replaced remaining `#e61972` accents with semantic `bg-primary` tokens (0 occurrences remaining), removed unused `Sparkles` import in `components/editing/TextPropertiesPanel.tsx`, and refined typography, focus rings, and mobile modal/toolbar polish.
+
+2) Verification Evidence:
+   - `git grep -i "#e61972"`: 0 matches (exit code 1).
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint` on all 24 modified `.ts`/`.tsx` files: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/cleaning/MaskEditorAllButtons.test.tsx tests/cleaning/RemnantReviewPanel.test.tsx tests/workspace/WorkspaceFocusToolbar.test.tsx tests/workspace/WorkspaceHeaderHost.test.tsx tests/workspace/WorkspaceToolbarDocking.test.tsx`: 5 passed test files, 47 passed tests (`WorkspaceHeaderHost.test.tsx` 12, `RemnantReviewPanel.test.tsx` 23, `MaskEditorAllButtons.test.tsx` 9, `WorkspaceFocusToolbar.test.tsx` 1, `WorkspaceToolbarDocking.test.tsx` 2).
+   - `npm run build`: exited with code 0 (`next build` + `sync-standalone-assets.mjs`).
+
 ## Export Render Race + Session Policy + Route Error Boundary (ZCode review follow-up) — 2026-12-06
 
 ### Status: VERIFIED WORKING (three review findings landed, and the export fix gained three more holes closed after a second review; per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-model-the-domain`)

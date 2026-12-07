@@ -1,4 +1,4 @@
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, Zap } from "lucide-react";
 import { WorkspaceExportMenu } from "@/components/workspace/WorkspaceExportMenu";
 import { WorkspacePrimaryAction } from "@/components/workspace/WorkspacePrimaryAction";
 import { normalizePageExportSource } from "@/lib/export/pageSource";
@@ -52,14 +52,14 @@ export function DesktopPrimaryActions({
                   type="button"
                   onClick={() => void onTranslateBook()}
                   disabled={operationBusy}
-                  className="h-8.5 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-white shadow-sm hover:shadow active:scale-95 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="h-8.5 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors duration-150 bg-surface hover:bg-surface-hover text-foreground border border-border active:scale-95 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   title={`คลีนภาพ แปลภาษา และจัดหน้าครบทั้ง ${pages.length} หน้าอัตโนมัติ (One-Click)`}
                   aria-label={`One-Click Complete Project แปลและจัดหน้าทั้งเล่ม ${pages.length} หน้า`}
                 >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">⚡ จบทั้งเล่ม</span>
-                  <span className="sm:hidden">⚡ ทั้งเล่ม</span>
-                  <span className="text-[10px] bg-black/20 px-1.5 py-0.5 rounded-full tabular-nums">
+                  <Zap className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                  <span className="hidden sm:inline">จบทั้งเล่ม</span>
+                  <span className="sm:hidden">ทั้งเล่ม</span>
+                  <span className="text-xs bg-surface-hover text-muted px-1.5 py-0.5 rounded tabular-nums">
                     {pages.length}
                   </span>
                 </button>

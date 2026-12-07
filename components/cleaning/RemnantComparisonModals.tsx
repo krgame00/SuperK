@@ -64,7 +64,7 @@ export function CandidateComparison({ candidate, sourceUrl, cleanUrl, dimensions
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-4 animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -75,7 +75,7 @@ export function CandidateComparison({ candidate, sourceUrl, cleanUrl, dimensions
         aria-modal="true"
         aria-label="เปรียบเทียบจุดสงสัย"
         tabIndex={-1}
-        className="flex flex-col max-h-[92dvh] max-w-[95vw] sm:max-w-4xl w-full rounded-2xl border border-border/80 bg-surface shadow-2xl text-foreground overflow-hidden animate-in zoom-in-95 duration-150"
+        className="flex flex-col max-h-[92dvh] max-w-[95vw] sm:max-w-4xl w-full rounded-lg border border-border bg-surface shadow-md text-foreground overflow-hidden animate-in zoom-in-95 duration-150"
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();

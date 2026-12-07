@@ -1,23 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  /* Restrained Dark Mode */
+  /* Restrained Dark Mode (Pure Neutral Darks per DESIGN.md) */
   color-scheme: dark;
-  --bg: oklch(0.12 0.01 260); /* Deep charcoal-slate background */
-  --surface: oklch(0.16 0.01 260); /* Elevated panels */
-  --surface-hover: oklch(0.22 0.01 260); /* Hover states */
-  --surface-active: oklch(0.26 0.02 260);
+  --bg: oklch(0.11 0 0); /* Pure near-black */
+  --surface: oklch(0.15 0 0); /* Elevated panels */
+  --surface-hover: oklch(0.20 0 0); /* Hover states */
+  --surface-active: oklch(0.25 0 0);
 
-  --border: oklch(0.24 0.01 260); /* Crisp subtle border */
-  --border-subtle: oklch(0.20 0.01 260);
+  --border: oklch(0.24 0 0); /* Crisp subtle border */
+  --border-subtle: oklch(0.19 0 0);
 
-  --ink: oklch(0.95 0 0); /* Crisp primary text / icons */
-  --muted: oklch(0.70 0.01 260); /* Secondary text */
-  --muted-dark: oklch(0.48 0.01 260); /* Inactive */
+  --ink: oklch(0.96 0 0); /* Crisp primary text / icons */
+  --muted: oklch(0.70 0 0); /* Secondary text (AA >= 7:1 on bg/surface) */
+  --muted-dark: oklch(0.58 0 0); /* Inactive / subtle UI (AA >= 3.5:1 on surface) */
 
-  /* Brand (SuperK Vibrant Magenta-Crimson) */
-  --primary: oklch(0.64 0.23 352);
-  --primary-hover: oklch(0.69 0.23 352);
+  /* Brand (SuperK Crimson-Magenta — WCAG AA >= 5.0:1 with --primary-content) */
+  --primary: oklch(0.55 0.22 352);
+  --primary-hover: oklch(0.60 0.22 352);
   --primary-content: oklch(0.99 0 0); /* Pure crisp white */
 
   --accent: oklch(0.85 0.05 200);
@@ -40,7 +40,7 @@
   --color-primary-content: var(--primary-content);
   --color-accent: var(--accent);
 
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
 }
 
 body {

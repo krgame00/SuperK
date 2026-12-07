@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactElement } from "react";
-import { Loader2, Upload } from "lucide-react";
+import { AlertTriangle, FolderOpen, HardDrive, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
 import type { WorkspaceCanvasHostProps } from "./types";
 
 export type CanvasEmptyUploadStateProps = Pick<
@@ -47,11 +47,15 @@ export function CanvasEmptyUploadState({
             savedSessionData.hasUnrecoverableSources
               ? "bg-amber-500/10 border-amber-500/30"
               : "bg-primary/10 border-primary/30"
-          } border rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left animate-in fade-in slide-in-from-top-2 duration-300`}
+          } border rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left animate-in fade-in slide-in-from-top-2 duration-150`}
         >
           <div className="flex items-center gap-3">
-            <div className="text-2xl">
-              {savedSessionData.hasUnrecoverableSources ? "⚠️" : "💾"}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface border border-border">
+              {savedSessionData.hasUnrecoverableSources ? (
+                <AlertTriangle className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              ) : (
+                <Save className="h-4 w-4 text-primary" aria-hidden="true" />
+              )}
             </div>
             <div>
               <h4 className="text-sm font-semibold text-foreground">
@@ -70,9 +74,10 @@ export function CanvasEmptyUploadState({
             <button
               type="button"
               onClick={() => void onRestoreSavedSession()}
-              className="bg-primary text-primary-content hover:bg-primary-hover px-3.5 py-1.5 rounded-md text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-primary text-primary-content hover:bg-primary-hover px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              📂 คืนค่างานเดิม
+              <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>คืนค่างานเดิม</span>
             </button>
             <button
               type="button"
@@ -88,10 +93,10 @@ export function CanvasEmptyUploadState({
       {!savedSessionData && diskBackupSummary && onRestoreDiskBackup && (
         <div
           data-testid="disk-backup-recovery-banner"
-          className="w-full bg-emerald-500/10 border-emerald-500/30 border rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left animate-in fade-in slide-in-from-top-2 duration-300"
+          className="w-full bg-emerald-500/10 border-emerald-500/30 border rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left animate-in fade-in slide-in-from-top-2 duration-150"
         >
           <div className="flex items-center gap-3">
-            <div className="text-2xl">🛡️</div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface border border-border"><ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" /></div>
             <div>
               <h4 className="text-sm font-semibold text-foreground">
                 พบไฟล์สำรองอัตโนมัติบนดิสก์ ({formatBackupSize(diskBackupSummary.bytes)})
@@ -106,9 +111,10 @@ export function CanvasEmptyUploadState({
               type="button"
               disabled={isRestoringDiskBackup}
               onClick={() => void onRestoreDiskBackup()}
-              className="bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 px-3.5 py-1.5 rounded-md text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              {isRestoringDiskBackup ? "กำลังกู้คืน..." : "💾 กู้คืนจากดิสก์"}
+              <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isRestoringDiskBackup ? "กำลังกู้คืน..." : "กู้คืนจากดิสก์"}</span>
             </button>
             {onDismissDiskBackup && (
               <button
@@ -125,7 +131,7 @@ export function CanvasEmptyUploadState({
       )}
 
       <div
-        className={`w-full aspect-video rounded-xl border border-dashed flex flex-col items-center justify-center transition-colors duration-200 ${
+        className={`w-full aspect-video rounded-lg border border-dashed flex flex-col items-center justify-center transition-colors duration-150 ${
           isDragging
             ? "border-primary bg-primary/5"
             : "border-surface-hover hover:border-muted"

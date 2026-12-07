@@ -21,7 +21,7 @@ import {
 import "./globals.css";
 
 const inter = Inter({
-  variable: "--font-sans",
+  variable: "--font-inter",
   subsets: ["latin"],
 });
 
@@ -204,7 +204,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="th"
       className={`${FONT_VARIABLES} h-full antialiased selection:bg-primary/20 selection:text-primary`}
     >
       <body className="min-h-full flex flex-col">

@@ -1,7 +1,7 @@
 "use client";
 
 import type { Dispatch, ReactElement, SetStateAction } from "react";
-import { Eraser, Paintbrush, RotateCcw, Sparkles, Square, Trash2 } from "lucide-react";
+import { Eraser, Paintbrush, RotateCcw, Sparkles, Square, Trash2, Zap } from "lucide-react";
 import type { BrushMode } from "@/lib/cleaning/maskEdits";
 import type {
   CleanerOverride,
@@ -140,7 +140,7 @@ export function MaskEditorFooterBar({
               type="button"
               disabled={isSubmitting}
               onClick={handleUndoMask}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-border/80 bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-md border border-border/80 bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Undo Mask"
               title="เลิกทำ (Ctrl+Z)"
             >
@@ -192,8 +192,8 @@ export function MaskEditorFooterBar({
               title="คลีนเฉพาะจุดทันทีแบบ Real-time (200ms) โดยใช้ LaMa ผ่านระบบ Fast-Path"
               className="flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 px-3 text-xs font-bold text-emerald-200 transition-[background-color,transform] duration-150 hover:bg-emerald-500/30 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
-              <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-              <span>{isFastInpainting ? "กำลังคลีน…" : "⚡ คลีนทันที"}</span>
+              <Zap className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+              <span>{isFastInpainting ? "กำลังคลีน…" : "คลีนทันที"}</span>
             </button>
             {/* 🪄 Instant 1-Click Clean Button */}
             <button

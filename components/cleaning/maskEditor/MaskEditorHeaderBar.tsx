@@ -42,7 +42,7 @@ export function MaskEditorHeaderBar({
   closeAndRestoreFocus,
 }: MaskEditorHeaderBarProps): ReactElement {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-3 border-b border-border/80 bg-surface/90 px-2.5 py-1.5 sm:px-4 sm:py-2.5 backdrop-blur-md">
+    <header className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-3 border-b border-border bg-surface px-2.5 py-1.5 sm:px-4 sm:py-2.5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/20 text-primary">
@@ -61,7 +61,7 @@ export function MaskEditorHeaderBar({
             title="จุดก่อนหน้า"
             aria-label="จุดก่อนหน้า"
             disabled={isSubmitting || regions.length < 2}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground active:scale-95"
+            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -74,7 +74,7 @@ export function MaskEditorHeaderBar({
             title="จุดถัดไป"
             aria-label="จุดถัดไป"
             disabled={isSubmitting || regions.length < 2}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground active:scale-95"
+            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -103,7 +103,7 @@ export function MaskEditorHeaderBar({
             onClick={() => setZoom((prev) => Math.max(0.5, Number((prev - 0.25).toFixed(2))))}
             title="ซูมออก (-)"
             aria-label="ซูมออก"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground"
+            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
@@ -120,7 +120,7 @@ export function MaskEditorHeaderBar({
             onClick={() => setZoom((prev) => Math.min(4.0, Number((prev + 0.25).toFixed(2))))}
             title="ซูมเข้า (+)"
             aria-label="ซูมเข้า"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground"
+            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -129,7 +129,7 @@ export function MaskEditorHeaderBar({
             onClick={resetZoom}
             title="พอดีหน้าจอ (Fit Screen)"
             aria-label="พอดีหน้าจอ"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground"
+            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>

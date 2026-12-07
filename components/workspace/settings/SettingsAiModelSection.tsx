@@ -378,7 +378,7 @@ export function SettingsAiModelSection({
                     value={modelSearch}
                     onChange={(event) => setModelSearch(event.target.value)}
                     placeholder="ค้นหาโมเดล..."
-                    className="w-full rounded-md border border-border bg-background py-2 pl-8 pr-3 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="w-full rounded-md border border-border bg-background py-2 pl-8 pr-3 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 </div>
               </div>
@@ -551,7 +551,7 @@ export function SettingsAiModelSection({
                 }
               }}
               placeholder={DEFAULT_LOCAL_BASE_URL}
-              className="w-full rounded-md border border-surface-hover bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full rounded-md border border-surface-hover bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <input
               id="settings-local-api-key"
@@ -567,7 +567,7 @@ export function SettingsAiModelSection({
                 }
               }}
               placeholder="API Key (เว้นว่างได้สำหรับ Ollama / LM Studio)"
-              className="mt-1.5 w-full rounded-md border border-surface-hover bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+              className="mt-1.5 w-full rounded-md border border-surface-hover bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-muted">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${localStatusView.dot}`} />

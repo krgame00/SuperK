@@ -151,7 +151,7 @@ export function SettingsGlossarySection({
             value={newSource}
             onChange={(e) => setNewSource(e.target.value)}
             placeholder="ชื่อต้นฉบับ (Luffy)"
-            className="w-1/2 rounded border border-surface-hover bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-1/2 rounded border border-surface-hover bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <input
             id="settings-glossary-target"
@@ -160,7 +160,7 @@ export function SettingsGlossarySection({
             value={newTarget}
             onChange={(e) => setNewTarget(e.target.value)}
             placeholder="คำแปล (ลูฟี่)"
-            className="w-1/2 rounded border border-surface-hover bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-1/2 rounded border border-surface-hover bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
         </div>
         <div className="flex gap-1.5">
@@ -171,7 +171,7 @@ export function SettingsGlossarySection({
             value={newNote}
             onChange={(e) => setNewNote(e.target.value)}
             placeholder="คำอธิบายหรือความสัมพันธ์ เช่น เพื่อนร่วมทีม (ไม่บังคับ)"
-            className="flex-1 rounded border border-surface-hover bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="flex-1 rounded border border-surface-hover bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <button
             type="submit"

@@ -304,7 +304,7 @@ export function PageViewer({
           role="region"
           aria-label="พื้นที่เลื่อนอ่านมังงะ"
           tabIndex={0}
-          className="relative w-full h-full min-h-0 overflow-auto scroll-smooth focus:outline-none"
+          className="relative w-full h-full min-h-0 overflow-auto scroll-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-inset"
         >
           <div
             className={`relative mx-auto ${

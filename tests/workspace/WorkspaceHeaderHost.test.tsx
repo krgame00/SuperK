@@ -301,7 +301,7 @@ describe("WorkspaceHeaderHost", () => {
 
     const oneClickBtn = screen.getByRole("button", { name: /One-Click Complete Project/i });
     expect(oneClickBtn).toBeInTheDocument();
-    expect(oneClickBtn).toHaveTextContent("⚡ จบทั้งเล่ม");
+    expect(oneClickBtn).toHaveTextContent("จบทั้งเล่ม");
     expect(oneClickBtn).toHaveTextContent("2");
 
     fireEvent.click(oneClickBtn);

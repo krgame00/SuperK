@@ -140,7 +140,7 @@ export function TextLayerCanvas({
                 onChange={(e) => onChange(layer.id, { text: e.target.value })}
                 onFocus={() => onSelect(layer.id)}
                 style={styleObj}
-                className="w-full h-full resize-none bg-transparent outline-none p-1 block overflow-hidden font-inherit"
+                className="w-full h-full resize-none bg-transparent outline-none focus-visible:ring-1 focus-visible:ring-primary/60 p-1 block overflow-hidden font-inherit"
                 autoFocus
               />
             ) : (

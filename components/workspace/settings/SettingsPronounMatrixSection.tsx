@@ -106,7 +106,7 @@ export function SettingsPronounMatrixSection({
             value={pronounFilter}
             onChange={(e) => setPronounFilter(e.target.value)}
             placeholder="ค้นหาตามชื่อตัวละครหรือสรรพนาม..."
-            className="w-full rounded border border-surface-hover bg-background/60 py-1 pl-7 pr-2 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="w-full rounded border border-surface-hover bg-background/60 py-1 pl-7 pr-2 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
         </div>
       )}
@@ -170,7 +170,7 @@ export function SettingsPronounMatrixSection({
             value={pronounSpeaker}
             onChange={(e) => setPronounSpeaker(e.target.value)}
             placeholder="ผู้พูด (เช่น นารูโตะ)"
-            className="rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <input
             id="settings-pronoun-listener"
@@ -179,7 +179,7 @@ export function SettingsPronounMatrixSection({
             value={pronounListener}
             onChange={(e) => setPronounListener(e.target.value)}
             placeholder="ผู้ฟัง (เช่น ซาสึเกะ)"
-            className="rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
         </div>
 
@@ -191,7 +191,7 @@ export function SettingsPronounMatrixSection({
             value={pronounFirstPerson}
             onChange={(e) => setPronounFirstPerson(e.target.value)}
             placeholder="แทนตัวเอง (เช่น ฉัน, ข้า, เรา)"
-            className="rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <input
             id="settings-pronoun-second"
@@ -200,7 +200,7 @@ export function SettingsPronounMatrixSection({
             value={pronounSecondPerson}
             onChange={(e) => setPronounSecondPerson(e.target.value)}
             placeholder="เรียกอีกฝ่าย (เช่น นาย, แก, เจ้า)"
-            className="rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
         </div>
 
@@ -212,7 +212,7 @@ export function SettingsPronounMatrixSection({
             value={pronounNote}
             onChange={(e) => setPronounNote(e.target.value)}
             placeholder="โทน / หมายเหตุ (เช่น เพื่อนสนิทกึ่งคู่แข่ง, สุภาพมาก)"
-            className="flex-1 rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="flex-1 rounded border border-surface-hover bg-background/60 px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <button
             type="submit"

@@ -16,10 +16,10 @@
   --ink: oklch(0.98 0 0); /* Crisp white */
   --muted: oklch(0.65 0 0); /* Secondary text */
   
-  /* Brand (Seed: 356.8 - Pure Red) */
-  --primary: oklch(0.65 0.18 356.8); /* Elegant deep red */
-  --primary-hover: oklch(0.70 0.18 356.8);
-  --primary-content: oklch(0.98 0 0); /* White text on primary */
+  /* Brand (SuperK Crimson-Magenta — WCAG AA >= 5.0:1 with --primary-content) */
+  --primary: oklch(0.55 0.22 352);
+  --primary-hover: oklch(0.60 0.22 352);
+  --primary-content: oklch(0.99 0 0); /* Pure crisp white */
   
   /* Accent */
   --accent: oklch(0.85 0.05 200); /* Desaturated cool blue for subtle contrast */
@@ -45,9 +45,12 @@
 - **Motion**: Instant or very snappy transitions (150ms ease-out) for hover states. No bouncy or elastic animations.
 
 ## Anti-patterns Avoided
-- No glassmorphism as a default.
-- No heavy drop shadows on cards.
-- No "cream/warm" background tint.
+- No glassmorphism (`backdrop-blur`) as a default on toolbars or floating panels.
+- No heavy drop shadows (`shadow-xl` / `shadow-2xl`) on cards or panels.
+- No "cream/warm" or cool-slate tint on dark surfaces (keep chroma `0`).
+- No multi-color gradients, `Sparkles` + emoji combos, or raw emojis in UI chrome (use `lucide-react` icons exclusively).
+- Single Primary CTA per viewport bar: never place two competing high-saturation primary buttons side by side.
+- No persistent `animate-ping` dots competing with the manga canvas.
 
 ## Demo & Mockup Imagery
 - **Approved asset only**: Mockups, design deliverables, and screenshots for notes/PRs use the demo page at `public/demo/page.*`. Never source pages from `public/translated_finish_firefly/`, user libraries, or test fixtures. They contain adult content.

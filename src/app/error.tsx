@@ -50,7 +50,7 @@ export default function ErrorPage({
     .join("\n");
 
   return (
-    <main className="min-h-screen bg-background text-foreground flex items-center justify-center p-6 font-sans">
+    <main className="min-h-dvh bg-background text-foreground flex items-center justify-center p-6 font-sans">
       <section
         role="alert"
         aria-labelledby="error-page-title"

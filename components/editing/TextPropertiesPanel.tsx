@@ -8,12 +8,12 @@ import {
   Bold,
   Copy,
   Italic,
-  Sparkles,
   Trash2,
   Type,
   Upload,
   User,
   X,
+  Zap,
 } from "lucide-react";
 import type { TextLayer } from "@/lib/editing/commands";
 import {
@@ -164,7 +164,7 @@ export function TextPropertiesPanel({
           value={layer.speaker ?? ""}
           onChange={(e) => onChange({ speaker: e.target.value, speakerConfirmed: true })}
           placeholder="เช่น พระเอก, นางเอก, ซาโตรุ..."
-          className="bg-background border border-surface-hover rounded-md px-2 py-1 text-xs text-foreground placeholder:text-muted/50 focus:border-primary outline-none"
+          className="bg-background border border-surface-hover rounded-md px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:border-primary outline-none"
         />
       </div>
 
@@ -296,7 +296,7 @@ export function TextPropertiesPanel({
               }}
               className="bg-background border border-surface-hover rounded-md px-2 py-1 text-xs focus:border-primary outline-none"
             >
-              <optgroup label="🎨 แบบอักษรมังงะมาตรฐาน">
+              <optgroup label="แบบอักษรมังงะมาตรฐาน">
                 {BUILTIN_MANGA_FONTS.map((f) => (
                   <option key={f.id} value={f.cssValue}>
                     {f.label}
@@ -304,7 +304,7 @@ export function TextPropertiesPanel({
                 ))}
               </optgroup>
               {customFonts.length > 0 && (
-                <optgroup label="⭐ ฟอนต์ของคุณ (Custom Fonts)">
+                <optgroup label="ฟอนต์ของคุณ (Custom Fonts)">
                   {customFonts.map((cf) => (
                     <option key={cf.id} value={cf.cssValue}>
                       {cf.familyName}
@@ -324,8 +324,8 @@ export function TextPropertiesPanel({
               title="คำนวณและปรับขนาดฟอนต์ให้พอดีรูปทรงบอลลูนอัตโนมัติ (Contour Auto-Fit)"
               className="flex items-center justify-center gap-1.5 w-full py-1.5 px-2 rounded-lg border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>⚡ ปรับพอดีบอลลูน (Auto Fit)</span>
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>ปรับพอดีบอลลูน (Auto Fit)</span>
             </button>
           )}
 

@@ -112,7 +112,7 @@ export function SettingsWhitelistAndSfxSection({
             value={newCustomToken}
             onChange={(e) => setNewCustomToken(e.target.value)}
             placeholder="เช่น AV, NTR, Vivi"
-            className="flex-1 rounded border border-surface-hover bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+            className="flex-1 rounded border border-surface-hover bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted/80 focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <button
             type="submit"

@@ -508,7 +508,7 @@ export function SettingsSystemAndExportSection({
               readOnly
               aria-label="Pairing Token สำหรับ Chrome Extension"
               value={pairingToken || "กำลังโหลด..."}
-              className="w-full rounded bg-background px-2.5 py-1 text-xs font-mono text-muted select-all border border-surface-hover focus:outline-none"
+              className="w-full rounded bg-background px-2.5 py-1 text-xs font-mono text-muted select-all border border-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:border-primary"
             />
             <button
               type="button"

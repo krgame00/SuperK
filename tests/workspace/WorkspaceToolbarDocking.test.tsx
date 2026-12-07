@@ -123,7 +123,7 @@ describe("Workspace Toolbar Docking and Collapse", () => {
     render(<WorkspacePage />);
 
     // Restore session
-    const restoreBtn = await screen.findByText("📂 คืนค่างานเดิม");
+    const restoreBtn = await screen.findByText("คืนค่างานเดิม");
     fireEvent.click(restoreBtn);
 
     // Initial state: full toolbar is shown
@@ -160,7 +160,7 @@ describe("Workspace Toolbar Docking and Collapse", () => {
     render(<WorkspacePage />);
 
     // Restore session
-    const restoreBtn = await screen.findByText("📂 คืนค่างานเดิม");
+    const restoreBtn = await screen.findByText("คืนค่างานเดิม");
     fireEvent.click(restoreBtn);
 
     const toolbar = await screen.findByRole("region", { name: "Cleaning toolbar" });

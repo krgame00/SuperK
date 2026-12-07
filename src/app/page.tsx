@@ -20,7 +20,7 @@ export default function WorkspacePage() {
 
   return (
     <div
-      className="min-h-screen bg-background text-foreground flex flex-col font-sans"
+      className="min-h-dvh bg-background text-foreground flex flex-col font-sans"
       onDragOver={rootProps.onDragOver}
       onDragLeave={rootProps.onDragLeave}
       onDrop={rootProps.onDrop}

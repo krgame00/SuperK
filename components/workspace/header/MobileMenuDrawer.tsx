@@ -17,6 +17,7 @@ import {
   Settings,
   Sparkles,
   Undo2,
+  Zap,
 } from "lucide-react";
 import type { WorkspaceHeaderHostProps } from "./types";
 import { normalizePageExportSource } from "@/lib/export/pageSource";
@@ -146,7 +147,7 @@ export function MobileMenuDrawer({
                   </div>
                   <div className="w-full h-2 bg-surface rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-primary to-primary/60 rounded-full transition-[width] duration-200 ease-out"
+                      className="h-full bg-primary rounded-full transition-[width] duration-200 ease-out"
                       style={{
                         width: translateAllProgress
                           ? `${(translateAllProgress.current / translateAllProgress.total) * 100}%`
@@ -190,7 +191,7 @@ export function MobileMenuDrawer({
                       onCloseMobileMenu();
                     }}
                     disabled={operationBusy || !currentPageUrl}
-                    className="w-full bg-gradient-to-r from-primary/20 to-primary/10 text-primary hover:from-primary/30 hover:to-primary/20 disabled:opacity-50 px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-150 border border-primary/20"
+                    className="w-full bg-surface hover:bg-surface-hover text-foreground disabled:opacity-50 px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-colors duration-150 border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <Sparkles className="w-5 h-5" />
                     <span>แปลหน้านี้ใหม่</span>
@@ -202,11 +203,11 @@ export function MobileMenuDrawer({
                       onCloseMobileMenu();
                     }}
                     disabled={operationBusy || pages.length === 0}
-                    className="w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-white font-semibold disabled:opacity-50 px-4 py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                    className="w-full bg-primary hover:bg-primary-hover text-primary-content font-semibold disabled:opacity-50 px-4 py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     aria-label={`One-Click Complete Project แปลทั้งเล่ม ${pages.length} หน้า`}
                   >
-                    <Sparkles className="w-4 h-4" />
-                    <span>⚡ จบทั้งเล่มในคลิกเดียว ({pages.length} หน้า)</span>
+                    <Zap className="w-4 h-4" aria-hidden="true" />
+                    <span>จบทั้งเล่มในคลิกเดียว ({pages.length} หน้า)</span>
                   </button>
                 </div>
               )}

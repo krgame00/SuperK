@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  AlertCircle,
   ArrowLeftRight,
+  CheckCircle2,
   ChevronDown,
   Eraser,
   ImageOff,
@@ -266,7 +268,7 @@ export function RemnantReviewPanel({
                   <button
                     type="button"
                     disabled={!region || Boolean(busyCandidateId)}
-                    className="rounded bg-[#e61972] hover:bg-[#d01564] px-2 py-1 text-white text-xs disabled:opacity-40 cursor-pointer"
+                    className="rounded bg-primary hover:bg-primary-hover px-2 py-1 text-primary-content text-xs disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     onClick={async () => {
                       if (!region || busyCandidateId) return;
                       setBusyCandidateId(candidate.id);
@@ -378,12 +380,12 @@ export function RemnantReviewPanel({
     <div
       role="region"
       aria-label="รายการจุดตรวจข้อความที่เหลือ"
-      className={`fixed ${topPositionClass} z-40 flex flex-col overflow-hidden rounded-2xl transition-[opacity,transform] duration-150 ease-out ${
+      className={`fixed ${topPositionClass} z-40 flex flex-col overflow-hidden rounded-lg transition-[opacity,transform] duration-150 ease-out ${
         effectiveSide === "right" ? "right-3 sm:right-4 origin-top-right" : "left-3 sm:left-4 lg:left-20 origin-top-left"
       } ${
         isCollapsed
-          ? "w-auto max-w-[280px] border border-[#e61972]/50 bg-surface/95 px-3 py-1.5 shadow-lg backdrop-blur-md"
-          : `w-[calc(100%-2rem)] max-w-sm sm:max-w-md md:max-w-[420px] ${maxHeightClass} border border-border/80 bg-surface/95 p-3 text-xs shadow-2xl backdrop-blur-md`
+          ? "w-auto max-w-[280px] border border-primary/50 bg-surface px-3 py-1.5 shadow-sm"
+          : `w-[calc(100%-2rem)] max-w-sm sm:max-w-md md:max-w-[420px] ${maxHeightClass} border border-border bg-surface p-3 text-xs shadow-md`
       }`}
       data-testid="remnant-review-findings"
       data-remnant-side={effectiveSide}
@@ -392,10 +394,7 @@ export function RemnantReviewPanel({
         <div className="flex items-center gap-2 animate-in fade-in zoom-in-95 duration-200 select-none">
           <span className="relative flex h-2.5 w-2.5 items-center justify-center">
             {openCandidates.length > 0 ? (
-              <>
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#e61972] opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#e61972]" />
-              </>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
             ) : (
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
             )}
@@ -429,7 +428,7 @@ export function RemnantReviewPanel({
               className="p-2.5 rounded-xl border border-red-500/40 bg-red-500/10 text-xs flex flex-col gap-1.5"
             >
               <div className="flex items-center justify-between gap-1 font-semibold text-red-400">
-                <span>❌ แปลหน้านี้ไม่สำเร็จ{pageTranslationFailure.code ? ` (${pageTranslationFailure.code})` : ""}</span>
+                <span className="inline-flex items-center gap-1.5"><AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>แปลหน้านี้ไม่สำเร็จ{pageTranslationFailure.code ? ` (${pageTranslationFailure.code})` : ""}</span></span>
                 {onRetryTranslation && (
                   <button
                     type="button"
@@ -458,8 +457,9 @@ export function RemnantReviewPanel({
               data-testid="remnant-translation-success"
               className="px-2.5 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-300 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
             >
-              <span className="font-semibold">
-                ✅ แปลล่าสุด: {pageTranslationSuccess.ladderStep || "full"}
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>แปลล่าสุด: {pageTranslationSuccess.ladderStep || "full"}</span>
               </span>
               {pageTranslationSuccess.model && (
                 <span className="text-muted">· {pageTranslationSuccess.model}</span>
@@ -481,10 +481,7 @@ export function RemnantReviewPanel({
               <div className="flex items-start gap-2 flex-1 min-w-0">
                 <span className="relative flex h-2.5 w-2.5 shrink-0 mt-1">
                   {openCandidates.length > 0 ? (
-                    <>
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#e61972] opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#e61972]" />
-                    </>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary" />
                   ) : (
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                   )}
@@ -751,7 +748,7 @@ export function RemnantReviewPanel({
                                 setBusyAction(null);
                               }
                             }}
-                            className="flex items-center justify-center gap-1 rounded-lg bg-[#e61972] hover:bg-[#d01564] active:bg-[#b81258] px-2 py-1.5 font-semibold text-white text-xs shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                            className="flex items-center justify-center gap-1 rounded-lg bg-primary hover:bg-primary-hover active:bg-primary/80 px-2 py-1.5 font-semibold text-primary-content text-xs shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                           >
                             {busyCandidateId === candidate.id && busyAction === "clean" ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

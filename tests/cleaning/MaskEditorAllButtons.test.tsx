@@ -344,7 +344,7 @@ describe("MaskEditor - All Buttons Comprehensive Verification", () => {
     });
 
     // Fast Inpaint Button
-    const fastInpaintBtn = screen.getByRole("button", { name: "⚡ คลีนทันที" });
+    const fastInpaintBtn = screen.getByRole("button", { name: "คลีนทันที" });
     expect(fastInpaintBtn).not.toBeDisabled();
   });
 

@@ -104,7 +104,7 @@ describe("Workspace Focus Mode Top Bar Toggle", () => {
     render(<WorkspacePage />);
 
     // Click restore session button
-    const restoreBtn = await screen.findByText("📂 คืนค่างานเดิม");
+    const restoreBtn = await screen.findByText("คืนค่างานเดิม");
     fireEvent.click(restoreBtn);
 
     // Wait for session to restore and render the page
