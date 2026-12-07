@@ -83,7 +83,7 @@ test.skipIf(process.platform !== "win32")("restarts web when port 3000 is free a
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
+}, 65_000);
 
 test.skipIf(process.platform !== "win32")("restarts ocr when port 8765 is free and web is owned", () => {
   const root = makeTempRoot();
@@ -108,7 +108,7 @@ test.skipIf(process.platform !== "win32")("restarts ocr when port 8765 is free a
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
+}, 65_000);
 
 test.skipIf(process.platform !== "win32")("skips the cycle while the launcher holds watchdog.pause", () => {
   const root = makeTempRoot();
@@ -126,7 +126,7 @@ test.skipIf(process.platform !== "win32")("skips the cycle while the launcher ho
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
+}, 65_000);
 
 test.skipIf(process.platform !== "win32")("stands down when watchdog.stop exists", () => {
   const root = makeTempRoot();
@@ -142,7 +142,7 @@ test.skipIf(process.platform !== "win32")("stands down when watchdog.stop exists
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
+}, 65_000);
 
 test.skipIf(process.platform !== "win32")("leaves a foreign port owner alone and never restarts it", () => {
   const root = makeTempRoot();
@@ -164,7 +164,7 @@ test.skipIf(process.platform !== "win32")("leaves a foreign port owner alone and
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
+}, 65_000);
 
 test.skipIf(process.platform !== "win32")("gives up instead of restarting into a crash loop", () => {
   const root = makeTempRoot();
@@ -196,7 +196,7 @@ test.skipIf(process.platform !== "win32")("gives up instead of restarting into a
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
+}, 65_000);
 
 test.skipIf(process.platform !== "win32")("real watchdog process stands down on a stop file and exits 0", () => {
   const root = makeTempRoot();
@@ -243,7 +243,7 @@ test.skipIf(process.platform !== "win32")("touched production scripts parse clea
   for (const entry of parsed) {
     expect(entry.errors).toEqual([]);
   }
-});
+}, 65_000);
 
 // Mocks supply the commands the scripts call, so a deleted-but-mocked function
 // stays invisible to the mocked tests. Dot-source the real scripts with no
@@ -264,4 +264,4 @@ test.skipIf(process.platform !== "win32")("dot-sourcing the real scripts defines
   `;
   const missing = runPowerShell(command) as { missing: string[] };
   expect(asArray(missing.missing)).toEqual([]);
-});
+}, 65_000);

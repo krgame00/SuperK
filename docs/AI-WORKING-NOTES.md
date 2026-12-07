@@ -1,5 +1,17 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Batch 1 Hardening (Export PNG Format, Watchdog Test & CI) — 2026-12-07
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-1cf7bb1-pstack-batch1-export-ci-watchdog.patch` across `.github/workflows/ci.yml`, `hooks/useExportOrchestrator.ts`, `lib/export/pageRenderer.ts`, `lib/overlay/exportTranslatedImage.ts`, `lib/translationOverlay.ts`, `tests/export/exportPngFormat.test.ts`, and `tests/scripts/productionWatchdog.test.ts`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint hooks/useExportOrchestrator.ts lib/export/pageRenderer.ts lib/overlay/exportTranslatedImage.ts lib/translationOverlay.ts tests/export/exportPngFormat.test.ts tests/scripts/productionWatchdog.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/export/exportPngFormat.test.ts tests/scripts/productionWatchdog.test.ts tests/workspace/useExportOrchestrator.test.tsx tests/workspace/useExportOrchestratorCharacterization.test.tsx tests/export/exportManager.test.ts`: 5 passed test files, 39 passed tests (`exportPngFormat.test.ts` 2, `exportManager.test.ts` 15, `useExportOrchestrator.test.tsx` 7, `useExportOrchestratorCharacterization.test.tsx` 6, `productionWatchdog.test.ts` 9).
+
 ## Wrap `CleaningToolbar` on Narrow Viewports Without Horizontal Scroll — 2026-12-07
 
 ### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`)

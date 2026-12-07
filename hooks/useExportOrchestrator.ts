@@ -370,6 +370,7 @@ export function useExportOrchestrator({
         textStyleRef,
         getPageSignature,
         getPageTargetLanguage,
+        exportImageFormat: exportImageFormatRef.current,
         setTranslationResult,
       }),
     [

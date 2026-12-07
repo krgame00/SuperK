@@ -27,9 +27,9 @@ import type {
 } from "./overlay/overlayTypes";
 
 export type { TranslatedBubble, OverlayTextStyle, OverlayAdjustment, BubbleProportionalLayout };
-import { downloadTranslatedImage } from "./overlay/exportTranslatedImage";
+import { downloadTranslatedImage, type ExportCanvasMimeType } from "./overlay/exportTranslatedImage";
 
-export { downloadTranslatedImage } from "./overlay/exportTranslatedImage";
+export { downloadTranslatedImage, type ExportCanvasMimeType } from "./overlay/exportTranslatedImage";
 import {
   defaultReviewApiKeyProvider,
   type ReviewApiKeyProvider,
@@ -114,6 +114,7 @@ export interface ApplyTranslationOverlayOptions {
   onBubblesMutated?: () => void;
   targetLanguage?: string;
   reviewApiKeyProvider?: ReviewApiKeyProvider;
+  exportMimeType?: ExportCanvasMimeType;
 }
 
 export function applyTranslationOverlay(options: ApplyTranslationOverlayOptions): Promise<void>;
@@ -159,6 +160,7 @@ export async function applyTranslationOverlay(
     onBubblesMutated,
     targetLanguage = "th",
     reviewApiKeyProvider = defaultReviewApiKeyProvider,
+    exportMimeType = "image/jpeg",
   } = options;
   const effectiveTarget = (targetLanguage && targetLanguage.trim()) || "th";
   const wordWrapLocale = wordWrapLocaleOf(effectiveTarget);
@@ -200,7 +202,7 @@ export async function applyTranslationOverlay(
   if (real.length === 0 && pageImageLayers.length === 0) {
     if (onComplete) {
       setTimeout(() => {
-        const url = downloadTranslatedImage(viewMode, currentPage, "", true, container);
+        const url = downloadTranslatedImage(viewMode, currentPage, "", true, container, exportMimeType);
         if (url) onComplete(url);
       }, 0);
     }
@@ -863,7 +865,7 @@ export async function applyTranslationOverlay(
 
     if (onComplete) {
       setTimeout(() => {
-        const url = downloadTranslatedImage(viewMode, currentPage, "", true, container);
+        const url = downloadTranslatedImage(viewMode, currentPage, "", true, container, exportMimeType);
         if (viewMode === "offscreen") {
           tlContainer.querySelectorAll("canvas").forEach((cvs) => {
             cvs.width = 0;

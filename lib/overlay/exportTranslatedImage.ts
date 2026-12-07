@@ -1,9 +1,12 @@
+export type ExportCanvasMimeType = "image/jpeg" | "image/png" | "image/webp";
+
 export const downloadTranslatedImage = (
   viewMode: "single" | "scroll" | "offscreen",
   currentPage: number,
   defaultFilename = "translated.png",
   returnDataUrl = false,
   containerOverride?: Element,
+  exportMimeType: ExportCanvasMimeType = "image/jpeg",
 ) => {
   let container: Element | null | undefined = containerOverride;
   if (!container && viewMode === "offscreen") {
@@ -96,7 +99,10 @@ export const downloadTranslatedImage = (
   });
 
   try {
-    const dataUrl = exportCanvas.toDataURL("image/jpeg", 0.9);
+    const dataUrl =
+      exportMimeType === "image/png"
+        ? exportCanvas.toDataURL("image/png")
+        : exportCanvas.toDataURL(exportMimeType, 0.9);
     exportCanvas.width = 0;
     exportCanvas.height = 0;
     if (returnDataUrl) return dataUrl;

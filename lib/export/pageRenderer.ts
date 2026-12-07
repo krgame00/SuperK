@@ -21,6 +21,7 @@ import { shouldReuseCachedTranslatedRender } from "@/lib/export/renderFreshness"
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import {
   applyTranslationOverlay,
+  type ExportCanvasMimeType,
   type OverlayTextStyle,
   type TranslatedBubble,
 } from "@/lib/translationOverlay";
@@ -38,7 +39,20 @@ export interface RenderExportPageImageParams {
   textStyleRef: MutableRefObject<OverlayTextStyle | undefined>;
   getPageSignature?: (pageUrl: string) => string;
   getPageTargetLanguage: (pageUrl: string) => string | undefined;
+  exportImageFormat?: ExportImageFormat;
   setTranslationResult: (msg: string | null) => void;
+}
+
+function resolveOverlayExportMimeType(format?: ExportImageFormat): ExportCanvasMimeType {
+  if (format === "png") return "image/png";
+  if (format === "webp") return "image/webp";
+  return "image/jpeg";
+}
+
+function cachedRenderMatchesFormat(cachedUrl: string, mimeType: ExportCanvasMimeType): boolean {
+  if (mimeType === "image/png") return cachedUrl.startsWith("data:image/png");
+  if (mimeType === "image/webp") return cachedUrl.startsWith("data:image/webp");
+  return true;
 }
 
 // The offscreen pair is one shared DOM node, so concurrent export workers must take turns.
@@ -67,15 +81,18 @@ export async function renderExportPageImage({
   textStyleRef,
   getPageSignature,
   getPageTargetLanguage,
+  exportImageFormat,
   setTranslationResult,
 }: RenderExportPageImageParams): Promise<string | null> {
   if (hasUnconfirmedReviewPage(pagesToRender, index)) {
     throw new Error("กรุณาตรวจหลักฐานหน้านี้ใหม่ เลือกต้นฉบับ หรือข้ามหน้า");
   }
+  const overlayExportMimeType = resolveOverlayExportMimeType(exportImageFormat);
   const beforeSignature = exportInputSignature(pageUrl);
   const cachedRender = translatedImageCache.get(pageUrl);
   if (
     cachedRender &&
+    cachedRenderMatchesFormat(cachedRender, overlayExportMimeType) &&
     shouldReuseCachedTranslatedRender(dirtyExportPages.has(pageUrl)) &&
     beforeSignature === exportInputSignature(pageUrl) &&
     typeof process !== "undefined" &&
@@ -151,12 +168,12 @@ export async function renderExportPageImage({
             const megapixels =
               ((offscreenImg.naturalWidth || 1000) * (offscreenImg.naturalHeight || 1000)) / 1_000_000;
             armWatchdog(Math.max(10_000, Math.min(30_000, 2_000 + Math.round(megapixels * 1_000))));
-            const overlayRun = applyTranslationOverlay(
-              bubbles ?? [],
-              "offscreen",
-              -1,
-              () => {},
-              (renderedUrl) => {
+            const overlayRun = applyTranslationOverlay({
+              bubbles: bubbles ?? [],
+              viewMode: "offscreen",
+              currentPage: -1,
+              setTranslationResult: () => {},
+              onComplete: (renderedUrl) => {
                 if (settled) return;
                 const approxBytes = Math.round(renderedUrl.length * 0.75);
                 if (
@@ -172,12 +189,11 @@ export async function renderExportPageImage({
                 dirtyExportPages.delete(pageUrl);
                 settleResolve(renderedUrl);
               },
-              textStyleRef as unknown as MutableRefObject<OverlayTextStyle>,
-              undefined,
-              pageUrl,
-              undefined,
-              getPageTargetLanguage(pageUrl),
-            );
+              textStyleRef: textStyleRef as unknown as MutableRefObject<OverlayTextStyle>,
+              pageKeyOverride: pageUrl,
+              targetLanguage: getPageTargetLanguage(pageUrl),
+              exportMimeType: overlayExportMimeType,
+            });
             // The overlay is async. When it rejects, the callback above never runs,
             // so fail now with the real cause instead of waiting for the watchdog.
             void overlayRun.catch((err) => fail(err instanceof Error ? err.message : String(err)));

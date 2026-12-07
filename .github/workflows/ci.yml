@@ -25,7 +25,7 @@ jobs:
           done
       - name: Guard overlay circular dependencies
         run: |
-          npx madge --circular --extensions ts,tsx lib > madge-report.txt || true
+          npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib > madge-report.txt || true
           if grep -qi "overlay" madge-report.txt; then
             echo "Overlay circular dependency detected!"
             cat madge-report.txt
@@ -34,6 +34,7 @@ jobs:
       - run: npm test
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
+      - run: npm run build
 
   backend:
     name: Backend (pytest + ruff)
