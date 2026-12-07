@@ -57,10 +57,10 @@ export function CleaningToolbar({
       aria-label="เครื่องมือคลีนข้อความ"
       className={
         className ??
-        "relative z-30 flex flex-nowrap w-full max-w-7xl items-center justify-between gap-1.5 sm:gap-2 rounded-lg border border-border bg-surface px-2 sm:px-3 py-1.5 shadow-sm transition-colors duration-150 overflow-x-auto lg:overflow-visible scrollbar-none"
+        "relative z-30 flex flex-wrap w-full max-w-7xl items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 rounded-lg border border-border bg-surface px-2 sm:px-3 py-1.5 shadow-sm transition-colors duration-150"
       }
     >
-      <div className="flex flex-nowrap min-w-0 items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex flex-wrap min-w-0 items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={onClean}
@@ -74,8 +74,8 @@ export function CleaningToolbar({
           ) : (
             <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span className="hidden sm:inline">คลีนข้อความ</span>
-          <span className="sm:hidden">คลีน</span>
+          <span className="hidden lg:inline">คลีนข้อความ</span>
+          <span className="lg:hidden">คลีน</span>
         </button>
         {progress && (
           <p className="text-xs font-medium text-foreground flex items-center gap-1.5 bg-surface-hover/80 px-2 py-0.5 rounded-md shrink-0" aria-live="polite">
@@ -110,13 +110,13 @@ export function CleaningToolbar({
           </p>
         )}
         {children && (
-          <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 border-l border-border/80 pl-1.5 sm:pl-2 shrink-0">
+          <div className="flex flex-wrap min-w-0 items-center gap-1.5 sm:gap-2 border-l border-border/80 pl-1.5 sm:pl-2">
             {children}
           </div>
         )}
       </div>
 
-      <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 ml-auto">
         <div
           className="inline-flex items-center gap-0.5 sm:gap-1 rounded-lg bg-background/90 p-0.5 sm:p-1 border border-border/80 shrink-0"
           role="tablist"
@@ -180,8 +180,8 @@ export function CleaningToolbar({
           className="inline-flex h-7.5 sm:h-8 items-center gap-1 sm:gap-1.5 rounded-lg border border-border/80 bg-surface px-2 sm:px-3 text-xs font-medium text-foreground transition-[color,background-color,border-color,transform] duration-150 hover:bg-surface-hover hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-35 shrink-0"
         >
           <Brush className="h-3.5 w-3.5 text-muted shrink-0" aria-hidden="true" />
-          <span className="hidden md:inline">แก้ Mask</span>
-          <span className="md:hidden">Mask</span>
+          <span className="hidden lg:inline">แก้ Mask</span>
+          <span className="lg:hidden">Mask</span>
         </button>
 
         {(onTogglePosition || onCollapse) && (

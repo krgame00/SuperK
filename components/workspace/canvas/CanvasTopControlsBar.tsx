@@ -247,17 +247,17 @@ export function CanvasTopControlsBar({
               position={toolbarPosition}
               onTogglePosition={onToggleToolbarPosition}
               onCollapse={onToggleToolbarCollapsed}
-              className="relative z-30 flex flex-nowrap w-full items-center justify-between gap-1.5 sm:gap-2 rounded-xl border border-border/80 bg-surface/90 px-2 sm:px-3 py-1.5 shadow-xl backdrop-blur-md transition-all overflow-x-auto lg:overflow-visible scrollbar-none"
+              className="relative z-30 flex flex-wrap w-full items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 rounded-xl border border-border/80 bg-surface/90 px-2 sm:px-3 py-1.5 shadow-xl backdrop-blur-md transition-all"
             >
               {activePage && (
-                <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 text-xs shrink-0 select-none">
+                <div className="flex flex-wrap min-w-0 items-center gap-1.5 sm:gap-2 text-xs select-none">
                   <label className="flex flex-nowrap items-center gap-1.5 sm:gap-2 text-xs shrink-0 select-none">
                     <span className="sr-only">
                       หน้า {currentPage + 1} · ส่งออกหน้านี้เป็น
                     </span>
                     <span
                       aria-hidden="true"
-                      className="font-medium text-foreground/70 whitespace-nowrap hidden sm:inline text-xs"
+                      className="font-medium text-foreground/70 whitespace-nowrap hidden lg:inline text-xs"
                     >
                       ส่งออก:
                     </span>

@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Wrap `CleaningToolbar` on Narrow Viewports Without Horizontal Scroll — 2026-12-07
+
+### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Replaced `flex-nowrap overflow-x-auto lg:overflow-visible scrollbar-none` with `flex-wrap` in both `components/cleaning/CleaningToolbar.tsx` and its caller override in `components/workspace/canvas/CanvasTopControlsBar.tsx` so narrow viewports wrap controls cleanly instead of showing a horizontal scrollbar.
+   - Compacted labels under `lg:` (`คลีน`, `Mask`, and hiding the visual `ส่งออก:` prefix while keeping `sr-only`) so medium viewports still fit on a single row.
+   - Added a regression test in `tests/cleaning/CleaningToolbar.test.tsx` asserting `flex-wrap` and no `overflow-x-auto` / `flex-nowrap`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint components/cleaning/CleaningToolbar.tsx components/workspace/canvas/CanvasTopControlsBar.tsx tests/cleaning/CleaningToolbar.test.tsx`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/cleaning/CleaningToolbar.test.tsx tests/cleaning/CleaningToolbar.layers.test.tsx tests/workspace/WorkspaceToolbarDocking.test.tsx tests/workspace/WorkspaceFocusToolbar.test.tsx`: 4 passed test files, 13 passed tests (`CleaningToolbar.test.tsx` 7, `CleaningToolbar.layers.test.tsx` 3, `WorkspaceFocusToolbar.test.tsx` 1, `WorkspaceToolbarDocking.test.tsx` 2).
+
 ## Hallmark UI Polish v2 (Design Tokens, Inter Font & A11y) — 2026-12-07
 
 ### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`)

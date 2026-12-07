@@ -150,3 +150,21 @@ test("displays queue position and elapsed wait time when queued", () => {
   expect(screen.getByText("คิวที่ 2 • รอ 4:12")).toBeTruthy();
 });
 
+test("wraps controls instead of using horizontal overflow scrolling", () => {
+  render(
+    <CleaningToolbar
+      hasPage
+      hasResult
+      hasTranslated
+      layer="clean"
+      onClean={vi.fn()}
+      onEditMask={vi.fn()}
+      onLayerChange={vi.fn()}
+    />,
+  );
+  const toolbar = screen.getByRole("region", { name: "เครื่องมือคลีนข้อความ" });
+  expect(toolbar.className).toContain("flex-wrap");
+  expect(toolbar.className).not.toContain("overflow-x-auto");
+  expect(toolbar.className).not.toContain("flex-nowrap");
+});
+
