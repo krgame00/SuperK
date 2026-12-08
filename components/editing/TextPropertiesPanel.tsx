@@ -13,8 +13,10 @@ import {
   Upload,
   User,
   X,
+  WrapText,
   Zap,
 } from "lucide-react";
+import { stripManualLineBreaks } from "@/lib/overlay/smartLineBalance";
 import type { TextLayer } from "@/lib/editing/commands";
 import {
   TYPOGRAPHY_PRESETS,
@@ -372,6 +374,58 @@ export function TextPropertiesPanel({
                 className="w-12 bg-background border border-surface-hover rounded px-1.5 py-0.5 text-center text-xs"
               />
             </div>
+          </div>
+
+          {/* Smart Line-Break Controls (1-click Width Step & Auto-Reflow) */}
+          <div className="flex flex-col gap-1.5 pt-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted text-[11px] flex items-center gap-1">
+                <WrapText className="w-3 h-3" aria-hidden="true" />
+                <span>จัดบรรทัด</span>
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentW = Math.max(60, Math.round(layer.width || 160));
+                    const nextWidth = Math.max(60, Math.round(currentW * 0.88));
+                    const deltaX = Math.round((currentW - nextWidth) / 2);
+                    onChange({ width: nextWidth, x: Math.max(0, Math.round((layer.x || 0) + deltaX)) });
+                  }}
+                  aria-label="แคบลง (เพิ่มบรรทัด)"
+                  title="ลดความกว้างกรอบเพื่อให้ตัดบรรทัดมากขึ้น"
+                  className="h-8 px-2 rounded-lg border border-surface-hover bg-background hover:bg-surface-hover text-[11px] font-medium text-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                >
+                  แคบลง
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentW = Math.max(60, Math.round(layer.width || 160));
+                    const nextWidth = Math.min(1200, Math.round(currentW * 1.14));
+                    const deltaX = Math.round((currentW - nextWidth) / 2);
+                    onChange({ width: nextWidth, x: Math.max(0, Math.round((layer.x || 0) + deltaX)) });
+                  }}
+                  aria-label="กว้างขึ้น (ลดบรรทัด)"
+                  title="เพิ่มความกว้างกรอบเพื่อให้จำนวนบรรทัดลดลง"
+                  className="h-8 px-2 rounded-lg border border-surface-hover bg-background hover:bg-surface-hover text-[11px] font-medium text-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                >
+                  กว้างขึ้น
+                </button>
+              </div>
+            </div>
+            {layer.text.includes("\n") && (
+              <button
+                type="button"
+                onClick={() => onChange({ text: stripManualLineBreaks(layer.text) })}
+                aria-label="ล้างการเว้นบรรทัดเองแล้วจัดอัตโนมัติ"
+                title="ลบ Enter ที่เว้นเองเพื่อให้ระบบแบ่งบรรทัดสมดุลอัตโนมัติตามทรงบอลลูน"
+                className="flex items-center justify-center gap-1.5 w-full h-8 px-2 rounded-lg border border-surface-hover bg-background hover:bg-surface-hover text-[11px] font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+              >
+                <WrapText className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                <span>จัดบรรทัดอัตโนมัติ (ล้าง Enter)</span>
+              </button>
+            )}
           </div>
 
           {/* Alignment & Style Buttons */}

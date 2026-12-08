@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Geometry-Preserving Multi-Language Smart Line Balance (v3) — 2026-12-08
+
+### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-5c4f8b5-pstack-smart-line-balance-v3.patch` (`lib/overlay/smartLineBalance.ts`, `lib/overlay/bubbleTextFit.ts`, `components/editing/TextPropertiesPanel.tsx`, `tests/unit/smartLineBalance.test.ts`).
+   - Greedy wrapping determines exact line count `K` first, then `balanceWrappedLines` balances lines under `exactLines = K` and strict `w <= allowedW` (falling back to greedy when an unbreakable token exceeds `allowedW`), with multi-language glue-rule protection and a `TextPropertiesPanel` toggle.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint lib/overlay/smartLineBalance.ts lib/overlay/bubbleTextFit.ts components/editing/TextPropertiesPanel.tsx tests/unit/smartLineBalance.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/unit/fitBubbleCharacterization.test.ts tests/unit/smartLineBalance.test.ts tests/unit/ovalTextFitting.test.ts tests/unit/textFitting.test.ts tests/editing/TextPropertiesPanel.test.tsx`: 5 passed test files, 67 passed tests, 1 pre-existing skipped (`smartLineBalance.test.ts` 6, `textFitting.test.ts` 4, `fitBubbleCharacterization.test.ts` 29 passed + 1 skipped, `ovalTextFitting.test.ts` 18, `TextPropertiesPanel.test.tsx` 10).
+
 ## Restore `overflow-visible` on `CleaningToolbar` & Align Workflow Overlay Mocks — 2026-12-07
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

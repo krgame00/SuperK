@@ -11,6 +11,9 @@ import {
   type FixedFontWidthResult,
 } from "../textBoxWidthLayout";
 import { fitTextToBubbleContour } from "../typeset/BubbleTypesetEngine";
+import { balanceWrappedLines, stripManualLineBreaks } from "./smartLineBalance";
+
+export { stripManualLineBreaks };
 
 export interface BubbleTextFit {
   fontSize: number;
@@ -150,6 +153,20 @@ export const wrapTextForBubble = (
     bestLines = lines;
     if (lines.length * lineH <= maxH * 1.15) {
       break;
+    }
+  }
+
+  if (bestLines.length >= 2) {
+    const dpResult = balanceWrappedLines(
+      wds,
+      bestLines.length,
+      getLineMaxW,
+      measureFn,
+      effectiveIsOval,
+      locale,
+    );
+    if (dpResult && dpResult.lines.length === bestLines.length) {
+      return dpResult.lines;
     }
   }
 
