@@ -289,7 +289,11 @@ export const wireBubbleSelectionAndMove = (deps: BubbleSelectionMoveDeps): {
         (b as { fontFamily?: string }).fontFamily = updates.fontFamily;
       }
       if (typeof updates.fontSize === "number" && updates.fontSize > 0) {
-        b.targetFontSize = updates.fontSize;
+        const currentStyle = textStyleRef?.current || ts;
+        const globalMult = currentStyle.fontSizeMultiplier || 1.0;
+        b.fontSizeMultiplier = 1.0;
+        b.targetFontSize = globalMult > 0 ? updates.fontSize / globalMult : updates.fontSize;
+        b.sourceSizing = manualSourceSizing(b.sourceSizing, b.box);
       }
       if (typeof updates.isBold === "boolean") {
         (b as { isBold?: boolean }).isBold = updates.isBold;

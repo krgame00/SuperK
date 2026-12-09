@@ -97,8 +97,12 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
     handle.title = title;
     const handleSize = size || 36;
     const handleZIndex = id === "scale" ? 54 : id === "rotate" ? 53 : id === "move" ? 52 : 51;
+    const defaultHandleTransition = "opacity 120ms ease, box-shadow 120ms ease, filter 120ms ease, transform 120ms ease";
+    const restoreHandleTransition = () => {
+      handle.style.transition = defaultHandleTransition;
+    };
     handle.dataset.baseTranslate = "translate(-50%, -50%)";
-    handle.style.cssText = `position:absolute; box-sizing:border-box; width:${handleSize}px; height:${handleSize}px; background:#ffffff; border:2.5px solid var(--primary, #f43f5e); border-radius:50%; z-index:${handleZIndex}; opacity:0; pointer-events:none; display:flex; align-items:center; justify-content:center; color:var(--primary, #f43f5e); cursor:${cursor}; box-shadow:0 3px 10px rgba(0,0,0,0.35); transition:opacity 120ms ease, box-shadow 120ms ease, filter 120ms ease, transform 120ms ease; touch-action:none; user-select:none; transform:translate(-50%, -50%) scale(1);`;
+    handle.style.cssText = `position:absolute; box-sizing:border-box; width:${handleSize}px; height:${handleSize}px; background:#ffffff; border:2.5px solid var(--primary, #f43f5e); border-radius:50%; z-index:${handleZIndex}; opacity:0; pointer-events:none; display:flex; align-items:center; justify-content:center; color:var(--primary, #f43f5e); cursor:${cursor}; box-shadow:0 3px 10px rgba(0,0,0,0.35); transition:${defaultHandleTransition}; touch-action:none; user-select:none; transform:translate(-50%, -50%) scale(1);`;
     handle.innerHTML = icon;
 
     handle.addEventListener('mouseenter', () => {
@@ -172,6 +176,7 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
     };
 
     handle.addEventListener('pointerdown', (e) => {
+      handle.style.transition = 'none';
       widthDragDidMove = false;
       handleDidMove = false;
       lastAppliedPreviewPointer = null;
@@ -225,8 +230,6 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
           );
           rDragInitBx = snugX;
           rDragInitBw = snugW;
-          state.currentBx = snugX;
-          state.currentBw = snugW;
         }
         if (state.currentBy < 0 || state.currentBy + state.currentBh > ih) {
           rDragInitBy = Math.max(0, Math.min(Math.max(0, ih - Math.min(state.currentBh, ih)), state.currentBy));
@@ -476,6 +479,7 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
         && Math.abs(state.currentBw - rInitBw) < .001 && Math.abs(state.currentBh - rInitBh) < .001
         && (b.fontSizeMultiplier ?? 1) === rInitFontMult && b.targetFontSize === rInitTargetFs;
       if ((id === "width" && !widthDragDidMove) || unchangedScale) {
+        restoreHandleTransition();
         state.resizeDragActive = false;
         state.widthSelectionPreview = false;
         state.currentBx = rInitBx;
@@ -491,10 +495,22 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
         updateBubbleFrame();
         return;
       }
+      restoreHandleTransition();
       const wasResizing = state.resizeDragActive;
       state.resizeDragActive = false;
       state.widthSelectionPreview = false;
       if (id === "scale") state.manualMinHeightPx = state.currentBh;
+      if (id === 'scale' && Math.abs((b.fontSizeMultiplier ?? 1) - rInitFontMult) > .000001) {
+        b.sourceSizing = manualSourceSizing(b.sourceSizing, b.box);
+      }
+      if (id === 'scale' || id === 'width') {
+        b.userTextSpace = {
+          owner: 'manual',
+          rect: { x: state.currentBx, y: state.currentBy, width: state.currentBw, height: state.currentBh },
+          imageWidth: iw,
+          imageHeight: ih,
+        };
+      }
       // Re-apply the frame floor once, now that the drag has ended. A
       // corner drag redraws crisply in a single pass: the captured layout
       // is rescaled by the committed drag scale (same lines, float font).
@@ -511,6 +527,12 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
       }
       if (id === "scale") {
         pinScaleAnchor();
+        if (b.userTextSpace) {
+          b.userTextSpace = {
+            ...b.userTextSpace,
+            rect: { x: state.currentBx, y: state.currentBy, width: state.currentBw, height: state.currentBh },
+          };
+        }
         updateBubbleFrame();
       }
       if (id === "width" && typeof b.targetFontSize !== "number" && typeof rDragTargetFs === "number") {
@@ -519,8 +541,6 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
       scaleDragSnapshot = null;
       saveAdjustment();
 
-      if (id === 'scale' && Math.abs((b.fontSizeMultiplier ?? 1)-rInitFontMult) > .000001) b.sourceSizing = manualSourceSizing(b.sourceSizing,b.box);
-      if (id === 'scale' || id === 'width') b.userTextSpace = {owner:'manual',rect:{x:state.currentBx,y:state.currentBy,width:state.currentBw,height:state.currentBh},imageWidth:iw,imageHeight:ih};
       const finalUserSpace = b.userTextSpace;
       const finalSizing = b.sourceSizing;
       const finalBx = state.currentBx, finalBy = state.currentBy, finalBw = state.currentBw, finalBh = state.currentBh, finalRot = state.currentRotation;
@@ -585,6 +605,7 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
 
     handle.addEventListener('pointercancel', (e) => {
       e.stopPropagation();
+      restoreHandleTransition();
       cancelPendingWidthPreview();
       try {
         handle.releasePointerCapture(e.pointerId);

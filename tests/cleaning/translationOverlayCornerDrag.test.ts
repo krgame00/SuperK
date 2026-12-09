@@ -505,3 +505,86 @@ test("a width drag invalidates the captured snapshot and recaptures it for the n
   expect(after.lines).not.toEqual(before.lines);
   expect(bubble.layoutAdjustment?.layoutSnapshot).toEqual(after);
 });
+
+describe("resize stutter and jump prevention", () => {
+  test("width handle pointerdown does not shrink an auto-optimized frame before pointermove and disables transition during drag", async () => {
+    const { container, wrapper, chromeRoot } = await renderCornerFixture("Hi", {
+      layoutAdjustment: {
+        bx: 100,
+        by: 100,
+        bw: 200,
+        bh: 120,
+        iw: 1000,
+        ih: 1200,
+        isAutoOptimized: true,
+      },
+    });
+    mockCanvasRect(container);
+    const widthHandle = chromeRoot.querySelector<HTMLElement>('[data-handle-position="e"]')!;
+    widthHandle.setPointerCapture = vi.fn();
+    widthHandle.releasePointerCapture = vi.fn();
+    (widthHandle as unknown as { hasPointerCapture: () => boolean }).hasPointerCapture = () => true;
+
+    const widthBefore = wrapper.style.width;
+    const leftBefore = wrapper.style.left;
+
+    firePointer(widthHandle, "pointerdown", 500, 500);
+    expect(wrapper.style.width).toBe(widthBefore);
+    expect(wrapper.style.left).toBe(leftBefore);
+    expect(widthHandle.style.transition).toBe("none");
+
+    firePointer(widthHandle, "pointerup", 500, 500);
+    expect(widthHandle.style.transition).not.toBe("none");
+  });
+
+  test("scale handle pointerup marks matchedAuto bubble manual before final render so snapshot scale does not snap back", async () => {
+    const { container, bubble, handle } = await renderCornerFixture("ข้อความทดสอบ", {
+      sourceSizing: {
+        mode: "auto",
+        status: "matched",
+        baseFontSizePx: 20,
+        evidence: {
+          regionKey: "100,100,300,400",
+          policyVersion: 1,
+          sourceRevision: "rev-1",
+          quality: "reliable",
+          confidence: 0.9,
+          reason: "ok",
+        },
+      } as unknown as TranslatedBubble["sourceSizing"],
+    });
+    mockCanvasRect(container);
+
+    firePointer(handle, "pointerdown", 500, 500);
+    firePointer(handle, "pointermove", 580, 400);
+    firePointer(handle, "pointerup", 580, 400);
+    await vi.advanceTimersByTimeAsync(32);
+
+    expect(bubble.sourceSizing?.mode).toBe("manual");
+    expect(bubble.userTextSpace?.owner).toBe("manual");
+    expect(bubble.fontSizeMultiplier).toBeGreaterThan(1);
+  });
+
+  test("inspector fontSize update resets stale fontSizeMultiplier and switches sourceSizing to manual", async () => {
+    let selectedBridge: { applyUpdates: (u: Record<string, unknown>) => void; getFontSize: () => number } | null = null;
+    const listener = (e: Event) => {
+      selectedBridge = (e as CustomEvent).detail;
+    };
+    window.addEventListener("superk:bubble-selected", listener);
+    try {
+      const { wrapper, bubble } = await renderCornerFixture("ข้อความ", {
+        fontSizeMultiplier: 1.5,
+      });
+      wrapper.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      expect(selectedBridge).not.toBeNull();
+
+      selectedBridge!.applyUpdates({ fontSize: 18 });
+      expect(bubble.fontSizeMultiplier).toBe(1);
+      expect(bubble.targetFontSize).toBe(18);
+      expect(bubble.sourceSizing?.mode).toBe("manual");
+      expect(selectedBridge!.getFontSize()).toBe(18);
+    } finally {
+      window.removeEventListener("superk:bubble-selected", listener);
+    }
+  });
+});

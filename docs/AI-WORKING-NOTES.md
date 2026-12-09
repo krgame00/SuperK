@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Eliminate Text Resize Jump & Stutter (`width`, `scale`, and Inspector `fontSize`) — 2026-12-09
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-experience-first`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Root causes:
+     1. `width` handle `pointerdown` in `lib/overlay/bubbleResizeHandles.ts` mutated `state.currentBx`/`state.currentBw` to `snugW` before any `pointermove`, making auto-optimized frames shrink/jump on press.
+     2. `scale` handle `pointerup` in `lib/overlay/bubbleResizeHandles.ts` called `renderBubble(...)` before switching `b.sourceSizing` to `manual`, causing `matchedAuto` bubbles to re-wrap/re-constrain for one frame; handles also kept their `120ms` CSS `transition` active during pointer drag.
+     3. `selectedBubbleBridge.applyUpdates({ fontSize })` in `lib/overlay/bubbleMove.ts` set `b.targetFontSize` without resetting `b.fontSizeMultiplier = 1` or switching `b.sourceSizing` to `manual`, causing font-size slider/button edits to multiply by stale `fontSizeMultiplier`.
+   - Fixed all three root causes across `lib/overlay/bubbleResizeHandles.ts` and `lib/overlay/bubbleMove.ts`, and added 3 regression tests in `tests/cleaning/translationOverlayCornerDrag.test.ts`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint lib/overlay/bubbleResizeHandles.ts lib/overlay/bubbleMove.ts tests/cleaning/translationOverlayCornerDrag.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/cleaning/translationOverlayCornerDrag.test.ts tests/cleaning/translationOverlay.test.ts tests/editing/TextPropertiesPanel.test.tsx`: 3 passed test files, 127 passed tests (`translationOverlayCornerDrag.test.ts` 17, `translationOverlay.test.ts` 100, `TextPropertiesPanel.test.tsx` 10).
+
 ## Geometry-Preserving Multi-Language Smart Line Balance (v3) — 2026-12-08
 
 ### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`)
