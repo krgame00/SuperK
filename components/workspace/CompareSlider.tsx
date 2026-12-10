@@ -38,33 +38,46 @@ export function CompareSlider({
   const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const imageStageRef = useRef<HTMLDivElement>(null);
+  const dragRectRef = useRef<{ left: number; width: number } | null>(null);
+  const lastEmittedPosRef = useRef<number | null>(null);
 
   const currentPos = controlledPosition !== undefined ? controlledPosition : internalPosition;
 
+  const measureActiveRect = useCallback((): { left: number; width: number } | null => {
+    const stageRect = imageStageRef.current?.getBoundingClientRect();
+    if (stageRect && stageRect.width > 0) {
+      return { left: stageRect.left, width: stageRect.width };
+    }
+    const containerRect = containerRef.current?.getBoundingClientRect();
+    if (containerRect && containerRect.width > 0) {
+      return { left: containerRect.left, width: containerRect.width };
+    }
+    return null;
+  }, []);
+
   const updatePositionFromClientX = useCallback(
-    (clientX: number) => {
-      const targetElement =
-        imageStageRef.current && imageStageRef.current.getBoundingClientRect().width > 0
-          ? imageStageRef.current
-          : containerRef.current;
-      if (!targetElement) return;
-      const rect = targetElement.getBoundingClientRect();
-      if (rect.width <= 0) return;
+    (clientX: number, cachedRect?: { left: number; width: number } | null) => {
+      const rect = cachedRect ?? measureActiveRect();
+      if (!rect || rect.width <= 0) return;
       const rawPct = ((clientX - rect.left) / rect.width) * 100;
       const clampedPct = Math.max(0, Math.min(100, Math.round(rawPct * 10) / 10));
+      if (lastEmittedPosRef.current === clampedPct) return;
+      lastEmittedPosRef.current = clampedPct;
 
       if (controlledPosition === undefined) {
         setInternalPosition(clampedPct);
       }
       onPositionChange?.(clampedPct);
     },
-    [controlledPosition, onPositionChange],
+    [controlledPosition, measureActiveRect, onPositionChange],
   );
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
       setIsDragging(true);
+      dragRectRef.current = measureActiveRect();
+      lastEmittedPosRef.current = null;
       const target = e.currentTarget as HTMLElement;
       if (typeof target.setPointerCapture === "function") {
         try {
@@ -73,21 +86,23 @@ export function CompareSlider({
           // ignore error in environments without pointer capture support
         }
       }
-      updatePositionFromClientX(e.clientX);
+      updatePositionFromClientX(e.clientX, dragRectRef.current);
     },
-    [updatePositionFromClientX],
+    [measureActiveRect, updatePositionFromClientX],
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!isDragging) return;
-      updatePositionFromClientX(e.clientX);
+      updatePositionFromClientX(e.clientX, dragRectRef.current);
     },
     [isDragging, updatePositionFromClientX],
   );
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      dragRectRef.current = null;
+      lastEmittedPosRef.current = null;
       if (isDragging) {
         setIsDragging(false);
         const target = e.currentTarget as HTMLElement;

@@ -104,6 +104,7 @@ export const openBubbleLiveEditor = (deps: BubbleEditorDeps): void => {
   deps.setActiveEditorPosition(positionEditor);
 
   let isCommitted = false;
+  let isComposing = false;
 
   const commit = (restoreFocus = true) => {
     if (isCommitted) return;
@@ -331,6 +332,7 @@ export const openBubbleLiveEditor = (deps: BubbleEditorDeps): void => {
         reviewApiKeyProvider,
         isBlocked,
       );
+      if (isCommitted || !editor.isConnected) return;
       if (row?.suggestion && typeof row.suggestion === "string" && row.suggestion.trim()) {
         const prevText = currentText;
         b.translationReview = {
@@ -371,7 +373,9 @@ export const openBubbleLiveEditor = (deps: BubbleEditorDeps): void => {
       // Fall back to local smart repair if offline/error
     } finally {
       isRequestingAiSuggestion = false;
-      updateReviewPanel();
+      if (!isCommitted && editor.isConnected) {
+        updateReviewPanel();
+      }
     }
   });
   askAiReview.style.background = "#4f46e5";
@@ -427,13 +431,29 @@ export const openBubbleLiveEditor = (deps: BubbleEditorDeps): void => {
     positionEditor();
   };
 
-  textarea.addEventListener("input", () => {
-    b.t = textarea.value;
-    b.translated = textarea.value;
+  const applyEditorInputPreview = () => {
+    if (isCommitted || !editor.isConnected) return;
     invalidateQualityReview(b);
     updateReviewPanel();
     renderBubble();
     autoGrowEditor();
+  };
+
+  textarea.addEventListener("compositionstart", () => {
+    isComposing = true;
+  });
+  textarea.addEventListener("compositionend", () => {
+    isComposing = false;
+    b.t = textarea.value;
+    b.translated = textarea.value;
+    applyEditorInputPreview();
+  });
+
+  textarea.addEventListener("input", () => {
+    b.t = textarea.value;
+    b.translated = textarea.value;
+    if (isComposing) return;
+    applyEditorInputPreview();
   });
 
   textarea.addEventListener("keydown", (e) => {

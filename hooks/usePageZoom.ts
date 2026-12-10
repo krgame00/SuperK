@@ -127,6 +127,8 @@ export function usePageZoom({
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const pointerHistoryRef = useRef<Array<{ x: number; y: number; time: number }>>([]);
   const inertiaRafRef = useRef<number | null>(null);
+  const panRafRef = useRef<number | null>(null);
+  const pendingPanRef = useRef<{ x: number; y: number } | null>(null);
   const wheelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stopInertia = useCallback(() => {
@@ -142,6 +144,9 @@ export function usePageZoom({
     return () => {
       if (inertiaRafRef.current !== null) {
         cancelAnimationFrame(inertiaRafRef.current);
+      }
+      if (panRafRef.current !== null) {
+        cancelAnimationFrame(panRafRef.current);
       }
       if (wheelTimerRef.current) {
         clearTimeout(wheelTimerRef.current);
@@ -442,6 +447,14 @@ export function usePageZoom({
     [zoomState.scale, fitScale, zoomState.pan, isSpacePressed, stopInertia],
   );
 
+  const cancelPendingPanFrame = useCallback(() => {
+    if (panRafRef.current !== null) {
+      cancelAnimationFrame(panRafRef.current);
+      panRafRef.current = null;
+    }
+    pendingPanRef.current = null;
+  }, []);
+
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
       if (!isPanning || !dragStartRef.current) return;
@@ -455,14 +468,22 @@ export function usePageZoom({
 
       const dx = e.clientX - dragStartRef.current.x;
       const dy = e.clientY - dragStartRef.current.y;
-      const nextPan = {
+      pendingPanRef.current = {
         x: dragStartRef.current.panX + dx,
         y: dragStartRef.current.panY + dy,
       };
-      setZoomState((prev) => ({
-        ...prev,
-        pan: clampPan(nextPan, prev.scale),
-      }));
+      if (panRafRef.current === null) {
+        panRafRef.current = requestAnimationFrame(() => {
+          panRafRef.current = null;
+          const nextPan = pendingPanRef.current;
+          pendingPanRef.current = null;
+          if (!nextPan) return;
+          setZoomState((prev) => ({
+            ...prev,
+            pan: clampPan(nextPan, prev.scale),
+          }));
+        });
+      }
     },
     [isPanning, clampPan],
   );
@@ -470,6 +491,18 @@ export function usePageZoom({
   const handlePointerUp = useCallback(
     (e: React.PointerEvent) => {
       if (isPanning) {
+        if (panRafRef.current !== null) {
+          cancelAnimationFrame(panRafRef.current);
+          panRafRef.current = null;
+        }
+        const finalPendingPan = pendingPanRef.current;
+        pendingPanRef.current = null;
+        if (finalPendingPan) {
+          setZoomState((prev) => ({
+            ...prev,
+            pan: clampPan(finalPendingPan, prev.scale),
+          }));
+        }
         setIsPanning(false);
         dragStartRef.current = null;
         try {
@@ -533,6 +566,7 @@ export function usePageZoom({
   const handlePointerCancel = useCallback(
     (e: React.PointerEvent) => {
       if (isPanning) {
+        cancelPendingPanFrame();
         setIsPanning(false);
         dragStartRef.current = null;
         pointerHistoryRef.current = [];
@@ -544,7 +578,7 @@ export function usePageZoom({
         }
       }
     },
-    [isPanning, stopInertia],
+    [isPanning, stopInertia, cancelPendingPanFrame],
   );
 
   // Double click toggles between Fit and 100%

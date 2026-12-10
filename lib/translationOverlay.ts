@@ -516,6 +516,7 @@ export async function applyTranslationOverlay(
       // re-renders cannot compound it) and whether a resize drag is live.
       let resizeDragActive = false;
       let floorBase: { w: number; h: number } | null = null;
+      let lastSampledRectKey = "";
 
       const saveAdjustment = () => {
         floorBase = { w: currentBw, h: currentBh };
@@ -552,7 +553,9 @@ export async function applyTranslationOverlay(
         };
         saveOverlayAdjustments(all);
 
-        if (img && (img.naturalWidth > 0 || img.width > 0)) {
+        const rectKey = `${Math.round(currentBx)},${Math.round(currentBy)},${Math.round(currentBw)},${Math.round(currentBh)}`;
+        if (rectKey !== lastSampledRectKey && img && (img.naturalWidth > 0 || img.width > 0)) {
+          lastSampledRectKey = rectKey;
           const sample = sampleRectRegion(img, {
             x: currentBx,
             y: currentBy,

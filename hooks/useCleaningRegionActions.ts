@@ -678,7 +678,7 @@ export function useCleaningRegionActions({
           featherBlend: true,
         });
         const cleanUrl = URL.createObjectURL(cleaned);
-        resultsRef.current.set(pageUrl, {
+        replaceResult(pageUrl, {
           ...current,
           cleanBlob: cleaned,
           cleanUrl,
@@ -692,7 +692,7 @@ export function useCleaningRegionActions({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef) have stable identities across renders.
-    [],
+    [replaceResult],
   );
 
   return {

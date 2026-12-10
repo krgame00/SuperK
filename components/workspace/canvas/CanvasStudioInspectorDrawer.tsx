@@ -16,6 +16,7 @@ export interface SelectedBubbleBridge {
   bubble: TranslatedBubble;
   bubbleId: string;
   getFontSize: () => number;
+  getGeometry?: () => { x: number; y: number; width: number; height: number };
   applyUpdates: (updates: Record<string, unknown>) => void;
   deleteBubble: () => void;
   reanalyzeColor: () => void;
@@ -131,10 +132,10 @@ export function CanvasStudioInspectorDrawer({
                   id: selectedBubbleBridge.bubbleId,
                   pageId: activePageUrlKey,
                   text: selectedBubbleBridge.bubble.t ?? selectedBubbleBridge.bubble.translated ?? "",
-                  x: 0,
-                  y: 0,
-                  width: 200,
-                  height: 80,
+                  x: selectedBubbleBridge.getGeometry?.()?.x ?? 0,
+                  y: selectedBubbleBridge.getGeometry?.()?.y ?? 0,
+                  width: selectedBubbleBridge.getGeometry?.()?.width ?? 200,
+                  height: selectedBubbleBridge.getGeometry?.()?.height ?? 80,
                   fontFamily:
                     (selectedBubbleBridge.bubble as { fontFamily?: string }).fontFamily ||
                     "var(--font-manga)",

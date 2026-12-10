@@ -1,5 +1,22 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Overlay UX & Root-Cause Bug Fixes Suite (v2) — 2026-12-10
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-experience-first`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `superk-87b63da-pstack-ux-bugs-and-jank-suite-v2.patch` across 10 files (`components/workspace/CompareSlider.tsx`, `components/workspace/canvas/CanvasStudioInspectorDrawer.tsx`, `hooks/useCleaningRegionActions.ts`, `hooks/usePageZoom.ts`, `lib/overlay/bubbleEditor.ts`, `lib/overlay/bubbleMove.ts`, `lib/overlay/bubbleResizeHandles.ts`, `lib/overlay/interactionTypes.ts`, `lib/translationOverlay.ts`, `tests/cleaning/overlayUxFixes.test.ts`):
+     - Wired real bubble geometry (`getGeometry`), `width`/`x`/`text` updates, and `undoManager.push` snapshots in `CanvasStudioInspectorDrawer.tsx`, `lib/overlay/interactionTypes.ts`, and `lib/overlay/bubbleMove.ts` (removing duplicate `onBubblesMutated` calls).
+     - Guarded `askAiReview` late async responses after editor cancel/detach and added IME `compositionstart`/`compositionend` guarding in `lib/overlay/bubbleEditor.ts`.
+     - Cached active rects during drag in `CompareSlider.tsx` and `lib/overlay/bubbleResizeHandles.ts`, coalesced pan updates via `requestAnimationFrame` in `hooks/usePageZoom.ts`, and guarded unchanged-rect `sampleRectRegion` sampling in `lib/translationOverlay.ts`.
+     - Fixed Blob URL leak/state desync in `hooks/useCleaningRegionActions.ts` (`replaceResult`) and added `lostpointercapture` drag rollback in `lib/overlay/bubbleMove.ts`.
+     - Added `"typecheck": "tsc --noEmit"` script to `package.json`.
+
+2) Verification Evidence:
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0).
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings (exit code 0).
+   - `npm test -- tests/cleaning/overlayUxFixes.test.ts tests/cleaning/translationOverlay.test.ts tests/workspace/CompareSlider.test.tsx tests/workspace/usePageZoom.test.ts tests/workspace/PageZoomToolbar.test.tsx tests/colorMatching/overlaySubtitleStyle.test.ts`: 6 passed test files, 142 passed tests (`overlayUxFixes.test.ts` 2, `translationOverlay.test.ts` 100, `usePageZoom.test.ts` 17, `overlaySubtitleStyle.test.ts` 9, `CompareSlider.test.tsx` 7, `PageZoomToolbar.test.tsx` 7).
+
 ## Eliminate Text Resize Jump & Stutter (`width`, `scale`, and Inspector `fontSize`) — 2026-12-09
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-experience-first`, `principle-prove-it-works`)

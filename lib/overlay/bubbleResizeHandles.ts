@@ -135,6 +135,14 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
     let widthDragDidMove = false;
     let handleDidMove = false;
     let lastAppliedPreviewPointer: { clientX: number; clientY: number } | null = null;
+    let rContainerRect: { width: number; height: number } | null = null;
+    const getContainerDimensions = (): { width: number; height: number } => {
+      if (rContainerRect && rContainerRect.width > 0 && rContainerRect.height > 0) {
+        return rContainerRect;
+      }
+      const rect = tlContainer.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    };
     let scaleAnchor = { x: 0, y: 0 };
     // Proportional layout captured once at corner pointerdown: the drawn
     // bitmap, wrapped lines, font and selection stay frozen for the whole
@@ -277,6 +285,10 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
 
       updateBubbleFrame();
 
+      const containerRect = tlContainer.getBoundingClientRect();
+      rContainerRect = containerRect.width > 0 && containerRect.height > 0
+        ? { width: containerRect.width, height: containerRect.height }
+        : null;
       const bRect = wrapper.getBoundingClientRect();
       rCenterX = bRect.left + bRect.width / 2;
       rCenterY = bRect.top + bRect.height / 2;
@@ -298,7 +310,7 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
       const previousScale = { bx: state.currentBx, by: state.currentBy, bw: state.currentBw, bh: state.currentBh,
         font: b.fontSizeMultiplier, target: b.targetFontSize, minimum: state.manualMinHeightPx };
       let widthLayoutPreview: WidthLayoutPreview | undefined;
-      const rect = tlContainer.getBoundingClientRect();
+      const rect = getContainerDimensions();
       const dx = (clientX - rStartX) * (iw / rect.width);
       const dy = (clientY - rStartY) * (ih / rect.height);
 
@@ -445,7 +457,7 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
       if (e.clientX === rStartX && e.clientY === rStartY && !handleDidMove) return;
       handleDidMove = true;
       if (id === "width") {
-        const rect = tlContainer.getBoundingClientRect();
+        const rect = getContainerDimensions();
         const dx = (e.clientX - rStartX) * (iw / rect.width);
         const widthGeometry = widthGeometryForDrag(dx);
         if (Math.abs(widthGeometry.width - rDragInitBw) < 0.001 && Math.abs(widthGeometry.left - rDragInitBx) < 0.001) return;

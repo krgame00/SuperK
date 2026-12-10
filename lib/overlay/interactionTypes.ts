@@ -14,6 +14,7 @@ export type SelectedBubbleBridge = {
   bubble: TranslatedBubble;
   bubbleId: string;
   getFontSize: () => number;
+  getGeometry?: () => { x: number; y: number; width: number; height: number };
   applyUpdates: (updates: Record<string, unknown>) => void;
   deleteBubble: () => void;
   reanalyzeColor: () => void;
