@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Working-Tree Hygiene (Extension Policy Bundle, Golden JSONs & Playwright `.gitignore`) — 2026-12-15
+
+### Status: VERIFIED WORKING (per principles: `principle-encode-lessons-in-structure`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Committed synced `chrome-extension/policy.js` bundle matching `lib/translation/modelPreference.ts` (`OPENAI_COMPATIBLE_PRESETS`, new vision model names, local `apiKey` support, `splitApiKeySlots` / `joinApiKeySlots`).
+   - Added `/playwright-report/` and `/test-results/` to `.gitignore` so local Playwright outputs stay untracked.
+   - Tracked `ocr-service/tests/golden/page_01.json` through `page_14.json` ground-truth annotation fixtures (images remain gitignored).
+
+2) Verification Evidence:
+   - `npx vitest run tests/translation/modelPreference.test.ts`: 1 passed test file, 26 passed tests.
+   - `ocr-service\.venv\Scripts\python.exe -m pytest ocr-service/tests/test_export_golden_draft.py`: 4 passed.
+   - Validated all 14 `ocr-service/tests/golden/page_*.json` files parse as valid UTF-8 JSON.
+   - `git status -sb`: clean working tree after commit.
+
 ## Break Overlay / ColorMatching Circular Dependencies (`madge` CI Guard) — 2026-12-14
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

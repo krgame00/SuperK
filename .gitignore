@@ -73,6 +73,8 @@ original_content.js.txt
 # Local render and test artifacts
 /EP1_AutoRender/
 /public/test_results/
+/playwright-report/
+/test-results/
 /public/translated_finish_firefly/
 /tools/
 

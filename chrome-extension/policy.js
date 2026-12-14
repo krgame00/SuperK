@@ -993,13 +993,23 @@ function normalizeTranslationPayload(payload, options) {
 },"lib/translation/modelPreference.ts":(module,exports,require)=>{
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AUTO_MODEL_PREFERENCE = void 0;
+exports.AUTO_MODEL_PREFERENCE = exports.OPENAI_COMPATIBLE_PRESETS = void 0;
 exports.isVisionModelName = isVisionModelName;
 exports.normalizeLocalBaseUrl = normalizeLocalBaseUrl;
 exports.parseModelPreference = parseModelPreference;
 exports.modelPreferenceToString = modelPreferenceToString;
 exports.readPersistedModelPreference = readPersistedModelPreference;
 exports.writePersistedModelPreference = writePersistedModelPreference;
+exports.splitApiKeySlots = splitApiKeySlots;
+exports.joinApiKeySlots = joinApiKeySlots;
+exports.OPENAI_COMPATIBLE_PRESETS = [
+    { id: "ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1", requiresApiKey: false, defaultModel: "qwen3-vl:8b" },
+    { id: "lmstudio", label: "LM Studio", baseUrl: "http://127.0.0.1:1234/v1", requiresApiKey: false, defaultModel: "qwen2.5-vl-7b-instruct" },
+    { id: "openrouter", label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", requiresApiKey: true, defaultModel: "google/gemma-4-31b-it:free" },
+    { id: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", requiresApiKey: true, defaultModel: "qwen-3.8-27b" },
+    { id: "mistral", label: "Mistral", baseUrl: "https://api.mistral.ai/v1", requiresApiKey: true, defaultModel: "pixtral-12b-2409" },
+    { id: "nvidia", label: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1", requiresApiKey: true, defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
+];
 exports.AUTO_MODEL_PREFERENCE = { engine: "auto" };
 /**
  * Detects whether a model identifier indicates multimodal / vision capabilities
@@ -1014,7 +1024,13 @@ function isVisionModelName(modelName) {
         lower.includes("vision") ||
         lower.includes("llava") ||
         lower.includes("minicpm-v") ||
-        lower.includes("pixtral"));
+        lower.includes("pixtral") ||
+        lower.includes("gemma-4") ||
+        lower.includes("gemma4") ||
+        lower.includes("gpt-4o") ||
+        lower.includes("grok-4") ||
+        lower.includes("claude-3") ||
+        lower.includes("claude-4"));
 }
 const MODEL_PREFERENCE_STORAGE_KEY = "superk:model-preference";
 /**
@@ -1071,10 +1087,12 @@ function parseModelPreference(raw) {
     }
     if (record.engine === "local") {
         const baseUrl = typeof record.baseUrl === "string" ? record.baseUrl : "";
+        const apiKey = typeof record.apiKey === "string" ? record.apiKey.trim() : "";
         return {
             engine: "local",
             baseUrl: baseUrl.trim() ? normalizeLocalBaseUrl(baseUrl) ?? "" : "",
             model: typeof record.model === "string" ? record.model.trim() : "",
+            ...(apiKey ? { apiKey } : {}),
         };
     }
     return null;
@@ -1114,6 +1132,22 @@ function writePersistedModelPreference(pref, storage) {
         // Quota exceeded or blocked storage: the selection stays alive in memory
         // for this session and simply will not survive a reload.
     }
+}
+function splitApiKeySlots(raw, limit = 10) {
+    const safeLimit = Math.max(1, Math.floor(limit));
+    const values = raw
+        .split(/[,;\n]+/)
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .slice(0, safeLimit);
+    return Array.from({ length: safeLimit }, (_, index) => values[index] ?? "");
+}
+function joinApiKeySlots(values, limit = 10) {
+    return values
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .slice(0, Math.max(1, Math.floor(limit)))
+        .join(",");
 }
 
 },"lib/translation/pageEligibility.ts":(module,exports,require)=>{
