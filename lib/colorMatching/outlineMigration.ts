@@ -1,5 +1,5 @@
 import { normalizeCssColor, type ColorSampleRegion } from "./types";
-import type { TranslatedBubble } from "../translationOverlay";
+import type { TranslatedBubble } from "../overlay/overlayTypes";
 import { colorDistance, extractTextColors } from "./sampleTextColors";
 import { SOURCE_OUTLINE_VERSION } from "./sourceOutlineEvidence";
 

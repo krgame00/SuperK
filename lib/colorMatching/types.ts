@@ -172,5 +172,3 @@ export function createDefaultStyleProfile(source: StyleSource = "global"): TextS
     fallbackReason: source === "global" ? "global" : undefined,
   };
 }
-
-export type { TranslatedBubble } from "@/lib/translationOverlay";

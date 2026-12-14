@@ -1,4 +1,4 @@
-import type { OverlayTextStyle, TranslatedBubble } from "@/lib/translationOverlay";
+import type { OverlayTextStyle, TranslatedBubble } from "@/lib/overlay/overlayTypes";
 import { inferTextStyleCategory } from "./nearbyStyleFallback";
 import { colorDistance } from "./sampleTextColors";
 import {

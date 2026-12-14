@@ -1,4 +1,4 @@
-import type { TranslatedBubble } from "@/lib/translationOverlay";
+import type { TranslatedBubble } from "@/lib/overlay/overlayTypes";
 import { rgbToHex } from "./colorClustering";
 import type {
   ColorSampleRegion,

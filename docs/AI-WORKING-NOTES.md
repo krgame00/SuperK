@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Break Overlay / ColorMatching Circular Dependencies (`madge` CI Guard) — 2026-12-14
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Repointed 5 type-only imports (`TranslatedBubble`, `OverlayTextStyle`) in `lib/colorMatching/` (`adaptiveReadability.ts`, `colorMathAndBwModes.ts`, `nearbyStyleFallback.ts`, `outlineMigration.ts`, `resolveTextStyle.ts`) from `translationOverlay` to leaf `overlay/overlayTypes.ts`, and removed the dead re-export `export type { TranslatedBubble } from "@/lib/translationOverlay"` from `lib/colorMatching/types.ts`.
+   - Removed leftover test artifact `sculta_test_mug.png`.
+
+2) Verification Evidence:
+   - `rg translationOverlay lib/colorMatching`: 0 matches.
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0, 17.14s).
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings (exit code 0, 39.79s).
+   - `npm test -- tests/colorMatching tests/cleaning/overlayUxFixes.test.ts tests/cleaning/translationOverlay.test.ts`: 38 passed test files, 425 passed tests | 1 skipped (exit code 0, 23.84s).
+
 ## Overlay UX & Root-Cause Bug Fixes Suite (v2) — 2026-12-10
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-experience-first`, `principle-prove-it-works`)

@@ -1,4 +1,4 @@
-import type { TranslatedBubble } from "@/lib/translationOverlay";
+import type { TranslatedBubble } from "@/lib/overlay/overlayTypes";
 import { extractTextColors, rgbToHex } from "./sampleTextColors";
 import { inferTextStyleCategory } from "./nearbyStyleFallback";
 import {
