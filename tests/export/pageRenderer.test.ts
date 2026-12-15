@@ -16,13 +16,13 @@ const overlayControl = vi.hoisted(() => ({
 
 vi.mock("@/lib/translationOverlay", () => ({
   // Shaped like the real function: async, so it reports failure by rejecting.
-  applyTranslationOverlay: (
-    bubbles: TranslatedBubble[],
-    _viewMode: "single" | "scroll" | "offscreen",
-    _currentPage: number,
-    _setTranslationResult: (msg: string | null) => void,
-    onComplete?: (dataUrl: string) => void,
-  ): Promise<void> => {
+  applyTranslationOverlay: ({
+    bubbles,
+    onComplete,
+  }: {
+    bubbles: TranslatedBubble[];
+    onComplete?: (dataUrl: string) => void;
+  }): Promise<void> => {
     overlayControl.calls += 1;
     const text = bubbles.map((bubble) => bubble.t ?? "").join("");
     if (text === OVERLAY_THROWN_TEXT) throw new Error(text);

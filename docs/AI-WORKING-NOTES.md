@@ -1,5 +1,17 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Align `pageRenderer.test.ts` `applyTranslationOverlay` Mock Signature — 2026-12-15
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Updated the `applyTranslationOverlay` mock in `tests/export/pageRenderer.test.ts` from positional parameters to the `{ bubbles, onComplete }` options-object signature matching `lib/translationOverlay`.
+
+2) Verification Evidence:
+   - `npx tsc --noEmit`: 0 errors (exit code 0).
+   - `npx eslint tests/export/pageRenderer.test.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/export/pageRenderer.test.ts`: 1 passed test file, 6 passed tests (2.68s).
+
 ## Working-Tree Hygiene (Extension Policy Bundle, Golden JSONs & Playwright `.gitignore`) — 2026-12-15
 
 ### Status: VERIFIED WORKING (per principles: `principle-encode-lessons-in-structure`, `principle-prove-it-works`)
