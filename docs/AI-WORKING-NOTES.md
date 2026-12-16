@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `lib/server/geminiCatalog.ts` Into 4 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (refactor only; dynamic catalog remains EXPERIMENTAL infrastructure, `requestGemini()` production baseline untouched)
+
+1) Changes & Implementation:
+   - Split `lib/server/geminiCatalog.ts` into 4 focused modules while preserving all public exports (`GeminiCatalogManager`, `geminiCatalogManager`, error classes, key pool helpers, types):
+     - `lib/server/geminiCatalog.ts` (`GeminiCatalogManager`, state map, overload state, recovery trials, latency EWMA, persistence queue, barrel re-exports)
+     - `lib/server/geminiCatalogTypes.ts` (types, `GeminiRoutingError`, `GeminiDiscoveryError`, key pool helpers, snapshot helpers)
+     - `lib/server/geminiCatalogDiscovery.ts` (`discoverGeminiModelsForKey`, `discoverGeminiCatalogPool`, `buildBootstrapGeminiCatalog`)
+     - `lib/server/geminiCatalogRouting.ts` (`routesForGeminiModel`, `earliestGeminiRetryAt`, `planGeminiRoutes`, `computeGeminiModelHealth`)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 143.24s (exit code 0).
+
 ## Split `components/cleaning/MaskEditor.tsx` Into 3 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
