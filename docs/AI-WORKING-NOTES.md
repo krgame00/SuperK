@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `chrome-extension/` (`content.js`, `background.js`) & Remove Unused `MobileToolsMenu.tsx` / `zLayers.ts` — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `chrome-extension/content.js` -> moved `createCleanBackgroundLayer`, `resolveBubbleOverlayStyle`, and `attachBubbleShadowDom` into `chrome-extension/content-ui-helpers.js`.
+   - `chrome-extension/background.js` -> extracted `translateImageWithGemini` into `chrome-extension/background-gemini.js` (IIFE, loaded via `importScripts`).
+   - Removed 2 dead-code files with zero production or test callers (`components/workspace/MobileToolsMenu.tsx`, `lib/ui/zLayers.ts`).
+   - Milestone: Zero hand-written source files across TypeScript/React, Python `ocr-service/app`, and `chrome-extension/` have `>= 600` lines.
+
+2) Verification Evidence:
+   - `node scripts/check-extension-globals.mjs`: `PASS — 0 missing files, 0 syntax errors, 0 shared-global collisions.` (8 JS files, 4 manifest execution groups).
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0).
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/chrome-extension tests/extension`: 25 passed test files, 133 passed tests, 9.04s (exit code 0).
+
 ## Split Python `ocr-service/app` Final 2 Files (`>= 600` Lines -> 0 Repo-Wide) — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
