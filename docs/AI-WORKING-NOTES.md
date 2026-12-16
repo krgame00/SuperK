@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `components/workspace/WorkspaceModalsHost.tsx` Into 3 Components — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `components/workspace/WorkspaceModalsHost.tsx` into 3 focused components while preserving `WorkspaceExportPageItem`, `ReviewIssuePoint`, `ReviewIssuePage`, `WorkspaceModalsHostProps`, `WorkspaceModalsHost`, `data-testid`, `aria-label`, and dismissable shortcuts:
+     - `components/workspace/WorkspaceModalsHost.tsx` (central host managing `useDismissable`, 11 modal compositions, and type re-exports)
+     - `components/workspace/WorkspaceExportReviewModal.tsx` (pre-export human review confirmation gate modal and `WorkspaceExportPageItem`)
+     - `components/workspace/WorkspaceTranslationReviewModals.tsx` (`LegacyTargetConfirmModal`, `ActionableReviewListModal`, `TranslateBookConfirmModal`, `ReviewIssuePoint`, `ReviewIssuePage`)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 160.68s (exit code 0).
+
 ## Split `components/workspace/PageViewer.tsx` Into 3 Components — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
