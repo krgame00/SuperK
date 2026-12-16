@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `hooks/useTranslationPageRunner.ts` Into 3 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `hooks/useTranslationPageRunner.ts` into 3 focused modules while preserving `UseTranslationPageRunnerOptions` and `useTranslationPageRunner`:
+     - `hooks/useTranslationPageRunner.ts` (single-page orchestration, Auto-Ladder, optimistic preview, omission recovery, review, telemetry/failure)
+     - `lib/translation/pageRunnerSlicing.ts` (full-page pre-pass, webtoon chunking + parallel `/api/translate`, and `runSlicedPageTranslation`)
+     - `lib/translation/pageRunnerEnhancedRetry.ts` (`retryZeroBubbleEnhancedImage` with contrast/brightness enhancement and WebP/JPEG fallback)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 155.35s (exit code 0).
+
 ## Split `hooks/useTranslation.ts` Into 3 Focused Hooks — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
