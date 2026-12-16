@@ -5,20 +5,23 @@ import {
   ArrowLeftRight,
   CheckCircle2,
   ChevronDown,
-  Eraser,
-  ImageOff,
   Loader2,
   Minimize2,
-  RotateCcw,
   Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { BackgroundInspectionResult, BackgroundInspectionUnverifiedReason, RemnantCandidate } from "@/lib/cleaning/backgroundRemnantInspection";
+import type { BackgroundInspectionResult, RemnantCandidate } from "@/lib/cleaning/backgroundRemnantInspection";
 import { findRegionForCandidate } from "@/lib/cleaning/remnantReview";
 import type { CleaningRegion } from "@/lib/cleaning/types";
 import { emitWorkspaceEvent, onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
 import { getWorkspaceSetting, setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
-import { CandidateComparison, WholeImageComparison } from "./RemnantComparisonModals";
+import { CandidateComparison } from "./RemnantComparisonModals";
+import {
+  RemnantUnverifiedBanner,
+  type RemnantComparisonState,
+  type RemnantWholeComparisonState,
+} from "./RemnantUnverifiedBanner";
+import { RemnantCandidateCard } from "./RemnantCandidateCard";
 
 export function isSevereFinding(candidate: RemnantCandidate): boolean {
   return (
@@ -77,29 +80,6 @@ export interface RemnantReviewPanelProps {
   };
   onRetryTranslation?: () => void;
 }
-
-const UNVERIFIED_LABELS: Record<BackgroundInspectionUnverifiedReason, string> = {
-  "missing-revisions": "ข้อมูลรอบการแก้ไขของภาพไม่ครบ จึงตรวจสอบอัตโนมัติไม่ได้",
-  "missing-original": "ไม่พบภาพต้นฉบับที่ใช้เปรียบเทียบ จึงตรวจสอบอัตโนมัติไม่ได้",
-  "missing-clean": "ไม่พบภาพพื้นหลังที่คลีนแล้ว จึงตรวจสอบอัตโนมัติไม่ได้",
-  "dimension-mismatch": "ขนาดภาพต้นฉบับกับภาพที่คลีนไม่ตรงกัน จึงตรวจสอบอัตโนมัติไม่ได้",
-  "detection-failed": "การตรวจสอบอัตโนมัติล้มเหลว",
-  "no-removal-evidence": "ไม่มีขอบเขตข้อความหรือพื้นที่คลีนให้ตรวจสอบ",
-};
-
-const STATE_LABELS: Record<RemnantCandidate["state"], string> = {
-  "suspected-remnant": "สงสัยว่าเป็นข้อความต้นฉบับที่ยังเหลืออยู่",
-  "unchanged-candidate": "ข้อความต้นฉบับที่ยังไม่ได้ถูกคลีน",
-  uncertain: "ไม่แน่ใจ อาจเป็นลายเส้นหรือเงาของภาพ",
-  "human-confirmed-artwork": "ยืนยันลายภาพแล้ว",
-};
-
-const DETAIL_LABELS: Record<RemnantCandidate["detail"], string> = {
-  "full-glyph": "เหลือทั้งอักขระ",
-  "partial-glyph": "เหลือบางส่วนของอักขระ",
-  unchanged: "ยังไม่ถูกลบเลย",
-  "line-like": "เป็นเส้นบาง/ลายเส้น",
-};
 
 /**
  * Review chrome for background-remnant findings on the current page.
@@ -176,8 +156,8 @@ export function RemnantReviewPanel({
   }, []);
 
   const [busyAction, setBusyAction] = useState<"restore" | "clean" | null>(null);
-  const [comparison, setComparison] = useState<{ candidate: RemnantCandidate; revisionKey: string; sourceUrl: string; cleanUrl: string }>();
-  const [wholeComparison, setWholeComparison] = useState<{ revisionKey: string; sourceUrl: string; cleanUrl: string; loaded: number }>();
+  const [comparison, setComparison] = useState<RemnantComparisonState>();
+  const [wholeComparison, setWholeComparison] = useState<RemnantWholeComparisonState>();
   const [highlightedCandidateId, setHighlightedCandidateId] = useState<string | null>(null);
   useEffect(() => {
     setHighlightedCandidateId(null);
@@ -191,116 +171,33 @@ export function RemnantReviewPanel({
   if (!inspection) return null;
 
   if (inspection.status === "unverified") {
-    const humanConfirmed = inspection.humanImageInspection?.revisionKey === inspection.revisionKey;
     return (
-      <div
-        role="alert"
-        className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs"
-        data-testid="remnant-review-unverified"
-      >
-        <span className="flex items-center gap-2 font-medium text-amber-500">
-          <ImageOff className="h-3.5 w-3.5" aria-hidden="true" />
-          {humanConfirmed
-            ? "ตรวจภาพต้นฉบับเทียบภาพคลีนด้วยตนเองแล้ว สำหรับภาพและ Mask รอบนี้"
-            : <>{inspection.unverifiedReason ? UNVERIFIED_LABELS[inspection.unverifiedReason] : "ตรวจสอบพื้นหลังอัตโนมัติไม่ได้"}{" "}ต้องตรวจสอบภาพด้วยตนเองก่อนใช้งาน</>}
-        {inspection.unverifiedReason === "missing-original" && " กรุณานำเข้าหน้านี้ใหม่เพื่อให้มีภาพต้นฉบับ"}
-        {inspection.unverifiedReason === "missing-original" && onReimportSource && (
-          <button type="button" onClick={onReimportSource} className="rounded bg-primary px-3 py-1.5 font-semibold text-primary-content">นำภาพต้นฉบับเข้ามาใหม่</button>
-        )}
-        </span>
-        {onRecheck && (
-          <button
-            type="button"
-            onClick={onRecheck}
-            className="rounded bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-600 focus-visible:outline-2"
-          >
-            ตรวจสอบอีกครั้ง
-          </button>
-        )}
-        {!humanConfirmed && onConfirmAllArtwork && (
-          <button
-            type="button"
-            onClick={onConfirmAllArtwork}
-            className="rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 focus-visible:outline-2 cursor-pointer"
-          >
-            อนุมัติพื้นหลังหน้านี้
-          </button>
-        )}
-        {sourceUrl && cleanUrl && dimensions?.width && dimensions.height && (
-          <button type="button" onClick={() => setWholeComparison({ revisionKey: inspection.revisionKey, sourceUrl, cleanUrl, loaded: 0 })}
-            className="rounded bg-surface px-3 py-1.5 font-semibold text-foreground hover:bg-surface-hover">
-            เทียบภาพต้นฉบับกับภาพคลีนทั้งหน้า
-          </button>
-        )}
-        {!humanConfirmed && canConfirmHumanInspection && sourceUrl && cleanUrl && (
-          <span className="text-muted">ตรวจภาพทั้งหน้าแล้วกดยืนยันได้หลังภาพทั้งสองโหลดครบ</span>
-        )}
-        {inspection.candidates.length > 0 && (
-          <ul className="flex w-full flex-col gap-2" aria-label="จุดที่ยังต้องแก้แยกจุด">
-            {inspection.candidates.map(candidate => {
-              const region = findRegionForCandidate(regions, candidate.rect);
-              const confirmed = candidate.state === "human-confirmed-artwork";
-              return <li key={candidate.id} className="flex flex-wrap items-center gap-2 rounded border border-border/60 p-2">
-                <span>ตำแหน่ง x{candidate.rect.x} y{candidate.rect.y} ({candidate.rect.width}×{candidate.rect.height}) · {STATE_LABELS[candidate.state]}</span>
-                {sourceUrl && cleanUrl && <button type="button" className="rounded bg-surface px-2 py-1" onClick={event => {
-                  returnFocus.current = event.currentTarget;
-                  setComparison({ candidate, revisionKey: inspection.revisionKey, sourceUrl, cleanUrl });
-                }}>เทียบจุดนี้</button>}
-                {!confirmed && <>
-                  <button
-                    type="button"
-                    disabled={!region || Boolean(busyCandidateId)}
-                    className="rounded bg-emerald-600 hover:bg-emerald-500 px-2 py-1 text-white text-xs disabled:opacity-40 cursor-pointer"
-                    onClick={async () => {
-                      if (!region || busyCandidateId) return;
-                      setBusyCandidateId(candidate.id);
-                      setBusyAction("restore");
-                      try {
-                        await onRestoreOriginal?.(candidate, region);
-                      } finally {
-                        setBusyCandidateId(null);
-                        setBusyAction(null);
-                      }
-                    }}
-                  >
-                    {busyCandidateId === candidate.id && busyAction === "restore" ? "กำลังกู้คืน…" : "กู้คืนภาพเดิม"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!region || Boolean(busyCandidateId)}
-                    className="rounded bg-primary hover:bg-primary-hover px-2 py-1 text-primary-content text-xs disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    onClick={async () => {
-                      if (!region || busyCandidateId) return;
-                      setBusyCandidateId(candidate.id);
-                      setBusyAction("clean");
-                      try {
-                        await onCleanCandidate?.(candidate, region);
-                      } finally {
-                        setBusyCandidateId(null);
-                        setBusyAction(null);
-                      }
-                    }}
-                  >
-                    {busyCandidateId === candidate.id && busyAction === "clean" ? "กำลังคลีน…" : "คลีนจุดนี้"}
-                  </button>
-                  <button type="button" disabled={!region || Boolean(busyCandidateId)} className="rounded bg-primary px-2 py-1 text-primary-content text-xs disabled:opacity-40 cursor-pointer"
-                    onClick={() => region && onOpenMask?.(candidate, region)}>แก้ Mask จุดนี้</button>
-                  <button type="button" disabled={Boolean(busyCandidateId)} className="rounded bg-surface px-2 py-1 text-xs cursor-pointer" onClick={() => onConfirmArtwork?.(candidate)}>ยืนยันจุดนี้เป็นลายภาพ</button>
-                </>}
-              </li>;
-            })}
-          </ul>
-        )}
-        {wholeComparison && dimensions && wholeComparison.revisionKey === inspection.revisionKey && wholeComparison.sourceUrl === sourceUrl && wholeComparison.cleanUrl === cleanUrl && (
-          <WholeImageComparison comparison={wholeComparison} dimensions={dimensions} canConfirm={!!canConfirmHumanInspection}
-            onLoaded={() => setWholeComparison(current => current?.revisionKey === inspection.revisionKey ? { ...current, loaded: Math.min(2, current.loaded + 1) } : current)}
-            onConfirm={() => { onConfirmHumanInspection?.(inspection.revisionKey, sourceUrl!, cleanUrl!); setWholeComparison(undefined); }}
-            onClose={() => setWholeComparison(undefined)} />
-        )}
-        {comparison && dimensions && comparison.revisionKey === inspection.revisionKey && comparison.sourceUrl === sourceUrl && comparison.cleanUrl === cleanUrl && (
-          <CandidateComparison candidate={comparison.candidate} sourceUrl={comparison.sourceUrl} cleanUrl={comparison.cleanUrl} dimensions={dimensions} onClose={closeComparison} />
-        )}
-      </div>
+      <RemnantUnverifiedBanner
+        inspection={inspection}
+        regions={regions}
+        sourceUrl={sourceUrl}
+        cleanUrl={cleanUrl}
+        dimensions={dimensions}
+        canConfirmHumanInspection={canConfirmHumanInspection}
+        onConfirmHumanInspection={onConfirmHumanInspection}
+        onReimportSource={onReimportSource}
+        onOpenMask={onOpenMask}
+        onRestoreOriginal={onRestoreOriginal}
+        onCleanCandidate={onCleanCandidate}
+        onConfirmArtwork={onConfirmArtwork}
+        onConfirmAllArtwork={onConfirmAllArtwork}
+        onRecheck={onRecheck}
+        busyCandidateId={busyCandidateId}
+        busyAction={busyAction}
+        setBusyCandidateId={setBusyCandidateId}
+        setBusyAction={setBusyAction}
+        comparison={comparison}
+        setComparison={setComparison}
+        wholeComparison={wholeComparison}
+        setWholeComparison={setWholeComparison}
+        returnFocus={returnFocus}
+        closeComparison={closeComparison}
+      />
     );
   }
 
@@ -616,199 +513,31 @@ export function RemnantReviewPanel({
             tabIndex={0}
             className={`flex ${innerListMaxHeightClass} flex-col gap-2.5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]`}
           >
-            {[...openCandidates, ...confirmedCandidates].map((candidate) => {
-              const region = findRegionForCandidate(regions, candidate.rect);
-              const confirmed = candidate.state === "human-confirmed-artwork";
-              return (
-                <li
-                  key={candidate.id}
-                  data-testid={`remnant-candidate-${candidate.id}`}
-                  onClick={() => handleSelectCandidate(candidate)}
-                  className={`flex flex-col gap-2 rounded-xl border p-2.5 text-xs shadow-sm transition-all cursor-pointer ${
-                    highlightedCandidateId === candidate.id
-                      ? "border-amber-500/80 bg-amber-500/10 ring-1 ring-amber-500/50"
-                      : "border-border/70 bg-background/80 hover:border-border"
-                  }`}
-                >
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                      <span className="font-semibold text-foreground">
-                        ตำแหน่ง x{candidate.rect.x} y{candidate.rect.y}
-                        <span className="font-normal text-muted ml-1">({candidate.rect.width}×{candidate.rect.height})</span>
-                      </span>
-                      <span className="rounded-lg bg-surface px-1.5 py-0.5 text-[10px] font-medium text-foreground border border-border/60">
-                        {DETAIL_LABELS[candidate.detail]} · {Math.round(candidate.confidence * 100)}%
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-muted leading-tight">
-                      <div>{STATE_LABELS[candidate.state]}</div>
-                      <div className="mt-0.5 text-[10px] text-muted/80">
-                        ความมืดต้นฉบับ/หลังคลีน {candidate.evidence.meanLumaOriginal}/{candidate.evidence.meanLumaClean}
-                        {" · "}หมึกที่ยังเหลือ {candidate.evidence.survivingInkPixels} พิกเซล
-                      </div>
-                    </div>
-                  </div>
-
-                  {sourceUrl && cleanUrl && dimensions?.width && dimensions?.height && (() => {
-                    const maxW = 148;
-                    const maxH = 112;
-                    const scale = Math.min(
-                      1.5,
-                      maxW / Math.max(1, candidate.rect.width),
-                      maxH / Math.max(1, candidate.rect.height),
-                    );
-                    const previewW = Math.max(28, Math.round(candidate.rect.width * scale));
-                    const previewH = Math.max(28, Math.round(candidate.rect.height * scale));
-                    const bgW = Math.round(dimensions.width * scale);
-                    const bgH = Math.round(dimensions.height * scale);
-                    const bgX = -Math.round(candidate.rect.x * scale);
-                    const bgY = -Math.round(candidate.rect.y * scale);
-                    return (
-                      <div
-                        data-testid={`remnant-inline-preview-${candidate.id}`}
-                        className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-surface/60 p-2"
-                      >
-                        {([
-                          ["ต้นฉบับ (ก่อนคลีน)", sourceUrl],
-                          ["หลังคลีน", cleanUrl],
-                        ] as const).map(([label, url]) => (
-                          <div key={label} className="flex flex-col items-center gap-1 min-w-0">
-                            <span className="text-[10px] font-medium text-muted truncate">{label}</span>
-                            <div
-                              aria-hidden="true"
-                              className="rounded border border-border/70 bg-background/80 shadow-inner"
-                              style={{
-                                width: `${previewW}px`,
-                                height: `${previewH}px`,
-                                backgroundImage: `url("${url}")`,
-                                backgroundRepeat: "no-repeat",
-                                backgroundSize: `${bgW}px ${bgH}px`,
-                                backgroundPosition: `${bgX}px ${bgY}px`,
-                              }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })()}
-
-                  <div className="flex flex-col gap-1.5 pt-1 border-t border-border/50">
-                    <button
-                      type="button"
-                      disabled={!sourceUrl || !cleanUrl || !dimensions?.width || !dimensions?.height}
-                      className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-surface px-2.5 py-1.5 font-medium text-foreground hover:bg-surface-hover disabled:opacity-40 border border-border/60 transition-colors cursor-pointer text-xs"
-                      onClick={(event) => {
-                        if (!sourceUrl || !cleanUrl) return;
-                        returnFocus.current = event.currentTarget;
-                        setComparison({ candidate, revisionKey: inspection.revisionKey, sourceUrl, cleanUrl });
-                      }}
-                    >
-                      เปรียบเทียบภาพเดิม/ภาพคลีน
-                    </button>
-                    {!confirmed ? (
-                      <div className="flex flex-col gap-1.5">
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            disabled={!region || Boolean(busyCandidateId) || bulkCleaningProgress !== null}
-                            title={region ? "กู้คืนลายเส้น/ภาพเดิมของบริเวณนี้กลับมา" : "จุดนี้ไม่อยู่ในพื้นที่คลีนที่อนุมัติ จึงกู้คืนไม่ได้"}
-                            onClick={async () => {
-                              if (!region || busyCandidateId || bulkCleaningProgress !== null) return;
-                              setBusyCandidateId(candidate.id);
-                              setBusyAction("restore");
-                              try {
-                                await onRestoreOriginal?.(candidate, region);
-                              } finally {
-                                setBusyCandidateId(null);
-                                setBusyAction(null);
-                              }
-                            }}
-                            className="flex items-center justify-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 px-2 py-1.5 font-semibold text-white text-xs shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-                          >
-                            {busyCandidateId === candidate.id && busyAction === "restore" ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                            ) : (
-                              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                            )}
-                            <span>{busyCandidateId === candidate.id && busyAction === "restore" ? "กำลังกู้คืน…" : "กู้คืนภาพเดิม"}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={!region || Boolean(busyCandidateId) || bulkCleaningProgress !== null}
-                            title={region ? "คลีน/ลบข้อความที่ยังเหลือในจุดนี้ทันที" : "จุดนี้ไม่อยู่ในพื้นที่คลีนที่อนุมัติ จึงคลีนอัตโนมัติไม่ได้"}
-                            onClick={async () => {
-                              if (!region || busyCandidateId || bulkCleaningProgress !== null) return;
-                              setBusyCandidateId(candidate.id);
-                              setBusyAction("clean");
-                              try {
-                                await onCleanCandidate?.(candidate, region);
-                              } finally {
-                                setBusyCandidateId(null);
-                                setBusyAction(null);
-                              }
-                            }}
-                            className="flex items-center justify-center gap-1 rounded-lg bg-primary hover:bg-primary-hover active:bg-primary/80 px-2 py-1.5 font-semibold text-primary-content text-xs shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          >
-                            {busyCandidateId === candidate.id && busyAction === "clean" ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                            ) : (
-                              <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
-                            )}
-                            <span>{busyCandidateId === candidate.id && busyAction === "clean" ? "กำลังคลีน…" : "คลีนจุดนี้"}</span>
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            disabled={!region || Boolean(busyCandidateId) || bulkCleaningProgress !== null}
-                            title={region ? "เปิดแก้ Mask ที่บริเวณนี้ (เทียบภาพเดิม/ภาพคลีน พร้อมเครื่องมือแปรง)" : "จุดนี้ไม่อยู่ในพื้นที่คลีนที่อนุมัติ จึงแก้ Mask ไม่ได้"}
-                            onClick={() => region && onOpenMask?.(candidate, region)}
-                            className="flex items-center justify-center gap-1 rounded-lg bg-surface hover:bg-surface-hover active:bg-surface/80 px-2 py-1.5 font-medium text-foreground text-xs border border-border/60 transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-                          >
-                            แก้ Mask ที่จุดนี้
-                          </button>
-                          <button
-                            type="button"
-                            disabled={Boolean(busyCandidateId) || bulkCleaningProgress !== null}
-                            title="อนุมัติว่าจุดนี้คือลายเส้นภาพที่ถูกต้องแล้ว โดยไม่ต้องเปลี่ยนพิกเซล"
-                            onClick={() => onConfirmArtwork?.(candidate)}
-                            className="flex items-center justify-center gap-1 rounded-lg bg-surface hover:bg-surface-hover active:bg-surface/80 px-2 py-1.5 font-medium text-foreground text-xs border border-border/60 transition-colors disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-                          >
-                            <Sparkles className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                            ยืนยันเป็นลายภาพ
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-400 border border-emerald-500/20">
-                        <span>✓ ยืนยันเป็นลายภาพแล้ว</span>
-                        <button
-                          type="button"
-                          disabled={!region || Boolean(busyCandidateId)}
-                          onClick={async () => {
-                            if (!region || busyCandidateId) return;
-                            onUnconfirmArtwork?.(candidate);
-                            setBusyCandidateId(candidate.id);
-                            setBusyAction("clean");
-                            try {
-                              await onCleanCandidate?.(candidate, region);
-                            } finally {
-                              setBusyCandidateId(null);
-                              setBusyAction(null);
-                            }
-                          }}
-                          className="text-[11px] underline hover:text-emerald-300 cursor-pointer disabled:opacity-40"
-                        >
-                          เปลี่ยนใจคลีนจุดนี้
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
+            {[...openCandidates, ...confirmedCandidates].map((candidate) => (
+              <RemnantCandidateCard
+                key={candidate.id}
+                candidate={candidate}
+                region={findRegionForCandidate(regions, candidate.rect)}
+                revisionKey={inspection.revisionKey}
+                sourceUrl={sourceUrl}
+                cleanUrl={cleanUrl}
+                dimensions={dimensions}
+                isHighlighted={highlightedCandidateId === candidate.id}
+                busyCandidateId={busyCandidateId}
+                busyAction={busyAction}
+                isBulkCleaning={bulkCleaningProgress !== null}
+                setBusyCandidateId={setBusyCandidateId}
+                setBusyAction={setBusyAction}
+                setComparison={setComparison}
+                returnFocus={returnFocus}
+                onSelect={handleSelectCandidate}
+                onRestoreOriginal={onRestoreOriginal}
+                onCleanCandidate={onCleanCandidate}
+                onOpenMask={onOpenMask}
+                onConfirmArtwork={onConfirmArtwork}
+                onUnconfirmArtwork={onUnconfirmArtwork}
+              />
+            ))}
           </ul>
         </div>
       )}

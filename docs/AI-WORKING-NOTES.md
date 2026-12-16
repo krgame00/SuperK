@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `components/cleaning/RemnantReviewPanel.tsx` Into 3 Components — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `components/cleaning/RemnantReviewPanel.tsx` into 3 focused components while preserving `isSevereFinding`, `RemnantReviewPanelProps`, `RemnantReviewPanel`, `data-testid`, ARIA attributes, and event bus behavior:
+     - `components/cleaning/RemnantReviewPanel.tsx` (docking/collapse state, event bus listeners, `handleCleanAllSevere`, translation banner, panel header)
+     - `components/cleaning/RemnantUnverifiedBanner.tsx` (`unverified` status view, re-import/re-verify/approve/compare-page actions, `UNVERIFIED_LABELS`, `STATE_LABELS`, `DETAIL_LABELS`)
+     - `components/cleaning/RemnantCandidateCard.tsx` (candidate card with coordinates, confidence/residue, inline original-vs-clean crop preview, restore/clean/mask/approve actions)
+   - Milestone: All source files in the repository are now under 800 lines.
+
+2) Verification Evidence:
+   - `npx vitest run --root . --maxWorkers=4`: 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 237.44s (exit code 0; bounded `--maxWorkers=4` avoided Windows fork worker startup timeouts).
+
 ## Split `components/workspace/WorkspaceModalsHost.tsx` Into 3 Components — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
