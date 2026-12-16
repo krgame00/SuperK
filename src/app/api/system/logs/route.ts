@@ -11,7 +11,7 @@ const MAX_POST_BYTES = 256 * 1024; // 256 KB
 const MAX_POST_ENTRIES = 100;
 
 export async function GET(request: Request) {
-  const denied = requireLocalRequest(request);
+  const denied = requireLocalRequest(request, { allowExtensionOrigins: false });
   if (denied) return denied;
 
   try {
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(req: Request) {
-  const denied = requireLocalRequest(req);
+  const denied = requireLocalRequest(req, { allowExtensionOrigins: false });
   if (denied) return denied;
 
   try {
@@ -142,7 +142,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const denied = requireLocalRequest(request);
+  const denied = requireLocalRequest(request, { allowExtensionOrigins: false });
   if (denied) return denied;
 
   try {

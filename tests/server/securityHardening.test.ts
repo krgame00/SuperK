@@ -59,5 +59,11 @@ describe("security guard consistency and baseline HTTP headers", () => {
     expect(headerMap.get("X-Frame-Options")).toBe("DENY");
     expect(headerMap.get("Referrer-Policy")).toBe("same-origin");
     expect(headerMap.get("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=()");
+    expect(headerMap.get("Content-Security-Policy")).toBe(
+      "base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
+    );
+    expect(headerMap.get("Strict-Transport-Security")).toBe(
+      "max-age=63072000; includeSubDomains",
+    );
   });
 });

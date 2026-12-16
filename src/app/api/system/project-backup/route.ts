@@ -26,7 +26,7 @@ function rejectIfCloudMode(): NextResponse | null {
 export async function GET(request: Request) {
   const cloudDenied = rejectIfCloudMode();
   if (cloudDenied) return cloudDenied;
-  const denied = requireLocalRequest(request);
+  const denied = requireLocalRequest(request, { allowExtensionOrigins: false });
   if (denied) return denied;
 
   const backupDir = resolveBackupDir();
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const cloudDenied = rejectIfCloudMode();
   if (cloudDenied) return cloudDenied;
-  const denied = requireLocalRequest(request);
+  const denied = requireLocalRequest(request, { allowExtensionOrigins: false });
   if (denied) return denied;
 
   try {

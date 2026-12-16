@@ -11,7 +11,15 @@ export function middleware(request: NextRequest) {
 
   const expected = process.env.SUPERK_ACCESS_PASSWORD?.trim() ?? "";
   if (!expected) {
-    return NextResponse.next();
+    return new NextResponse(
+      "Server misconfigured: SUPERK_ACCESS_PASSWORD is required in cloud mode.",
+      {
+        status: 503,
+        headers: {
+          "cache-control": "no-store",
+        },
+      },
+    );
   }
 
   if (isAuthorizedCloudRequest(request)) {

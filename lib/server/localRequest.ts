@@ -56,10 +56,21 @@ export function extractBasicAuthPassword(authHeader: string | null): string | nu
   }
 }
 
-/** Verifies personal access password in cloud mode via Basic Auth or X-SuperK-Access-Token header. */
+/** Parses comma-separated allowed browser extension IDs from SUPERK_ALLOWED_EXTENSION_IDS. */
+export function getAllowedExtensionIds(): Set<string> | null {
+  const raw = process.env.SUPERK_ALLOWED_EXTENSION_IDS ?? "";
+  const ids = new Set<string>();
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim().toLowerCase();
+    if (trimmed) ids.add(trimmed);
+  }
+  return ids.size > 0 ? ids : null;
+}
+
+/** Verifies personal access password in cloud mode via Basic Auth or X-SuperK-Access-Token header (fail-closed when unset). */
 export function isAuthorizedCloudRequest(request: Request): boolean {
   const expected = process.env.SUPERK_ACCESS_PASSWORD?.trim() ?? "";
-  if (!expected) return true;
+  if (!expected) return false;
   const tokenHeader = request.headers.get("x-superk-access-token");
   if (tokenHeader && constantTimeEqual(tokenHeader, expected)) return true;
   const basicPassword = extractBasicAuthPassword(request.headers.get("authorization"));
@@ -75,6 +86,7 @@ export function requireLocalRequest(
   const { allowExtensionOrigins = true } = options;
   const cloudMode = isCloudDeployMode();
   const allowedCloudHosts = cloudMode ? getAllowedCloudHosts() : null;
+  const allowedExtensionIds = allowExtensionOrigins ? getAllowedExtensionIds() : null;
 
   const isAllowedHost = (hostname: string): boolean => {
     const normalized = hostname.toLowerCase();
@@ -112,10 +124,15 @@ export function requireLocalRequest(
       const isAllowedOriginHost =
         (parsed.protocol === "http:" || parsed.protocol === "https:") &&
         isAllowedHost(parsed.hostname);
+      const isExtensionProtocol =
+        parsed.protocol === "chrome-extension:" || parsed.protocol === "moz-extension:";
+      const isAllowedExtensionId =
+        !allowedExtensionIds || allowedExtensionIds.has(parsed.hostname.toLowerCase());
       const isExtensionOrigin =
         allowExtensionOrigins &&
-        (parsed.protocol === "chrome-extension:" || parsed.protocol === "moz-extension:") &&
-        !!parsed.hostname;
+        isExtensionProtocol &&
+        !!parsed.hostname &&
+        isAllowedExtensionId;
       if (isAllowedOriginHost || isExtensionOrigin) return null;
     } catch {
       // Opaque and malformed origins are denied.

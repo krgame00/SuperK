@@ -9,6 +9,7 @@ import {
 import { POST as shutdownPost } from "@/src/app/api/system/shutdown/route";
 import { GET as backupGet } from "@/src/app/api/system/project-backup/route";
 import { GET as cleanGet } from "@/src/app/api/clean/[...path]/handler";
+import { middleware } from "@/src/middleware";
 
 function basicAuth(password: string): string {
   return `Basic ${Buffer.from(`kr:${password}`).toString("base64")}`;
@@ -70,6 +71,29 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
       },
     });
     expect(requireLocalRequest(foreignHostReq)?.status).toBe(403);
+  });
+
+  it("fails closed in cloud mode when SUPERK_ACCESS_PASSWORD is missing or empty", () => {
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "cloud");
+    vi.stubEnv("SUPERK_ALLOWED_HOSTS", "super-k-navy.vercel.app");
+    vi.stubEnv("SUPERK_ACCESS_PASSWORD", "");
+
+    const apiReq = new Request("https://super-k-navy.vercel.app/api/translate", {
+      method: "POST",
+      headers: {
+        host: "super-k-navy.vercel.app",
+        origin: "https://super-k-navy.vercel.app",
+      },
+    });
+    expect(requireLocalRequest(apiReq)?.status).toBe(401);
+
+    const pageReq = new NextRequest("https://super-k-navy.vercel.app/", {
+      method: "GET",
+      headers: { host: "super-k-navy.vercel.app" },
+    });
+    const mwRes = middleware(pageReq);
+    expect(mwRes.status).toBe(503);
+    expect(mwRes.headers.get("cache-control")).toBe("no-store");
   });
 
   it("disables local-only shutdown and disk backup endpoints in cloud mode", async () => {

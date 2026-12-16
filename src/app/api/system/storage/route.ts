@@ -208,7 +208,7 @@ async function fetchOcrStorage(): Promise<StorageReport["ocr"]> {
 }
 
 export async function GET(request: Request) {
-  const denial = requireLocalRequest(request);
+  const denial = requireLocalRequest(request, { allowExtensionOrigins: false });
   if (denial) return denial;
 
   try {
