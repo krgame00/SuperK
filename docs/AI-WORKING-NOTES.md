@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `useBubbleOrganizeOrchestrator.ts` & Batch 1 (`>= 700` Lines -> 0 Files) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `hooks/useBubbleOrganizeOrchestrator.ts` -> extracted `hooks/useBubbleBwContrastActions.ts` and `lib/layout/bubbleOrganizeHelpers.ts`.
+   - `components/workspace/settings/SettingsAiModelSection.tsx` -> extracted `SettingsLocalEnginePanel.tsx` and `SettingsGeminiApiKeysCard.tsx`.
+   - `components/workspace/settings/SettingsTypographySection.tsx` -> extracted `SettingsFontPickerDropdown.tsx` and `SettingsCategoryFontsCard.tsx`.
+   - `lib/colorMatching/resolveTextStyle.ts` -> extracted `lib/colorMatching/bwContrastModes.ts` and `lib/colorMatching/textStyleProfileHelpers.ts`.
+   - `lib/overlay/bubbleRenderer.ts` -> extracted `bubbleRendererTypes.ts`, `bubbleRendererLayout.ts`, and `bubbleRendererPaint.ts`.
+   - `lib/overlay/bubbleMove.ts` -> extracted `lib/overlay/bubbleInspectorBridge.ts` and `lib/overlay/bubbleKeyboardShortcuts.ts`.
+   - Milestone: Zero source files in the repository have `>= 700` lines.
+
+2) Verification Evidence:
+   - `npx vitest run --root . --maxWorkers=4`: 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 297.99s (exit code 0).
+
 ## Split `components/cleaning/RemnantReviewPanel.tsx` Into 3 Components — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)

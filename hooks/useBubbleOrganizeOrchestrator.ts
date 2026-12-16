@@ -8,130 +8,18 @@ import {
   type OverlayTextStyle,
   type TranslatedBubble,
 } from "@/lib/translationOverlay";
-import {
-  applyBwContrastModeToBubbles,
-  cloneTextStyleProfile,
-} from "@/lib/colorMatching/resolveTextStyle";
 import type { BwContrastMode } from "@/lib/colorMatching/types";
 import { undoManager } from "@/lib/undoManager";
-import { boxesFromBubbles, snapBoxesToImageBalloons } from "@/lib/balloonSnap";
+import {
+  buildAutoOrganizeOptions,
+  bwContrastModeLabel,
+  cloneBubblesForUndo,
+  loadPageDimensions,
+  refineBubblesWithBalloonSnap,
+} from "@/lib/layout/bubbleOrganizeHelpers";
+import { useBubbleBwContrastActions } from "@/hooks/useBubbleBwContrastActions";
 
-export function bwContrastModeLabel(mode: BwContrastMode): string {
-  switch (mode) {
-    case "black_on_white":
-      return "ดำ-ขาว (ตัวดำ ขอบขาวหนา)";
-    case "white_on_black":
-      return "ขาว-ดำ (ตัวขาว ขอบดำหนา)";
-    case "pure_black":
-      return "ดำล้วน (ไม่มีขอบ)";
-    default:
-      return "ออโต้ ขาว-ดำ";
-  }
-}
-
-async function loadPageDimensions(
-  pageUrl: string,
-  bubbles: TranslatedBubble[],
-  currentPageUrl?: string,
-  cleanUrl?: string,
-): Promise<{ iw: number; ih: number }> {
-  if (currentPageUrl && pageUrl === currentPageUrl) {
-    const hostImg = typeof document !== "undefined"
-      ? (document.querySelector("#pageContainer img") as HTMLImageElement | null)
-      : null;
-    if (hostImg?.naturalWidth && hostImg?.naturalHeight) {
-      return { iw: hostImg.naturalWidth, ih: hostImg.naturalHeight };
-    }
-  }
-  const existingAdj = bubbles.find(
-    (b) => b?.layoutAdjustment && b.layoutAdjustment.iw > 0 && b.layoutAdjustment.ih > 0,
-  )?.layoutAdjustment;
-  try {
-    const probeImg = new Image();
-    const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "");
-    const decoded = await new Promise<{ iw: number; ih: number } | null>((resolve) => {
-      const finish = () => {
-        if (probeImg.naturalWidth > 0 && probeImg.naturalHeight > 0) {
-          resolve({ iw: probeImg.naturalWidth, ih: probeImg.naturalHeight });
-        } else {
-          resolve(null);
-        }
-      };
-      probeImg.onload = finish;
-      probeImg.onerror = () => resolve(null);
-      probeImg.src = cleanUrl ?? pageUrl;
-      if (probeImg.complete || isJsdom) {
-        finish();
-        return;
-      }
-      setTimeout(() => resolve(null), 300);
-    });
-    if (decoded) return decoded;
-  } catch {}
-  if (existingAdj) {
-    return { iw: existingAdj.iw, ih: existingAdj.ih };
-  }
-  return { iw: 1200, ih: 1800 };
-}
-
-/**
- * Refines each bubble's detected box against the actual balloon shape in the
- * page image before organizing. The detection box is often tight or shifted,
- * which makes organized text land next to the balloon instead of inside it;
- * snapping measures the white balloon region from pixels instead. Any
- * failure keeps the detected boxes, so organize still works as before.
- */
-async function refineBubblesWithBalloonSnap(
-  bubbles: TranslatedBubble[],
-  imageUrl?: string,
-): Promise<TranslatedBubble[]> {
-  if (!imageUrl || typeof document === "undefined") return bubbles;
-  try {
-    const img = new Image();
-    const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "");
-    const loaded = await new Promise<HTMLImageElement | null>((resolve) => {
-      const finish = () => {
-        resolve(img.naturalWidth > 0 ? img : null);
-      };
-      img.onload = finish;
-      img.onerror = () => resolve(null);
-      img.src = imageUrl;
-      if (img.complete || isJsdom) {
-        finish();
-        return;
-      }
-      setTimeout(() => resolve(null), 300);
-    });
-    if (!loaded) return bubbles;
-    const canvas = document.createElement("canvas");
-    canvas.width = loaded.naturalWidth;
-    canvas.height = loaded.naturalHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return bubbles;
-    ctx.drawImage(loaded, 0, 0);
-    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    canvas.width = 0;
-    canvas.height = 0;
-    const snapped = snapBoxesToImageBalloons(
-      { data: pixels.data, width: pixels.width, height: pixels.height },
-      boxesFromBubbles(bubbles),
-    );
-    let refinedCount = 0;
-    const refined = bubbles.map((b, i) => {
-      const next = snapped[i];
-      if (!next) return b;
-      refinedCount++;
-      return { ...b, box: next };
-    });
-    if (refinedCount > 0) {
-      console.info(`[BalloonSnap] refined ${refinedCount}/${bubbles.length} boxes from page pixels`);
-    }
-    return refined;
-  } catch (err) {
-    console.warn("Balloon snap skipped; keeping detected boxes:", err);
-    return bubbles;
-  }
-}
+export { bwContrastModeLabel };
 
 export interface UseBubbleOrganizeOrchestratorOptions {
   pages: WorkspaceExportPage[];
@@ -226,11 +114,7 @@ export function useBubbleOrganizeOrchestrator({
         bubbleCacheRef.current.get(effectiveCurrentPageUrl) ?? activeBubbles;
       if (!currentBubbles || currentBubbles.length === 0) return;
 
-      const beforeBubbles = currentBubbles.map((b) => ({
-        ...b,
-        layoutAdjustment: b.layoutAdjustment ? { ...b.layoutAdjustment } : undefined,
-        styleProfile: b.styleProfile ? { ...b.styleProfile } : undefined,
-      }));
+      const beforeBubbles = cloneBubblesForUndo(currentBubbles);
 
       const hostImg = typeof document !== "undefined"
         ? (document.querySelector("#pageContainer img") as HTMLImageElement | null)
@@ -248,30 +132,14 @@ export function useBubbleOrganizeOrchestrator({
         currentBubbles,
         cleanUrl ?? effectiveCurrentPageUrl,
       );
-      const result = autoOrganizePageBubbles(snappedBubbles, iw, ih, {
-        fontFamily: textStyleRef.current?.fontFamily,
-        fontSizeMultiplier: textStyleRef.current?.fontSizeMultiplier || 1.0,
-        locale: targetLangCode === "en" ? "en" : "th",
-        forceRealign: true,
-        overrideUserModified: overrideManual,
-        ...(isOriginalMode
-          ? {
-              constrainToOriginalBox: true,
-              preserveOriginalPosition: true,
-            }
-          : isXLarge
-            ? {
-                minFontSize: Math.max(22, Math.round(iw * 0.0195)),
-                maxEnlargeRatio: 1.75,
-              }
-            : {}),
-      });
+      const result = autoOrganizePageBubbles(
+        snappedBubbles,
+        iw,
+        ih,
+        buildAutoOrganizeOptions(mode, iw, targetLangCode, textStyleRef.current, overrideManual),
+      );
 
-      const afterBubbles = result.optimizedBubbles.map((b) => ({
-        ...b,
-        layoutAdjustment: b.layoutAdjustment ? { ...b.layoutAdjustment } : undefined,
-        styleProfile: b.styleProfile ? { ...b.styleProfile } : undefined,
-      }));
+      const afterBubbles = cloneBubblesForUndo(result.optimizedBubbles);
 
       if (result.adjustedCount > 0) {
         const targetUrl = effectiveCurrentPageUrl;
@@ -370,7 +238,6 @@ export function useBubbleOrganizeOrchestrator({
       try {
         const toastModule = await import("react-hot-toast");
         const toast = toastModule.default;
-        const isXLarge = mode === "xlarge";
         const isOriginalMode = mode === "original";
         const toastId =
           typeof toast?.loading === "function"
@@ -401,42 +268,16 @@ export function useBubbleOrganizeOrchestrator({
 
           const targetLangCode =
             getPageTargetLanguage?.(pageUrl) ?? targetLang ?? "th";
-          const result = autoOrganizePageBubbles(snappedBubbles, iw, ih, {
-            fontFamily: textStyleRef.current?.fontFamily,
-            fontSizeMultiplier: textStyleRef.current?.fontSizeMultiplier || 1.0,
-            locale: targetLangCode === "en" ? "en" : "th",
-            forceRealign: true,
-            overrideUserModified: isOriginalMode,
-            ...(isOriginalMode
-              ? {
-                  constrainToOriginalBox: true,
-                  preserveOriginalPosition: true,
-                }
-              : isXLarge
-                ? {
-                    minFontSize: Math.max(22, Math.round(iw * 0.0195)),
-                    maxEnlargeRatio: 1.75,
-                  }
-                : {}),
-          });
+          const result = autoOrganizePageBubbles(
+            snappedBubbles,
+            iw,
+            ih,
+            buildAutoOrganizeOptions(mode, iw, targetLangCode, textStyleRef.current, isOriginalMode),
+          );
 
           if (result.adjustedCount > 0) {
-            beforeByPage.set(
-              pageUrl,
-              currentBubbles.map((b) => ({
-                ...b,
-                layoutAdjustment: b.layoutAdjustment ? { ...b.layoutAdjustment } : undefined,
-                styleProfile: b.styleProfile ? { ...b.styleProfile } : undefined,
-              })),
-            );
-            afterByPage.set(
-              pageUrl,
-              result.optimizedBubbles.map((b) => ({
-                ...b,
-                layoutAdjustment: b.layoutAdjustment ? { ...b.layoutAdjustment } : undefined,
-                styleProfile: b.styleProfile ? { ...b.styleProfile } : undefined,
-              })),
-            );
+            beforeByPage.set(pageUrl, cloneBubblesForUndo(currentBubbles));
+            afterByPage.set(pageUrl, cloneBubblesForUndo(result.optimizedBubbles));
           }
           bubbleCacheRef.current.set(pageUrl, result.optimizedBubbles);
           syncPageOverlayAdjustments(pageUrl, result.optimizedBubbles);
@@ -541,233 +382,30 @@ export function useBubbleOrganizeOrchestrator({
     ],
   );
 
-  const handleApplyBwContrastCurrentPage = useCallback(
-    async (mode: BwContrastMode) => {
-      if (!effectiveCurrentPageUrl) return;
-      const currentBubbles =
-        bubbleCacheRef.current.get(effectiveCurrentPageUrl) ?? activeBubbles;
-      if (!currentBubbles || currentBubbles.length === 0) return;
-
-      const beforeBw = currentBubbles.map((b) => ({
-        ...b,
-        layoutAdjustment: b.layoutAdjustment ? { ...b.layoutAdjustment } : undefined,
-        styleProfile: cloneTextStyleProfile(b.styleProfile),
-      }));
-      const updated = applyBwContrastModeToBubbles(currentBubbles, mode).map(
-        (b) =>
-          b.layoutAdjustment
-            ? {
-                ...b,
-                layoutAdjustment: {
-                  ...b.layoutAdjustment,
-                  styleProfile: cloneTextStyleProfile(b.styleProfile),
-                },
-              }
-            : b,
-      );
-
-      const targetUrl = effectiveCurrentPageUrl;
-      const applyBwSnapshot = (snapshot: TranslatedBubble[]) => {
-        bubbleCacheRef.current.set(targetUrl, snapshot);
-        syncPageOverlayAdjustments(targetUrl, snapshot);
-        if (pagesRef.current[currentPageRef.current]?.url === targetUrl) {
-          setActiveBubbles(snapshot);
-        }
-        dirtyExportPagesRef.current.add(targetUrl);
-        markPageDirty?.(targetUrl);
-      };
-      undoManager.push({
-        label: `ปรับโหมดสี "${bwContrastModeLabel(mode)}" หน้า ${currentPage + 1}`,
-        undo: () => applyBwSnapshot(beforeBw),
-        redo: () => applyBwSnapshot(updated),
-      });
-
-      bubbleCacheRef.current.set(effectiveCurrentPageUrl, updated);
-      syncPageOverlayAdjustments(effectiveCurrentPageUrl, updated);
-      setActiveBubbles(updated);
-      dirtyExportPagesRef.current.add(effectiveCurrentPageUrl);
-      markPageDirty?.(effectiveCurrentPageUrl);
-
-      const targetLangCode =
-        getPageTargetLanguage?.(effectiveCurrentPageUrl) ?? targetLang ?? "th";
-      const pageContainer = typeof document !== "undefined"
-        ? document.getElementById("pageContainer")
-        : null;
-      if (pageContainer) {
-        await applyTranslationOverlay(
-          updated,
-          viewLayout,
-          currentPage,
-          notifyTranslationResult,
-          undefined,
-          safeTextStyleRef,
-          pageContainer,
-          effectiveCurrentPageUrl,
-          () => dirtyExportPagesRef.current.add(effectiveCurrentPageUrl),
-          targetLangCode,
-        );
-      }
-
-      await refreshPageTranslation(
-        effectiveCurrentPageUrl,
-        currentCleaningResult?.cleanUrl ?? effectiveCurrentPageUrl,
-      );
-
-      import("react-hot-toast").then((m) =>
-        m.default.success(
-          `✅ ปรับโหมดสีหน้านี้เป็น "${bwContrastModeLabel(mode)}" เรียบร้อยแล้ว!`,
-        ),
-      );
-    },
-    [
-      effectiveCurrentPageUrl,
-      activeBubbles,
-      bubbleCacheRef,
-      setActiveBubbles,
-      dirtyExportPagesRef,
-      markPageDirty,
-      getPageTargetLanguage,
-      targetLang,
-      viewLayout,
-      currentPage,
-      refreshPageTranslation,
-      currentCleaningResult,
-      pagesRef,
-      currentPageRef,
-      notifyTranslationResult,
-      safeTextStyleRef,
-    ],
-  );
-
-  const handleApplyBwContrastAllPages = useCallback(
-    async (mode: BwContrastMode) => {
-      if (pages.length === 0) return;
-      const translatedPages = pages.filter((p) => {
-        const b = bubbleCacheRef.current.get(p.url);
-        return b && b.length > 0;
-      });
-
-      if (translatedPages.length === 0) {
-        import("react-hot-toast").then((m) =>
-          m.default("ยังไม่มีหน้าที่มีคำแปลให้ปรับสีข้อความ", { icon: "ℹ️" }),
-        );
-        return;
-      }
-
-      try {
-        const toastModule = await import("react-hot-toast");
-        const toast = toastModule.default;
-        const label = bwContrastModeLabel(mode);
-        const toastId =
-          typeof toast?.loading === "function"
-            ? toast.loading(
-                `กำลังปรับโหมด "${label}" ทุกหน้า (0/${translatedPages.length})...`,
-              )
-            : undefined;
-        let processedCount = 0;
-
-        for (let i = 0; i < translatedPages.length; i++) {
-          const pageItem = translatedPages[i];
-          const pageUrl = pageItem.url;
-          const currentBubbles = bubbleCacheRef.current.get(pageUrl);
-          if (!currentBubbles || currentBubbles.length === 0) continue;
-
-          const updated = applyBwContrastModeToBubbles(
-            currentBubbles,
-            mode,
-          ).map((b) =>
-            b.layoutAdjustment
-              ? {
-                  ...b,
-                  layoutAdjustment: {
-                    ...b.layoutAdjustment,
-                    styleProfile: cloneTextStyleProfile(b.styleProfile),
-                  },
-                }
-              : b,
-          );
-
-          bubbleCacheRef.current.set(pageUrl, updated);
-          syncPageOverlayAdjustments(pageUrl, updated);
-          dirtyExportPagesRef.current.add(pageUrl);
-          markPageDirty?.(pageUrl);
-          processedCount++;
-
-          const targetLangCode =
-            getPageTargetLanguage?.(pageUrl) ?? targetLang ?? "th";
-
-          if (pageUrl === effectiveCurrentPageUrl) {
-            setActiveBubbles(updated);
-            const pageContainer = typeof document !== "undefined"
-              ? document.getElementById("pageContainer")
-              : null;
-            if (pageContainer) {
-              await applyTranslationOverlay(
-                updated,
-                viewLayout,
-                currentPage,
-                notifyTranslationResult,
-                undefined,
-                safeTextStyleRef,
-                pageContainer,
-                effectiveCurrentPageUrl,
-                () => dirtyExportPagesRef.current.add(effectiveCurrentPageUrl),
-                targetLangCode,
-              );
-            }
-            await refreshPageTranslation(
-              effectiveCurrentPageUrl,
-              currentCleaningResult?.cleanUrl ?? effectiveCurrentPageUrl,
-            );
-          } else if (
-            translatedImagesMap?.has(pageUrl) ||
-            viewLayout === "scroll"
-          ) {
-            await refreshPageTranslation(
-              pageUrl,
-              cleaningResultsByPage?.get?.(pageUrl)?.cleanUrl ?? pageUrl,
-            );
-          }
-
-          if (toastId && typeof toast?.loading === "function") {
-            toast.loading(
-              `กำลังปรับโหมด "${label}" หน้า ${i + 1}/${translatedPages.length}...`,
-              { id: toastId },
-            );
-          }
-
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
-
-        const summaryMsg = `✅ ปรับโหมด "${label}" ครบทั้ง ${processedCount} หน้าเรียบร้อยแล้ว!`;
-        if (typeof toast?.success === "function") {
-          toast.success(summaryMsg, toastId ? { id: toastId } : undefined);
-        } else if (typeof toast === "function") {
-          toast(summaryMsg, toastId ? { id: toastId } : undefined);
-        }
-      } catch (err) {
-        console.error("Apply B&W contrast all pages failed:", err);
-      }
-    },
-    [
-      pages,
-      bubbleCacheRef,
-      effectiveCurrentPageUrl,
-      getPageTargetLanguage,
-      targetLang,
-      dirtyExportPagesRef,
-      markPageDirty,
-      setActiveBubbles,
-      viewLayout,
-      currentPage,
-      refreshPageTranslation,
-      currentCleaningResult,
-      cleaningResultsByPage,
-      translatedImagesMap,
-      notifyTranslationResult,
-      safeTextStyleRef,
-    ],
-  );
+  const {
+    handleApplyBwContrastCurrentPage,
+    handleApplyBwContrastAllPages,
+  } = useBubbleBwContrastActions({
+    pages,
+    currentPage,
+    effectiveCurrentPageUrl,
+    activeBubbles,
+    setActiveBubbles,
+    bubbleCacheRef,
+    pagesRef,
+    currentPageRef,
+    safeTextStyleRef,
+    targetLang,
+    getPageTargetLanguage,
+    dirtyExportPagesRef,
+    markPageDirty,
+    viewLayout,
+    notifyTranslationResult,
+    refreshPageTranslation,
+    currentCleaningResult,
+    cleaningResultsByPage,
+    translatedImagesMap,
+  });
 
   return {
     handleAutoOrganizeCurrentPage,
