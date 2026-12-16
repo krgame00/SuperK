@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `lib/colorMatching/sampleTextColors.ts` Into 3 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `lib/colorMatching/sampleTextColors.ts` into 3 focused modules while preserving `extractTextColors`, `ExtractColorOptions`, and all re-exports:
+     - `lib/colorMatching/sampleTextColors.ts` (Stage 1 background perimeter estimation, Stage 2 foreground pixel scan & clustering, orchestration)
+     - `lib/colorMatching/textColorArchetypes.ts` (Stage 3–4 colored/glow/shadow detection & speech-bubble/ink separation `tryDetectMangaTextArchetype`)
+     - `lib/colorMatching/distanceTransformColors.ts` (Stage 5 multi-pass distance transform, halo filtering & evidence gate `extractDistanceTransformTextColors`)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 162.58s (exit code 0).
+
 ## Split `lib/server/geminiCatalog.ts` Into 4 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (refactor only; dynamic catalog remains EXPERIMENTAL infrastructure, `requestGemini()` production baseline untouched)
