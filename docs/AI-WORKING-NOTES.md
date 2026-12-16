@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `hooks/useWorkspaceDocumentManager.ts` Into 3 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `hooks/useWorkspaceDocumentManager.ts` into 3 focused modules while preserving all public APIs (`SavedSessionData`, `WorkspaceDocumentSessionBridge`, `UseWorkspaceDocumentManagerOptions`, `PendingTextlessMatch`, `fetchExtensionPairingToken`, `useWorkspaceDocumentManager`):
+     - `hooks/useWorkspaceDocumentManager.ts` (core document state & page operations)
+     - `hooks/useWorkspaceSessionRecovery.ts` (IndexedDB/disk backup recovery, `?handoff=...`, `.superk` project export/import)
+     - `lib/workspace/workspaceFileImport.ts` (pure async file import helpers for fonts, `.superk`, ZIP/CBZ, PDF, images, and `fetchExtensionPairingToken`)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 159.81s (exit code 0).
+
 ## Split `hooks/useExportOrchestrator.ts` Into 3 Hooks — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
