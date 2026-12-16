@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `components/cleaning/maskEditor/useMaskEditorCanvas.ts` Into 3 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `components/cleaning/maskEditor/useMaskEditorCanvas.ts` into 3 focused modules while preserving `UseMaskEditorCanvasOptions` and `useMaskEditorCanvas`:
+     - `components/cleaning/maskEditor/useMaskEditorCanvas.ts` (`ImageData` mask lifecycle, region switching, pointer/rAF brush drawing, undo stack, `pushSnapshotMaskEdit` helper)
+     - `components/cleaning/maskEditor/useMaskEditorViewportAndKeys.ts` (viewport zoom/pan, `fitSelectedRegion`, `focusRect` navigation, `handleWheel`, `resetZoom`, `handleCanvasKeyDown`)
+     - `components/cleaning/maskEditor/maskEditorCanvasOps.ts` (pure pixel/canvas ops: `setBoundedRegionSnapshotMap`, `applyRegionDisplayMaskInPlace`, `replayMaskStrokeOps`, `fillMaskRegionImageData`, `clearMaskRegionImageData`, `putCanvasImageData`, `loadCachedHtmlImage`)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 159.25s (exit code 0).
+
 ## Split `hooks/useWorkspaceDocumentManager.ts` Into 3 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
