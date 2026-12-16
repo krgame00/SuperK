@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `lib/bubbleLayoutOptimizer.ts` Into 4 Layout Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `lib/bubbleLayoutOptimizer.ts` into 4 focused modules while preserving all public exports:
+     - `lib/bubbleLayoutOptimizer.ts` (orchestrator + barrel re-exports)
+     - `lib/layout/bubbleGeometry.ts` (types, `AUTO_OPTIMIZE_VERSION`, `isCorruptedAutoAdjustment`, `getBubbleGeometry`, `detectBubbleCollisions`, neighbor bounds)
+     - `lib/layout/bubbleBoundsFit.ts` (`fitBubbleTextWithinBounds`, `refitFontInResolvedBox`, `harmonizeClusterFontSizes`)
+     - `lib/layout/bubbleCollisionResolver.ts` (`resolveBubbleCollisions`, `resolveConjoinedDoubleBubbles`)
+
+2) Verification Evidence:
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0).
+   - `npx eslint lib/bubbleLayoutOptimizer.ts lib/layout/bubbleGeometry.ts lib/layout/bubbleBoundsFit.ts lib/layout/bubbleCollisionResolver.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/unit/bubbleLayoutOptimizer.test.ts tests/unit/fitBubbleCharacterization.test.ts tests/unit/ovalTextFitting.test.ts tests/unit/textFitting.test.ts tests/cleaning/translationOverlay.test.ts`: 5 passed test files, 176 passed | 1 skipped (177 tests), 6.82s (exit code 0).
+
 ## Resolve All `npm audit` Vulnerabilities (16 -> 0) — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
