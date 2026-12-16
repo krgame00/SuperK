@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split Python `ocr-service/app` Final 2 Files (`>= 600` Lines -> 0 Repo-Wide) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `ocr-service/app/mask_refiner.py` -> extracted `ocr-service/app/mask_refiner_rescue.py` (adaptive threshold & low-coverage rescue, preserving `__all__` re-exports).
+   - `ocr-service/app/detector.py` -> extracted `ocr-service/app/detector_hybrid_stages.py` (uncovered recovery, CTD block stamping, PaddleOCR corroboration, skin tattoo corroboration).
+   - Milestone: Zero source files across the entire repository (TypeScript/React and Python `ocr-service/app`) have `>= 600` lines.
+
+2) Verification Evidence:
+   - `.\.venv\Scripts\ruff.exe check app`: `All checks passed!` (0 errors, 0 warnings).
+   - `.\.venv\Scripts\python.exe -m pytest -q`: `353 passed, 3 skipped, 1 warning in 29.86s` (exit code 0).
+
 ## Batch 4 Final File Splits (`>= 600` Lines -> 0 Files) — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
