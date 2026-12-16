@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `lib/translation/batchOrchestrator.ts` Into 4 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `lib/translation/batchOrchestrator.ts` into 4 focused modules while preserving `BatchOrchestratorDeps` and `useBatchTranslationOrchestrator`:
+     - `lib/translation/batchOrchestrator.ts` (`handleTranslateAll`, prefetch pipeline, worker pool, re-exports)
+     - `lib/translation/batchOrchestratorTypes.ts` (`BatchOrchestratorDeps` leaf type module)
+     - `lib/translation/batchPageProcessor.ts` (`processBatchPage`, `prepareBatchPageSafely`, `classifyCleaningFailure`, `createBatchMetricsRecorder`)
+     - `lib/translation/batchRetryActions.ts` (`useBatchRetryActions`)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 163.58s (exit code 0).
+
 ## Split `lib/colorMatching/sampleTextColors.ts` Into 3 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
