@@ -1,5 +1,17 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Resolve All `npm audit` Vulnerabilities (16 -> 0) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Applied `npm audit fix` (without `--force`) to `package.json` and `package-lock.json`, resolving all 16 vulnerabilities (`cross-spawn`, `dompurify`, `brace-expansion`, `@vitest/mocker`/`vitest`, `minimatch`, `semver`).
+
+2) Verification Evidence:
+   - `npm audit`: `found 0 vulnerabilities` (exit code 0).
+   - `npm run build`: Next.js 16.5.2 production build + TypeScript + static pages (21/21) + standalone asset sync passed (exit code 0).
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 170.44s (exit code 0).
+
 ## Security & Config Hardening (Fail-Closed Cloud Auth, CSP/HSTS, System Route Origins & Drop `next-pwa`) — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
