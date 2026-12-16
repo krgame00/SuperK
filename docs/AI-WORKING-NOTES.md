@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `lib/translationOverlay.ts` Into 3 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `lib/translationOverlay.ts` into 3 focused modules while preserving all `applyTranslationOverlay` overloads and public re-exports:
+     - `lib/translationOverlay.ts` (container generation/stale guard, font/image readiness, offscreen image layers, orchestration, export)
+     - `lib/overlay/preparePageBubbles.ts` (`enrichAndOrganizePageBubbles`, `resolveInitialBubbleLayout`, `sampleBubbleFootprintLuminance`)
+     - `lib/overlay/mountOverlayBubble.ts` (`mountOverlayBubble` DOM/canvas/selection/badges, `saveAdjustment`, `updateBubbleFrame`, `sharedState`, `renderBubble`, move/resize/toolbar events)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 178.60s (exit code 0).
+
 ## Split `hooks/useWorkspaceController.ts` Into 3 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
