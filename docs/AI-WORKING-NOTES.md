@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `components/cleaning/MaskEditor.tsx` Into 3 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `components/cleaning/MaskEditor.tsx` into 3 focused modules while preserving `MaskEditor` component and props:
+     - `components/cleaning/MaskEditor.tsx` (dialog shell, focus trap/keyboard shortcuts, wiring sub-components)
+     - `components/cleaning/maskEditor/useMaskEditorSubmissions.ts` (`handleFastCropInpaint`, `submit`, `handleRestoreWholeRegion`, `handleOneClickClean`, `fastPreviewUrl` lifecycle)
+     - `components/cleaning/maskEditor/MaskEditorCanvasStage.tsx` (zoom/pan wrapper, original/clean image, bounding boxes + region buttons, `focusRect` marker, mask `<canvas>`, brush cursor indicator)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 147.04s (exit code 0).
+
 ## Split `lib/translationOverlay.ts` Into 3 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
