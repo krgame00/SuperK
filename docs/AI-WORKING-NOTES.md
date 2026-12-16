@@ -1,5 +1,22 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `hooks/useTranslation.ts` Into 3 Focused Hooks — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `hooks/useTranslation.ts` into 3 focused hooks while preserving all public API and exports:
+     - `hooks/useTranslation.ts` (main state/cache and child hook composition)
+     - `hooks/useTranslationOverlaySync.ts` (`setTextStyle`, `setSfxMode`, `clearVisibleTranslation`, overlay sync effects, and `superk:request-overlay-refresh` listener)
+     - `hooks/useTranslationSinglePageAction.ts` (`runTranslationResidueCleanup` and `useTranslationSinglePageAction`)
+
+2) Verification Evidence:
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0).
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings (exit code 0).
+   - `npx madge --circular --extensions ts,tsx lib hooks components src`: 296 files processed, 0 circular dependencies.
+   - `Select-String` for `exhaustive-deps` across `hooks/useTranslation*.ts`: 0 matches.
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 156.51s (exit code 0).
+
 ## Split `lib/bubbleLayoutOptimizer.ts` Into 4 Layout Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
