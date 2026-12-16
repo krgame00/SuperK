@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Batch 2 File Splits (6 Files -> 16 Modules Total) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `components/workspace/canvas/CanvasTopControlsBar.tsx` -> extracted `CanvasOrganizeAndBwMenus.tsx` and `CanvasFailureBanners.tsx`.
+   - `hooks/useCleaningRegionActions.ts` -> extracted `lib/cleaning/localRegionOps.ts`.
+   - `hooks/usePageZoom.ts` -> extracted `lib/workspace/pageZoomMath.ts` and `hooks/usePageZoomKeyboard.ts`.
+   - `lib/server/geminiRequest.ts` -> extracted `lib/server/geminiRouteRequest.ts`.
+   - `lib/cleaning/aiMaskInspector.ts` -> extracted `lib/cleaning/aiMaskComponentFilter.ts` and `lib/cleaning/aiMaskGeminiApply.ts`.
+   - `components/editing/TextPropertiesPanel.tsx` -> extracted `TextPropertiesTypographyTab.tsx` and `TextPropertiesAppearanceTabs.tsx`.
+
+2) Verification Evidence:
+   - `npx vitest run --root . --maxWorkers=4`: 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 224.14s (exit code 0).
+
 ## Split `useBubbleOrganizeOrchestrator.ts` & Batch 1 (`>= 700` Lines -> 0 Files) — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)

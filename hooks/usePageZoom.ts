@@ -1,10 +1,20 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import {
+  MAX_ZOOM_SCALE,
+  MIN_ZOOM_SCALE,
+  ZOOM_PRESETS,
+  clampZoomPan,
+  clampZoomScale,
+  computeFocalZoomState,
+  computePaneDimensions,
+  resolveEventFocalPoint,
+  type ZoomState,
+} from "@/lib/workspace/pageZoomMath";
+import { usePageZoomKeyboard } from "./usePageZoomKeyboard";
 
-export const MIN_ZOOM_SCALE = 0.25;
-export const MAX_ZOOM_SCALE = 4.0;
-export const ZOOM_PRESETS = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0] as const;
+export { MIN_ZOOM_SCALE, MAX_ZOOM_SCALE, ZOOM_PRESETS };
 
 export interface UsePageZoomOptions {
   currentPage: number;
@@ -43,11 +53,6 @@ export interface UsePageZoomReturn {
   stageStyle: React.CSSProperties;
 }
 
-interface ZoomState {
-  scale: number;
-  pan: { x: number; y: number };
-}
-
 export function usePageZoom({
   currentPage,
   viewLayout,
@@ -83,17 +88,15 @@ export function usePageZoom({
   }, [containerRef]);
 
   // Compute available dimensions per pane (accounting for 2-column split with p-2 and gap-3)
-  const availableDimensions = useMemo(() => {
-    const rawW = containerDimensions.width || 800;
-    const rawH = containerDimensions.height || 1000;
-    if (!isSplitView) {
-      return { width: rawW, height: rawH };
-    }
-    // 2 equal columns with p-2 (16px total) and gap-3 (12px) => reserved ~28px horizontal, 16px vertical
-    const splitW = Math.max(200, Math.floor((rawW - 28) / 2));
-    const splitH = Math.max(200, rawH - 16);
-    return { width: splitW, height: splitH };
-  }, [containerDimensions.width, containerDimensions.height, isSplitView]);
+  const availableDimensions = useMemo(
+    () =>
+      computePaneDimensions(
+        containerDimensions.width || 800,
+        containerDimensions.height || 1000,
+        isSplitView,
+      ),
+    [containerDimensions.width, containerDimensions.height, isSplitView],
+  );
 
   // Calculate Fit scale based on available dimensions and image natural size
   const fitScale = useMemo(() => {
@@ -185,46 +188,16 @@ export function usePageZoom({
     setZoomState({ scale: fitScale, pan: fitPan });
   }
 
-  // Helper to clamp scale (allow manual zoom-out down to fitScale when fitScale < MIN_ZOOM_SCALE)
-  const clampScale = useCallback((val: number) => {
-    const minScale = Math.min(MIN_ZOOM_SCALE, fitScale);
-    return Math.max(minScale, Math.min(MAX_ZOOM_SCALE, val));
-  }, [fitScale]);
-
-  // Pan clamping calculation
   const clampPan = useCallback(
-    (nextPan: { x: number; y: number }, targetScale: number) => {
-      const container = containerRef.current;
-      if (!container || !imageNaturalWidth || !imageNaturalHeight) return nextPan;
-
-      const rawW = container.clientWidth || 800;
-      const rawH = container.clientHeight || 1000;
-      const cWidth = isSplitView ? Math.max(200, Math.floor((rawW - 28) / 2)) : rawW;
-      const cHeight = isSplitView ? Math.max(200, rawH - 16) : rawH;
-      const scaledW = imageNaturalWidth * targetScale;
-      const scaledH = imageNaturalHeight * targetScale;
-
-      const margin = 40;
-      let { x, y } = nextPan;
-
-      if (scaledW <= cWidth) {
-        x = (cWidth - scaledW) / 2;
-      } else {
-        const minX = cWidth - scaledW - margin;
-        const maxX = margin;
-        x = Math.max(minX, Math.min(maxX, x));
-      }
-
-      if (scaledH <= cHeight) {
-        y = (cHeight - scaledH) / 2;
-      } else {
-        const minY = cHeight - scaledH - margin;
-        const maxY = margin;
-        y = Math.max(minY, Math.min(maxY, y));
-      }
-
-      return { x, y };
-    },
+    (nextPan: { x: number; y: number }, targetScale: number) =>
+      clampZoomPan(
+        nextPan,
+        targetScale,
+        containerRef.current,
+        imageNaturalWidth,
+        imageNaturalHeight,
+        isSplitView,
+      ),
     [containerRef, imageNaturalWidth, imageNaturalHeight, isSplitView],
   );
 
@@ -232,32 +205,20 @@ export function usePageZoom({
   const zoomTo = useCallback(
     (targetScale: number, focalPoint?: { x: number; y: number }) => {
       stopInertia();
-      const clampedTarget = clampScale(targetScale);
-
-      setZoomState((prev) => {
-        const container = containerRef.current;
-        const rawW = container ? (container.clientWidth || 800) : 800;
-        const rawH = container ? (container.clientHeight || 1000) : 1000;
-        const paneW = isSplitView ? Math.max(200, Math.floor((rawW - 28) / 2)) : rawW;
-        const paneH = isSplitView ? Math.max(200, rawH - 16) : rawH;
-        const cx = focalPoint?.x ?? paneW / 2;
-        const cy = focalPoint?.y ?? paneH / 2;
-
-        const pixelX = (cx - prev.pan.x) / prev.scale;
-        const pixelY = (cy - prev.pan.y) / prev.scale;
-
-        const nextX = cx - pixelX * clampedTarget;
-        const nextY = cy - pixelY * clampedTarget;
-
-        const clampedPan = clampPan({ x: nextX, y: nextY }, clampedTarget);
-
-        return {
-          scale: clampedTarget,
-          pan: clampedPan,
-        };
-      });
+      const clampedTarget = clampZoomScale(targetScale, fitScale);
+      setZoomState((prev) =>
+        computeFocalZoomState(
+          prev,
+          clampedTarget,
+          containerRef.current,
+          imageNaturalWidth,
+          imageNaturalHeight,
+          isSplitView,
+          focalPoint,
+        ),
+      );
     },
-    [clampScale, clampPan, containerRef, stopInertia, isSplitView],
+    [fitScale, containerRef, imageNaturalWidth, imageNaturalHeight, stopInertia, isSplitView],
   );
 
   const zoomIn = useCallback(
@@ -265,30 +226,19 @@ export function usePageZoom({
       stopInertia();
       setZoomState((prev) => {
         const nextPreset = ZOOM_PRESETS.find((p) => p > prev.scale + 0.05);
-        const nextScale = nextPreset ?? prev.scale * 1.25;
-        const clampedTarget = clampScale(nextScale);
-
-        const container = containerRef.current;
-        const rawW = container ? (container.clientWidth || 800) : 800;
-        const rawH = container ? (container.clientHeight || 1000) : 1000;
-        const paneW = isSplitView ? Math.max(200, Math.floor((rawW - 28) / 2)) : rawW;
-        const paneH = isSplitView ? Math.max(200, rawH - 16) : rawH;
-        const cx = focalPoint?.x ?? paneW / 2;
-        const cy = focalPoint?.y ?? paneH / 2;
-
-        const pixelX = (cx - prev.pan.x) / prev.scale;
-        const pixelY = (cy - prev.pan.y) / prev.scale;
-
-        const nextX = cx - pixelX * clampedTarget;
-        const nextY = cy - pixelY * clampedTarget;
-
-        return {
-          scale: clampedTarget,
-          pan: clampPan({ x: nextX, y: nextY }, clampedTarget),
-        };
+        const clampedTarget = clampZoomScale(nextPreset ?? prev.scale * 1.25, fitScale);
+        return computeFocalZoomState(
+          prev,
+          clampedTarget,
+          containerRef.current,
+          imageNaturalWidth,
+          imageNaturalHeight,
+          isSplitView,
+          focalPoint,
+        );
       });
     },
-    [clampScale, clampPan, containerRef, stopInertia, isSplitView],
+    [fitScale, containerRef, imageNaturalWidth, imageNaturalHeight, stopInertia, isSplitView],
   );
 
   const zoomOut = useCallback(
@@ -296,30 +246,19 @@ export function usePageZoom({
       stopInertia();
       setZoomState((prev) => {
         const prevPreset = [...ZOOM_PRESETS].reverse().find((p) => p < prev.scale - 0.05);
-        const nextScale = prevPreset ?? prev.scale / 1.25;
-        const clampedTarget = clampScale(nextScale);
-
-        const container = containerRef.current;
-        const rawW = container ? (container.clientWidth || 800) : 800;
-        const rawH = container ? (container.clientHeight || 1000) : 1000;
-        const paneW = isSplitView ? Math.max(200, Math.floor((rawW - 28) / 2)) : rawW;
-        const paneH = isSplitView ? Math.max(200, rawH - 16) : rawH;
-        const cx = focalPoint?.x ?? paneW / 2;
-        const cy = focalPoint?.y ?? paneH / 2;
-
-        const pixelX = (cx - prev.pan.x) / prev.scale;
-        const pixelY = (cy - prev.pan.y) / prev.scale;
-
-        const nextX = cx - pixelX * clampedTarget;
-        const nextY = cy - pixelY * clampedTarget;
-
-        return {
-          scale: clampedTarget,
-          pan: clampPan({ x: nextX, y: nextY }, clampedTarget),
-        };
+        const clampedTarget = clampZoomScale(prevPreset ?? prev.scale / 1.25, fitScale);
+        return computeFocalZoomState(
+          prev,
+          clampedTarget,
+          containerRef.current,
+          imageNaturalWidth,
+          imageNaturalHeight,
+          isSplitView,
+          focalPoint,
+        );
       });
     },
-    [clampScale, clampPan, containerRef, stopInertia, isSplitView],
+    [fitScale, containerRef, imageNaturalWidth, imageNaturalHeight, stopInertia, isSplitView],
   );
 
   const resetToFit = useCallback(() => {
@@ -355,30 +294,7 @@ export function usePageZoom({
 
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        const container = containerRef.current;
-        let focalX: number;
-        let focalY: number;
-
-        if (isSplitView) {
-          const target = e.target as HTMLElement | null;
-          const paneEl = target?.closest?.(
-            '[data-testid="split-view-translated-pane"], [data-testid="split-view-original-pane"]'
-          ) as HTMLElement | null;
-          if (paneEl) {
-            const pRect = paneEl.getBoundingClientRect();
-            focalX = e.clientX - pRect.left;
-            focalY = e.clientY - pRect.top;
-          } else {
-            const rawW = container?.clientWidth || 800;
-            const rawH = container?.clientHeight || 1000;
-            focalX = Math.max(200, Math.floor((rawW - 28) / 2)) / 2;
-            focalY = Math.max(200, rawH - 16) / 2;
-          }
-        } else {
-          const rect = container?.getBoundingClientRect();
-          focalX = rect ? e.clientX - rect.left : e.clientX;
-          focalY = rect ? e.clientY - rect.top : e.clientY;
-        }
+        const focal = resolveEventFocalPoint(e, containerRef.current, isSplitView);
 
         // Distinguish high-frequency trackpad pinch vs discrete mouse wheel notch
         const isContinuousPinch = e.deltaMode === 0 && Math.abs(e.deltaY) < 50;
@@ -390,7 +306,7 @@ export function usePageZoom({
           factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
         }
 
-        zoomTo(zoomState.scale * factor, { x: focalX, y: focalY });
+        zoomTo(zoomState.scale * factor, focal);
         return;
       }
 
@@ -540,16 +456,13 @@ export function usePageZoom({
                 return;
               }
 
-              setZoomState((prev) => {
-                const nextPan = clampPan(
+              setZoomState((prev) => ({
+                ...prev,
+                pan: clampPan(
                   { x: prev.pan.x + currentVx, y: prev.pan.y + currentVy },
                   prev.scale,
-                );
-                return {
-                  ...prev,
-                  pan: nextPan,
-                };
-              });
+                ),
+              }));
 
               inertiaRafRef.current = requestAnimationFrame(step);
             };
@@ -594,32 +507,9 @@ export function usePageZoom({
         return;
       }
 
-      const container = containerRef.current;
-      let focalX: number;
-      let focalY: number;
-
-      if (isSplitView) {
-        const paneEl = target?.closest?.(
-          '[data-testid="split-view-translated-pane"], [data-testid="split-view-original-pane"]'
-        ) as HTMLElement | null;
-        if (paneEl) {
-          const pRect = paneEl.getBoundingClientRect();
-          focalX = e.clientX - pRect.left;
-          focalY = e.clientY - pRect.top;
-        } else {
-          const rawW = container?.clientWidth || 800;
-          const rawH = container?.clientHeight || 1000;
-          focalX = Math.max(200, Math.floor((rawW - 28) / 2)) / 2;
-          focalY = Math.max(200, rawH - 16) / 2;
-        }
-      } else {
-        const rect = container?.getBoundingClientRect();
-        focalX = rect ? e.clientX - rect.left : e.clientX;
-        focalY = rect ? e.clientY - rect.top : e.clientY;
-      }
-
+      const focal = resolveEventFocalPoint(e, containerRef.current, isSplitView);
       if (Math.abs(zoomState.scale - fitScale) < 0.05) {
-        zoomTo(1.0, { x: focalX, y: focalY });
+        zoomTo(1.0, focal);
       } else {
         resetToFit();
       }
@@ -627,95 +517,14 @@ export function usePageZoom({
     [containerRef, zoomState.scale, fitScale, zoomTo, resetToFit, stopInertia, isSplitView],
   );
 
-  // Spacebar key listener for universal Hand Tool pan activation
-  useEffect(() => {
-    if (viewLayout !== "single") {
-      setIsSpacePressed(false);
-      return;
-    }
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === "Space" || e.key === " ") {
-        const activeEl = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
-        const target = e.target as HTMLElement | null;
-
-        const isInteractive = (el: HTMLElement | null) =>
-          Boolean(
-            el &&
-              (el.tagName === "INPUT" ||
-                el.tagName === "TEXTAREA" ||
-                el.tagName === "SELECT" ||
-                el.isContentEditable ||
-                (typeof el.closest === "function" &&
-                  Boolean(el.closest('button, a, [role="button"], [role="dialog"]')))),
-          );
-
-        if (isInteractive(target) || isInteractive(activeEl)) {
-          return;
-        }
-
-        setIsSpacePressed(true);
-        e.preventDefault();
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Space" || e.key === " ") {
-        setIsSpacePressed(false);
-      }
-    };
-
-    const handleBlur = () => {
-      setIsSpacePressed(false);
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", handleBlur);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [viewLayout]);
-
-  // Global Keyboard shortcuts (+, -, 0, 1)
-  useEffect(() => {
-    if (viewLayout !== "single") return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const activeEl = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
-      const target = e.target as HTMLElement | null;
-
-      const isInput = (el: HTMLElement | null) =>
-        el &&
-        (el.tagName === "INPUT" ||
-          el.tagName === "TEXTAREA" ||
-          el.tagName === "SELECT" ||
-          el.isContentEditable);
-
-      if (isInput(target) || isInput(activeEl)) {
-        return;
-      }
-
-      if (e.key === "+" || e.key === "=") {
-        e.preventDefault();
-        zoomIn();
-      } else if (e.key === "-" || e.key === "_") {
-        e.preventDefault();
-        zoomOut();
-      } else if (e.key === "0") {
-        e.preventDefault();
-        resetToFit();
-      } else if (e.key === "1") {
-        e.preventDefault();
-        zoomTo(1.0);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [viewLayout, zoomIn, zoomOut, resetToFit, zoomTo]);
+  usePageZoomKeyboard({
+    viewLayout,
+    setIsSpacePressed,
+    zoomIn,
+    zoomOut,
+    resetToFit,
+    zoomTo,
+  });
 
   const isFit = Math.abs(zoomState.scale - fitScale) < 0.02;
   const displayPercentage = Math.round(zoomState.scale * 100);
