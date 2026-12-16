@@ -390,6 +390,188 @@ function hashCode(str) {
   return Math.abs(hash);
 }
 
+function createCleanBackgroundLayer(
+  bubbles,
+  cleanMode,
+  cleanImageBase64,
+  objectFit,
+  imgRect,
+  renderW,
+  renderH,
+  offsetX,
+  offsetY,
+) {
+  if (cleanImageBase64) {
+    const cleanImg = document.createElement('img');
+    cleanImg.className = 'superk-clean-image';
+    cleanImg.src = (cleanImageBase64.startsWith('data:') || cleanImageBase64.startsWith('http://') || cleanImageBase64.startsWith('https://'))
+      ? cleanImageBase64
+      : `data:image/png;base64,${cleanImageBase64}`;
+    cleanImg.style.cssText = `
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: ${objectFit || 'fill'};
+      pointer-events: none;
+      z-index: 1;
+    `;
+    return cleanImg;
+  }
+  if (cleanMode === 'stroke') return null;
+
+  const cleanCanvas = document.createElement('canvas');
+  cleanCanvas.className = 'superk-clean-canvas';
+  cleanCanvas.width = Math.round(imgRect.width);
+  cleanCanvas.height = Math.round(imgRect.height);
+  cleanCanvas.style.cssText = `
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  `;
+  const cctx = cleanCanvas.getContext ? cleanCanvas.getContext('2d') : null;
+  if (cctx) {
+    bubbles.forEach(b => {
+      if (!b.box || b.box.length !== 4) return;
+      const rawYmin = Math.min(b.box[0], b.box[2]);
+      const rawXmin = Math.min(b.box[1], b.box[3]);
+      const rawYmax = Math.max(b.box[0], b.box[2]);
+      const rawXmax = Math.max(b.box[1], b.box[3]);
+
+      const x = offsetX + (rawXmin / 1000) * renderW;
+      const y = offsetY + (rawYmin / 1000) * renderH;
+      const w = ((rawXmax - rawXmin) / 1000) * renderW;
+      const h = ((rawYmax - rawYmin) / 1000) * renderH;
+
+      const padX = Math.max(4, Math.round(w * 0.06));
+      const padY = Math.max(6, Math.round(h * 0.12));
+      const mx = Math.max(0, x - padX);
+      const my = Math.max(0, y - padY);
+      const mw = Math.min(renderW - mx, w + padX * 2);
+      const mh = Math.min(renderH - my, h + padY * 2);
+
+      const radius = Math.min(8, mw / 4, mh / 4);
+      const rawBgLum = b.styleProfile?.backgroundLuminance;
+      const bgLum = typeof rawBgLum === 'number' && rawBgLum <= 1 ? rawBgLum * 255 : rawBgLum;
+      cctx.fillStyle = (typeof bgLum === 'number' && bgLum <= 65) ? '#171717' : '#ffffff';
+      cctx.beginPath();
+      cctx.moveTo(mx + radius, my);
+      cctx.lineTo(mx + mw - radius, my);
+      cctx.quadraticCurveTo(mx + mw, my, mx + mw, my + radius);
+      cctx.lineTo(mx + mw, my + mh - radius);
+      cctx.quadraticCurveTo(mx + mw, my + mh, mx + mw - radius, my + mh);
+      cctx.lineTo(mx + radius, my + mh);
+      cctx.quadraticCurveTo(mx, my + mh, mx, my + mh - radius);
+      cctx.lineTo(mx, my + radius);
+      cctx.quadraticCurveTo(mx, my, mx + radius, my);
+      cctx.closePath();
+      cctx.fill();
+    });
+  }
+  return cleanCanvas;
+}
+
+function resolveBubbleOverlayStyle(bubble, pageStyle, textColor, textOutline) {
+  const bubbleProfile = bubble.styleProfile || {};
+  const isManual = bubbleProfile.ownershipMode === 'manual' || bubbleProfile.source === 'manual';
+  const shadowOff = isManual && bubbleProfile.manualShadowMode === 'off';
+
+  const isMonoPage = bubbleProfile.isMonochromePage ?? pageStyle?.isMonochromePage ?? false;
+  const monoConfidence = bubbleProfile.monochromeConfidence ?? pageStyle?.monochromeConfidence ?? 0;
+  const isMonochromeAuto =
+    isMonoPage === true &&
+    monoConfidence >= 0.85 &&
+    !isManual;
+
+  // Keep cached, direct and server overlays aligned with the Web policy.
+  const rawBgLum = bubbleProfile.backgroundLuminance;
+  const bgLum = typeof rawBgLum === 'number' && rawBgLum <= 1 ? rawBgLum * 255 : rawBgLum;
+  const rawSamples = Array.isArray(bubbleProfile.backgroundLuminanceSamples)
+    ? bubbleProfile.backgroundLuminanceSamples.filter(value => typeof value === 'number' && Number.isFinite(value))
+    : [];
+  const bgSamples = rawSamples.map(value => value <= 1 ? value * 255 : value).sort((a, b) => a - b);
+  const minSample = bgSamples[0];
+  const maxSample = bgSamples[bgSamples.length - 1];
+  const p20 = bgSamples.length ? bgSamples[Math.floor(bgSamples.length * 0.20)] : undefined;
+  const p80 = bgSamples.length ? bgSamples[Math.floor(bgSamples.length * 0.80)] : undefined;
+  const isMixedBg = bgSamples.length >= 2 &&
+    ((maxSample - minSample >= 80 && (p20 ?? minSample) < 155) || (p20 !== undefined && p20 < 150));
+  const needsContrastOutline = (typeof bgLum === 'number' && bgLum < 170) || isMixedBg;
+  const useInvertedMonochrome = isMonochromeAuto && bubbleProfile.bwContrastMode === 'auto' &&
+    typeof bgLum === 'number' && bgLum <= 65 && (p80 === undefined || p80 <= 115);
+  const bubbleTextColor = isMonochromeAuto
+    ? (useInvertedMonochrome ? '#ffffff' : '#000000')
+    : (bubbleProfile.fill || textColor);
+  const hasOutline = isMonochromeAuto
+    ? (needsContrastOutline || useInvertedMonochrome)
+    : bubbleProfile.hasOutline !== false;
+  const bubbleTextOutline = isMonochromeAuto
+    ? (useInvertedMonochrome ? '#000000' : '#ffffff')
+    : (bubbleProfile.outline || textOutline);
+  const outlineRatio = isMonochromeAuto && hasOutline
+    ? 0.22
+    : Math.max(0.04, Math.min(0.30, bubbleProfile.outlineWidthRatio || 0.09));
+
+  const outlineShadows = hasOutline ? [
+    `-${outlineRatio}em -${outlineRatio}em 0 ${bubbleTextOutline}`,
+    `${outlineRatio}em -${outlineRatio}em 0 ${bubbleTextOutline}`,
+    `-${outlineRatio}em ${outlineRatio}em 0 ${bubbleTextOutline}`,
+    `${outlineRatio}em ${outlineRatio}em 0 ${bubbleTextOutline}`,
+    `0 ${outlineRatio}em 0 ${bubbleTextOutline}`,
+    `0 -${outlineRatio}em 0 ${bubbleTextOutline}`,
+    `${outlineRatio}em 0 0 ${bubbleTextOutline}`,
+    `-${outlineRatio}em 0 0 ${bubbleTextOutline}`,
+  ] : [];
+
+  const standardShadow = (shadowOff || isMonochromeAuto)
+    ? null
+    : '0.08em 0.08em 0.15em rgba(30, 30, 30, 0.80)';
+
+  const textShadowValue = [...outlineShadows, standardShadow].filter(Boolean).join(', ') || 'none';
+  return { bubbleTextColor, textShadowValue };
+}
+
+function attachBubbleShadowDom(bubbleEl, style) {
+  if (typeof bubbleEl.attachShadow !== 'function') return;
+  try {
+    const shadow = bubbleEl.attachShadow({ mode: 'open' });
+    const shadowStyle = document.createElement('style');
+    shadowStyle.textContent = `
+      :host {
+        all: initial;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-align: center !important;
+        color: ${style.bubbleTextColor} !important;
+        font-family: ${style.resolvedFontFamily} !important;
+        font-weight: bold !important;
+        font-size: ${style.fontSize}px !important;
+        line-height: ${style.lineHeight}px !important;
+        text-shadow: ${style.textShadowValue} !important;
+        word-break: break-word !important;
+        user-select: text !important;
+        white-space: pre-line !important;
+        pointer-events: auto !important;
+        box-sizing: border-box !important;
+      }
+      ::slotted(*) {
+        all: unset;
+      }
+    `;
+    shadow.appendChild(shadowStyle);
+    shadow.appendChild(document.createElement('slot'));
+  } catch {
+    // Fallback to light DOM if attachShadow is unavailable
+  }
+}
+
 globalThis.SuperKContentHelpers = {
   ensureViewportCaptureHost,
   findImageElement,
@@ -404,5 +586,8 @@ globalThis.SuperKContentHelpers = {
   removeExistingBadge,
   makeDraggable,
   hashCode,
+  createCleanBackgroundLayer,
+  resolveBubbleOverlayStyle,
+  attachBubbleShadowDom,
 };
 })();
