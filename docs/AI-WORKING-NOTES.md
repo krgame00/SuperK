@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Replace Remaining Production `console.log` With `clientLogger` (`logInfo`) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Replaced the remaining 3 `console.log` calls in `lib/translation/pageRunnerEnhancedRetry.ts` and `hooks/useTranslationPageRunner.ts` with `logInfo("translate", ...)`.
+   - Verified `0` `console.log(` matches remain across `lib`, `hooks`, `components`, and `src`.
+
+2) Verification Evidence:
+   - `git grep -n "console\.log(" -- lib hooks components src`: 0 matches.
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0).
+   - `npx eslint --max-warnings=0 lib/translation/pageRunnerEnhancedRetry.ts hooks/useTranslationPageRunner.ts`: 0 errors, 0 warnings (exit code 0).
+   - `npx vitest run tests/translation`: 72 passed test files, 703 passed tests, 42.63s (exit code 0).
+
 ## Split `chrome-extension/` (`content.js`, `background.js`) & Remove Unused `MobileToolsMenu.tsx` / `zLayers.ts` — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)

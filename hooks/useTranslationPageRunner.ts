@@ -36,6 +36,7 @@ import {
   recordPageTranslationFailure,
   recordPageTranslationSuccess,
 } from "@/lib/translation/pageRunnerReporting";
+import { logInfo } from "@/lib/logger/clientLogger";
 
 export interface UseTranslationPageRunnerOptions {
   activePageRef: MutableRefObject<string>;
@@ -361,7 +362,8 @@ export function useTranslationPageRunner({
             // adaptive slicing: try one crop-pack request first.
             const cropData = await attemptBubbleCropPack();
             if (cropData) {
-              console.log(
+              logInfo(
+                "translate",
                 `[Auto-Ladder] Page ${pageIndex + 1} safety-blocked on whole-page attempt. Recovered via bubble crop pack.`,
               );
               if (activePageRef.current === pageUrl) {
@@ -371,7 +373,8 @@ export function useTranslationPageRunner({
               }
               data = cropData;
             } else {
-              console.log(
+              logInfo(
+                "translate",
                 `[Auto-Ladder] Page ${pageIndex + 1} safety-blocked on whole-page attempt. Escalating to Adaptive Slicing...`,
               );
               if (activePageRef.current === pageUrl) {

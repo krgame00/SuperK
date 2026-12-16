@@ -9,6 +9,7 @@ import { canvasToBase64Async } from "@/lib/translation/canvasEncode";
 import { normalizeTargetTranslationPayload } from "@/lib/languagePolicy";
 import { waitForImageReady } from "@/lib/translation/runtimeHelpers";
 import { readBlobAsBase64 } from "@/lib/translation/imageCompression";
+import { logInfo } from "@/lib/logger/clientLogger";
 
 export interface PageRunnerEnhancedRetryOptions {
   activePageRef: UseTranslationPageRunnerOptions["activePageRef"];
@@ -54,7 +55,7 @@ export async function retryZeroBubbleEnhancedImage({
   userApiKey,
   wantsProgress,
 }: PageRunnerEnhancedRetryOptions): Promise<PageRunnerEnhancedRetryResult> {
-  console.log(`[Auto-Retry] 0 bubbles found for page ${pageIndex + 1}. Retrying with enhanced single image...`);
+  logInfo("translate", `[Auto-Retry] 0 bubbles found for page ${pageIndex + 1}. Retrying with enhanced single image...`);
   if (activePageRef.current === pageUrl) {
     setTranslationResult(
       "⏳ ไม่พบข้อความ! กำลังปรับความคมชัดภาพและ Auto-Retry...",
