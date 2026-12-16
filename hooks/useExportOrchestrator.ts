@@ -8,30 +8,9 @@ import {
 } from "react";
 import { getWorkspaceSetting, hasStoredWorkspaceSetting, setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 import {
-  exportImageBlob,
   normalizeExportImageFormat,
-  normalizePageExportSource,
-  resolvePageExportUrl,
   type ExportImageFormat,
 } from "@/lib/export/pageSource";
-import { readabilityAcknowledgmentKey, type ReadabilityPageSnapshot } from "@/lib/export/readabilityAcknowledgment";
-import {
-  exportArchiveZipCbz,
-  exportLayeredPack,
-  exportPdfBook,
-  exportWebtoonStrip,
-} from "@/lib/export/exportStrategies";
-import { collectExportReviewPagesData } from "@/lib/export/exportReviewCollector";
-import { renderExportPageImage, saveSingleExportPageImage } from "@/lib/export/pageRenderer";
-import { computeExportInputSignature } from "@/lib/export/exportReportHelpers";
-import {
-  getAskExportDirectory,
-  getOrPickExportDirectory,
-  isDirectoryPickerSupported,
-  type DirectoryHandleLike,
-} from "@/lib/export/saveLocation";
-import { blobToDataUrl } from "@/lib/projectStore";
-import { missingTranslationSignature, type PageReviewInfo } from "@/lib/export/reviewGate";
 import type { BackgroundInspectionResult } from "@/lib/cleaning/backgroundRemnantInspection";
 import type { PageTargetIdentity } from "@/lib/translation/pageEligibility";
 import type { PageCleaningResult, PageRemnantTextEvidence } from "@/hooks/useCleaning";
@@ -39,6 +18,8 @@ import type { WorkspaceLayer } from "@/components/cleaning/CleaningToolbar";
 import type { TranslatedBubble, OverlayTextStyle } from "@/lib/translationOverlay";
 import type { WorkspaceExportPage } from "@/lib/export/types";
 import { useExportReadabilityReport } from "@/hooks/useExportReadabilityReport";
+import { useExportReviewGate } from "@/hooks/useExportReviewGate";
+import { useExportExecution } from "@/hooks/useExportExecution";
 
 export type { WorkspaceExportPage };
 
@@ -128,8 +109,6 @@ export function useExportOrchestrator({
 }: UseExportOrchestratorOptions) {
   const [isChoosingExport, setIsChoosingExport] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
-  const [unconfirmedReviewPages, setUnconfirmedReviewPages] = useState<PageReviewInfo[] | null>(null);
-  const [pendingExportAction, setPendingExportAction] = useState<(() => void) | null>(null);
 
   const internalPendingReviewIndicesRef = useRef<number[] | undefined>(undefined);
   const pendingReviewIndicesRef = externalPendingReviewIndicesRef ?? internalPendingReviewIndicesRef;
@@ -198,634 +177,92 @@ export function useExportOrchestrator({
     setIsChoosingExport,
   });
 
-  const collectExportReviewPages = useCallback(
-    (snapshotPages: WorkspaceExportPage[], targetIndices?: number[], allowUnreviewedExport = false) =>
-      collectExportReviewPagesData({
-        snapshotPages,
-        targetIndices,
-        allowUnreviewedExport,
-        cleaningResultsByPage,
-        explicitlyApprovedExportPages: explicitlyApprovedExportPagesRef.current,
-        confirmedPages: confirmedPagesRef.current,
-        bubbleCache: bubbleCacheRef.current,
-        confirmedMissingTranslations: confirmedMissingTranslationsRef.current,
-        pageTargetCache: pageTargetCacheRef.current,
-        getPageSourceRevision,
-        getCurrentRemnantReview,
-        getExpectedRemnantEvidence,
-      }),
-    [
-      cleaningResultsByPage,
-      getPageSourceRevision,
-      confirmedPagesRef,
-      bubbleCacheRef,
-      confirmedMissingTranslationsRef,
-      pageTargetCacheRef,
-      getCurrentRemnantReview,
-      getExpectedRemnantEvidence,
-      explicitlyApprovedExportPagesRef,
-    ],
-  );
-
-  const substituteExportPageWithOriginal = useCallback(
-    (pageUrl: string) => {
-      const snapshot = exportSnapshotRef.current;
-      if (!snapshot) return;
-      snapshot.pages = snapshot.pages.map((page) =>
-        page.url === pageUrl ? { ...page, exportSource: "original" as const } : page,
-      );
-      setUnconfirmedReviewPages(collectExportReviewPages(snapshot.pages, pendingReviewIndicesRef.current));
-    },
-    [collectExportReviewPages, exportSnapshotRef, pendingReviewIndicesRef],
-  );
-
-  const excludeExportPage = useCallback(
-    (pageUrl: string) => {
-      const snapshot = exportSnapshotRef.current;
-      if (!snapshot) return;
-      snapshot.pages = snapshot.pages.map((page) =>
-        page.url === pageUrl ? { ...page, exportExcluded: true } : page,
-      );
-      const remainingIndices = pendingReviewIndicesRef.current?.filter(
-        (index) => snapshot.pages[index]?.url !== pageUrl,
-      );
-      setUnconfirmedReviewPages(collectExportReviewPages(snapshot.pages, remainingIndices));
-    },
-    [collectExportReviewPages, exportSnapshotRef, pendingReviewIndicesRef],
-  );
-
-  const approveExportPageInPlace = useCallback(
-    (pageUrl: string) => {
-      explicitlyApprovedExportPagesRef.current.add(pageUrl);
-      confirmAllPageReviews?.(pageUrl);
-      confirmAllPageRemnants?.(pageUrl, getExpectedRemnantEvidence(pageUrl));
-      const missingSig = missingTranslationSignature(
-        cleaningResultsByPage?.get?.(pageUrl),
-        bubbleCacheRef.current.get(pageUrl),
-      );
-      confirmedMissingTranslationsRef.current.set(pageUrl, missingSig);
-      confirmedPagesRef.current.add(pageUrl);
-      setConfirmedPages((prev) => {
-        const next = new Set(prev);
-        next.add(pageUrl);
-        return next;
-      });
-      const snapshotPages = exportSnapshotRef.current?.pages ?? pages;
-      setUnconfirmedReviewPages(collectExportReviewPages(snapshotPages, pendingReviewIndicesRef.current));
-    },
-    [
-      bubbleCacheRef,
-      cleaningResultsByPage,
-      collectExportReviewPages,
-      confirmAllPageRemnants,
-      confirmAllPageReviews,
-      confirmedMissingTranslationsRef,
-      confirmedPagesRef,
-      explicitlyApprovedExportPagesRef,
-      exportSnapshotRef,
-      getExpectedRemnantEvidence,
-      pages,
-      pendingReviewIndicesRef,
-      setConfirmedPages,
-    ],
-  );
-
-  const approveAllExportPagesInPlace = useCallback(() => {
-    if (!unconfirmedReviewPages || unconfirmedReviewPages.length === 0) return;
-    for (const p of unconfirmedReviewPages) {
-      explicitlyApprovedExportPagesRef.current.add(p.pageUrl);
-      confirmAllPageReviews?.(p.pageUrl);
-      confirmAllPageRemnants?.(p.pageUrl, getExpectedRemnantEvidence(p.pageUrl));
-      const missingSig = missingTranslationSignature(
-        cleaningResultsByPage?.get?.(p.pageUrl),
-        bubbleCacheRef.current.get(p.pageUrl),
-      );
-      confirmedMissingTranslationsRef.current.set(p.pageUrl, missingSig);
-      confirmedPagesRef.current.add(p.pageUrl);
-    }
-    setConfirmedPages((prev) => {
-      const next = new Set(prev);
-      for (const p of unconfirmedReviewPages) {
-        next.add(p.pageUrl);
-      }
-      return next;
-    });
-    const snapshotPages = exportSnapshotRef.current?.pages ?? pages;
-    setUnconfirmedReviewPages(collectExportReviewPages(snapshotPages, pendingReviewIndicesRef.current));
-  }, [
-    bubbleCacheRef,
-    cleaningResultsByPage,
-    collectExportReviewPages,
-    confirmAllPageRemnants,
-    confirmAllPageReviews,
-    confirmedMissingTranslationsRef,
-    confirmedPagesRef,
-    explicitlyApprovedExportPagesRef,
-    exportSnapshotRef,
-    getExpectedRemnantEvidence,
-    pages,
-    pendingReviewIndicesRef,
-    setConfirmedPages,
+  const {
     unconfirmedReviewPages,
-  ]);
-
-  useEffect(() => {
-    void translationCacheRevision;
-    void cleaningCacheRevision;
-    const snapshot = exportSnapshotRef.current;
-    if (!snapshot) return;
-    setUnconfirmedReviewPages((prev) =>
-      prev ? collectExportReviewPages(snapshot.pages, pendingReviewIndicesRef.current) : prev,
-    );
-  }, [
+    setUnconfirmedReviewPages,
+    pendingExportAction,
+    setPendingExportAction,
+    collectExportReviewPages,
+    substituteExportPageWithOriginal,
+    excludeExportPage,
+    approveExportPageInPlace,
+    approveAllExportPagesInPlace,
+    handleCancelReview,
+    handleProceedWithHold,
+    handleProceedWithExport,
+    handleNavigateToReviewPage,
+  } = useExportReviewGate({
+    pages,
+    setCurrentPage,
+    setIsChoosingExport,
+    cleaningResultsByPage,
+    bubbleCacheRef,
+    setConfirmedPages,
+    confirmedPagesRef,
+    confirmedMissingTranslationsRef,
+    pageTargetCacheRef,
+    getPageSourceRevision,
+    getCurrentRemnantReview,
+    getExpectedRemnantEvidence,
+    confirmAllPageReviews,
+    confirmAllPageRemnants,
     translationCacheRevision,
     cleaningCacheRevision,
-    collectExportReviewPages,
     exportSnapshotRef,
-    pendingReviewIndicesRef,
-  ]);
-
-  const exportInputSignature = useCallback(
-    (pageUrl: string) =>
-      computeExportInputSignature({
-        pageTarget: pageTargetCacheRef.current.get(pageUrl),
-        bubbles: bubbleCacheRef.current.get(pageUrl),
-        textStyle: textStyleRef.current,
-        remnantRevisionKey: getCurrentRemnantReview?.(
-          pageUrl,
-          getExpectedRemnantEvidence(pageUrl),
-        )?.inspection.revisionKey,
-        pageSourceRevision: getPageSourceRevision?.(pageUrl),
-        cleaningResult: cleaningResultsByPage.get(pageUrl),
-      }),
-    [
-      pageTargetCacheRef,
-      bubbleCacheRef,
-      textStyleRef,
-      getCurrentRemnantReview,
-      getExpectedRemnantEvidence,
-      getPageSourceRevision,
-      cleaningResultsByPage,
-    ],
-  );
-
-  const renderExportImage = useCallback(
-    (pageUrl: string, index: number, pagesToRender: WorkspaceExportPage[]): Promise<string | null> =>
-      renderExportPageImage({
-        pageUrl,
-        index,
-        pagesToRender,
-        hasUnconfirmedReviewPage: (pagesList, idx) =>
-          collectExportReviewPages(pagesList, [idx], allowUnreviewedExportRef.current).length > 0,
-        exportInputSignature,
-        translatedImageCache: translatedImageCacheRef.current,
-        dirtyExportPages: dirtyExportPagesRef.current,
-        bubbleCache: bubbleCacheRef.current,
-        cleaningResultsByPage,
-        textStyleRef,
-        getPageSignature,
-        getPageTargetLanguage,
-        exportImageFormat: exportImageFormatRef.current,
-        setTranslationResult,
-      }),
-    [
-      allowUnreviewedExportRef,
-      collectExportReviewPages,
-      exportInputSignature,
-      bubbleCacheRef,
-      setTranslationResult,
-      cleaningResultsByPage,
-      textStyleRef,
-      getPageTargetLanguage,
-      translatedImageCacheRef,
-      getPageSignature,
-      dirtyExportPagesRef,
-    ],
-  );
-
-  const executeDownloadAll = useCallback(
-    async (format: "zip" | "cbz" | "pdf" | "strip" | "layered" = "zip") => {
-      const activePages = exportSnapshotRef.current?.pages ?? [];
-      if (activePages.length === 0) {
-        allowUnreviewedExportRef.current = false;
-        return;
-      }
-      const outputSignatures = new Map(activePages.map((page) => [page.url, exportInputSignature(page.url)]));
-      const assertCurrentOutput = () => {
-        if (
-          collectExportReviewPages(activePages, undefined, allowUnreviewedExportRef.current).length ||
-          activePages.some(
-            (page) =>
-              !page.exportExcluded &&
-              normalizePageExportSource(page.exportSource) !== "original" &&
-              outputSignatures.get(page.url) !== exportInputSignature(page.url),
-          )
-        ) {
-          throw new Error("หลักฐานหรือข้อความเปลี่ยนระหว่างส่งออก กรุณาตรวจหน้าและส่งออกใหม่");
-        }
-      };
-      setIsChoosingExport(false);
-      setIsZipping(true);
-
-      let destDir: DirectoryHandleLike | null = null;
-      if (getAskExportDirectory()) {
-        if (!isDirectoryPickerSupported()) {
-          import("react-hot-toast").then((m) =>
-            m.default("เบราว์เซอร์นี้ไม่รองรับการเลือกโฟลเดอร์ จะดาวน์โหลดตามค่าตั้งต้นแทน", { duration: 3000 }),
-          );
-        } else {
-          destDir = await getOrPickExportDirectory();
-          if (!destDir) {
-            setIsZipping(false);
-            allowUnreviewedExportRef.current = false;
-            exportSnapshotRef.current = null;
-            return;
-          }
-        }
-      }
-
-      const failedExportPages: number[] = [];
-      const exportErrors: string[] = [];
-      const excludedCount = activePages.filter((page) => page.exportExcluded).length;
-      const excludedNote = excludedCount > 0 ? ` — ตัด ${excludedCount} หน้าออกตามที่เลือก` : "";
-      const exportableTotal = activePages.filter((page) => !page.exportExcluded).length;
-      const reportRenderFailures = () => {
-        setTranslationResult(
-          `❌ Export ไม่สำเร็จที่หน้า ${failedExportPages.join(", ")} ${exportErrors.join("; ")} — ลองใหม่อีกครั้ง`,
-        );
-        setTimeout(() => setTranslationResult(null), 5000);
-      };
-
-      const getExportDataUrl = async (pageUrl: string, index: number): Promise<string> => {
-        if (collectExportReviewPages(activePages, [index], allowUnreviewedExportRef.current).length) {
-          throw new Error("กรุณาตรวจหลักฐานหน้านี้ใหม่ เลือกต้นฉบับ หรือข้ามหน้า");
-        }
-        const selectedUrl = await resolvePageExportUrl(
-          activePages[index],
-          cleaningResultsByPage.get(pageUrl)?.cleanUrl,
-          () => renderExportImage(pageUrl, index, activePages),
-        );
-        return selectedUrl.startsWith("data:") ? selectedUrl : blobToDataUrl(await exportImageBlob(selectedUrl));
-      };
-
-      const baseContext = {
-        activePages,
-        destDir,
-        excludedNote,
-        exportableTotal,
-        failedExportPages,
-        exportErrors,
-        assertCurrentOutput,
-        reportRenderFailures,
-        setTranslationResult,
-        setExportRenderProgress,
-      };
-
-      try {
-        if (format === "layered") {
-          await exportLayeredPack({
-            ...baseContext,
-            cleaningResultsByPage,
-            getPageBubbles: (pageUrl) => bubbleCacheRef.current.get(pageUrl) ?? [],
-          });
-          return;
-        }
-
-        if (format === "strip") {
-          await exportWebtoonStrip({
-            ...baseContext,
-            getExportDataUrl,
-          });
-          return;
-        }
-
-        if (format === "pdf") {
-          await exportPdfBook({
-            ...baseContext,
-            getExportDataUrl,
-          });
-          return;
-        }
-
-        await exportArchiveZipCbz({
-          ...baseContext,
-          format,
-          cleaningResultsByPage,
-          exportImageFormat: exportImageFormatRef.current,
-          exportFormatExplicit: exportFormatExplicitRef.current,
-          hasUnconfirmedReviewPage: (index) =>
-            collectExportReviewPages(activePages, [index], allowUnreviewedExportRef.current).length > 0,
-          renderExportImage,
-          getPageTargetLanguage,
-        });
-      } finally {
-        setIsZipping(false);
-        allowUnreviewedExportRef.current = false;
-        exportSnapshotRef.current = null;
-      }
-    },
-    [
-      allowUnreviewedExportRef,
-      bubbleCacheRef,
-      exportInputSignature,
-      exportSnapshotRef,
-      collectExportReviewPages,
-      setExportRenderProgress,
-      setTranslationResult,
-      cleaningResultsByPage,
-      renderExportImage,
-      getPageTargetLanguage,
-    ],
-  );
-
-  const handleDownloadAll = useCallback(
-    async (format: "zip" | "cbz" | "pdf" | "strip" | "layered" = "zip") => {
-      if (pages.length === 0) return;
-
-      const unconfirmed = collectExportReviewPages(exportSnapshotRef.current?.pages ?? pages);
-      if (unconfirmed.length > 0) {
-        pendingReviewIndicesRef.current = undefined;
-        setUnconfirmedReviewPages(unconfirmed);
-        setPendingExportAction(() => () => void executeDownloadAll(format));
-        return;
-      }
-
-      await executeDownloadAll(format);
-    },
-    [pages, collectExportReviewPages, executeDownloadAll, exportSnapshotRef, pendingReviewIndicesRef],
-  );
-
-  const executeSaveCurrentPageImage = useCallback(async () => {
-    const activePages = exportSnapshotRef.current?.pages ?? [];
-    const activeCurrentPage = exportSnapshotRef.current?.currentPage ?? 0;
-    setIsChoosingExport(false);
-    setIsZipping(true);
-    try {
-      await saveSingleExportPageImage({
-        activePages,
-        activeCurrentPage,
-        hasUnconfirmedReviewPage: () =>
-          collectExportReviewPages(activePages, [activeCurrentPage], allowUnreviewedExportRef.current).length > 0,
-        exportInputSignature,
-        cleaningResultsByPage,
-        renderExportImage,
-        exportImageFormat: exportImageFormatRef.current,
-        exportFormatExplicit: exportFormatExplicitRef.current,
-        setTranslationResult,
-      });
-    } catch (error) {
-      setTranslationResult(`❌ ส่งออกไม่สำเร็จ: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      setIsZipping(false);
-      allowUnreviewedExportRef.current = false;
-      exportSnapshotRef.current = null;
-    }
-  }, [
     allowUnreviewedExportRef,
-    collectExportReviewPages,
-    exportInputSignature,
-    exportSnapshotRef,
-    cleaningResultsByPage,
-    renderExportImage,
-    setTranslationResult,
-  ]);
-
-  const saveCurrentPageImage = useCallback(async () => {
-    const unconfirmed = collectExportReviewPages(
-      exportSnapshotRef.current?.pages ?? pages,
-      [exportSnapshotRef.current?.currentPage ?? currentPage],
-    );
-    if (unconfirmed.length > 0) {
-      pendingReviewIndicesRef.current = [exportSnapshotRef.current?.currentPage ?? currentPage];
-      setUnconfirmedReviewPages(unconfirmed);
-      setPendingExportAction(() => () => void executeSaveCurrentPageImage());
-      return;
-    }
-
-    await executeSaveCurrentPageImage();
-  }, [
-    collectExportReviewPages,
-    pages,
-    currentPage,
-    executeSaveCurrentPageImage,
-    exportSnapshotRef,
     pendingReviewIndicesRef,
-  ]);
-
-  const requestSinglePageExport = useCallback(async () => {
-    const page = pages[currentPage];
-    if (!page || isChoosingExport || isZipping) return;
-    exportSnapshotRef.current = { pages: pages.map((p) => ({ ...p })), currentPage };
-    setIsChoosingExport(true);
-    const generation = ++reportScanGenerationRef.current;
-    const result = await scanReadabilityPage(currentPage);
-    if (generation !== reportScanGenerationRef.current) return;
-    if (result.findings.length === 0 && !result.unavailableReason) {
-      await saveCurrentPageImage();
-      return;
-    }
-    const ackKey = readabilityAcknowledgmentKey([
-      {
-        pageUrl: page.url,
-        revision: getPageSignature?.(page.url) ?? "rev-0",
-        findings: result.findings,
-        unavailable: result.unavailableReason,
-      },
-    ]);
-    if (ackKey && acknowledgedReadabilityRef.current.has(ackKey)) {
-      await saveCurrentPageImage();
-      return;
-    }
-    const info = inspectTranslatedPages().find((item) => item.pageIndex === currentPage);
-    const cleaning = cleaningResultsByPage.get(page.url);
-    setExportReportRows([
-      {
-        pageIndex: currentPage,
-        exportSource: normalizePageExportSource(page.exportSource),
-        translated: Boolean(info),
-        totalBubbles: info?.total ?? 0,
-        contaminated: info?.contaminated ?? 0,
-        invalidBoxes: info?.invalidBoxes ?? 0,
-        pendingCleaning:
-          cleaning?.regions.filter((region) => region.status === "needs_review").length ?? 0,
-        readabilityFindings: result.findings,
-        readabilityUnavailable: result.unavailableReason,
-      },
-    ]);
-    setPendingReadabilityExport(() => () => {
-      void saveCurrentPageImage();
-    });
-    setPendingReadabilityAck(ackKey);
-    setIsExportReportOpen(true);
-  }, [
-    acknowledgedReadabilityRef,
-    exportSnapshotRef,
-    reportScanGenerationRef,
-    setExportReportRows,
-    setIsExportReportOpen,
-    setPendingReadabilityAck,
-    setPendingReadabilityExport,
-    isChoosingExport,
-    isZipping,
-    pages,
-    currentPage,
-    scanReadabilityPage,
-    getPageSignature,
-    inspectTranslatedPages,
-    cleaningResultsByPage,
-    saveCurrentPageImage,
-  ]);
-
-  const requestBookExport = useCallback(
-    async (format: "zip" | "cbz" | "pdf" | "strip" | "layered") => {
-      if (pages.length === 0 || isChoosingExport || isZipping) return;
-      exportSnapshotRef.current = { pages: pages.map((p) => ({ ...p })), currentPage };
-      setIsChoosingExport(true);
-      const generation = ++reportScanGenerationRef.current;
-      const rows = buildExportReportRows();
-      setExportReportRows(rows);
-      setExportScanProgress({ completed: 0, total: rows.length });
-      setPendingReadabilityAck(null);
-      setPendingReadabilityExport(() => () => {
-        void handleDownloadAll(format);
-      });
-      setIsExportReportOpen(true);
-
-      let needsReview = false;
-      const snapshots: ReadabilityPageSnapshot[] = [];
-      for (const row of rows) {
-        const page = pages[row.pageIndex];
-        const result = await scanReadabilityPage(row.pageIndex);
-        if (generation !== reportScanGenerationRef.current) return;
-        needsReview ||= result.findings.length > 0 || Boolean(result.unavailableReason);
-        snapshots.push({
-          pageUrl: page.url,
-          revision: getPageSignature?.(page.url) ?? "rev-0",
-          findings: result.findings,
-          unavailable: result.unavailableReason,
-        });
-        setExportReportRows((current) =>
-          current.map((item) =>
-            item.pageIndex === row.pageIndex
-              ? { ...item, readabilityFindings: result.findings, readabilityUnavailable: result.unavailableReason }
-              : item,
-          ),
-        );
-        setExportScanProgress({ completed: row.pageIndex + 1, total: rows.length });
-      }
-      if (generation !== reportScanGenerationRef.current) return;
-      setExportScanProgress(null);
-      const ackKey = readabilityAcknowledgmentKey(snapshots);
-      if (!needsReview || (ackKey && acknowledgedReadabilityRef.current.has(ackKey))) {
-        closeExportReport();
-        await handleDownloadAll(format);
-      } else {
-        setPendingReadabilityAck(ackKey);
-      }
-    },
-    [
-      acknowledgedReadabilityRef,
-      exportSnapshotRef,
-      reportScanGenerationRef,
-      setExportReportRows,
-      setExportScanProgress,
-      setIsExportReportOpen,
-      setPendingReadabilityAck,
-      setPendingReadabilityExport,
-      pages,
-      currentPage,
-      isChoosingExport,
-      isZipping,
-      buildExportReportRows,
-      handleDownloadAll,
-      scanReadabilityPage,
-      getPageSignature,
-      closeExportReport,
-    ],
-  );
-
-  const handleCancelReview = useCallback(() => {
-    setUnconfirmedReviewPages(null);
-    setPendingExportAction(null);
-    setIsChoosingExport(false);
-    allowUnreviewedExportRef.current = false;
-    exportSnapshotRef.current = null;
-  }, [allowUnreviewedExportRef, exportSnapshotRef]);
-
-  const handleProceedWithHold = useCallback(() => {
-    const action = pendingExportAction;
-    allowUnreviewedExportRef.current = true;
-    setUnconfirmedReviewPages(null);
-    setPendingExportAction(null);
-    action?.();
-  }, [allowUnreviewedExportRef, pendingExportAction]);
-
-  const handleProceedWithExport = useCallback(() => {
-    const currentReview = collectExportReviewPages(
-      exportSnapshotRef.current?.pages ?? pages,
-      pendingReviewIndicesRef.current,
-    );
-    const shown = new Map(unconfirmedReviewPages?.map((p) => [p.pageUrl, p]) ?? []);
-    const hasNewWarning = currentReview.some((p) => {
-      const previous = shown.get(p.pageUrl);
-      return (
-        !previous ||
-        previous.missingTranslationSignature !== p.missingTranslationSignature ||
-        previous.hasUncertainCleaning !== p.hasUncertainCleaning ||
-        previous.hasUncertainTranslation !== p.hasUncertainTranslation ||
-        previous.hasHardBlockers !== p.hasHardBlockers ||
-        previous.scriptIssueCount !== p.scriptIssueCount ||
-        previous.unverifiedReviewCount !== p.unverifiedReviewCount ||
-        previous.targetUnconfirmed !== p.targetUnconfirmed ||
-        previous.backgroundBlocked !== p.backgroundBlocked
-      );
-    });
-    if (hasNewWarning) {
-      setUnconfirmedReviewPages(currentReview);
-      return;
-    }
-    unconfirmedReviewPages?.forEach((p) => {
-      explicitlyApprovedExportPagesRef.current.add(p.pageUrl);
-      confirmAllPageReviews?.(p.pageUrl);
-      confirmAllPageRemnants?.(p.pageUrl, getExpectedRemnantEvidence(p.pageUrl));
-      confirmedMissingTranslationsRef.current.set(p.pageUrl, p.missingTranslationSignature);
-      confirmedPagesRef.current.add(p.pageUrl);
-    });
-    setConfirmedPages((prev) => {
-      const next = new Set(prev);
-      unconfirmedReviewPages?.forEach((p) => next.add(p.pageUrl));
-      return next;
-    });
-    const action = pendingExportAction;
-    setUnconfirmedReviewPages(null);
-    setPendingExportAction(null);
-    action?.();
-  }, [
-    collectExportReviewPages,
-    pages,
-    unconfirmedReviewPages,
-    confirmAllPageReviews,
-    confirmAllPageRemnants,
-    getExpectedRemnantEvidence,
-    confirmedMissingTranslationsRef,
-    confirmedPagesRef,
     explicitlyApprovedExportPagesRef,
-    exportSnapshotRef,
-    pendingReviewIndicesRef,
-    setConfirmedPages,
-    pendingExportAction,
-  ]);
+  });
 
-  const handleNavigateToReviewPage = useCallback(
-    (pageIndex: number) => {
-      exportSnapshotRef.current = null;
-      setIsChoosingExport(false);
-      setCurrentPage(pageIndex);
-      setUnconfirmedReviewPages(null);
-      setPendingExportAction(null);
-    },
-    [exportSnapshotRef, setCurrentPage],
-  );
+  const {
+    exportInputSignature,
+    renderExportImage,
+    executeDownloadAll,
+    handleDownloadAll,
+    executeSaveCurrentPageImage,
+    saveCurrentPageImage,
+    requestSinglePageExport,
+    requestBookExport,
+  } = useExportExecution({
+    pages,
+    currentPage,
+    isChoosingExport,
+    setIsChoosingExport,
+    isZipping,
+    setIsZipping,
+    cleaningResultsByPage,
+    bubbleCacheRef,
+    textStyleRef,
+    pageTargetCacheRef,
+    getPageTargetLanguage,
+    getPageSourceRevision,
+    getPageSignature,
+    getCurrentRemnantReview,
+    getExpectedRemnantEvidence,
+    inspectTranslatedPages,
+    setTranslationResult,
+    translatedImageCacheRef,
+    dirtyExportPagesRef,
+    exportSnapshotRef,
+    allowUnreviewedExportRef,
+    pendingReviewIndicesRef,
+    exportImageFormatRef,
+    exportFormatExplicitRef,
+    collectExportReviewPages,
+    setUnconfirmedReviewPages,
+    setPendingExportAction,
+    setIsExportReportOpen,
+    setExportReportRows,
+    setPendingReadabilityExport,
+    setPendingReadabilityAck,
+    acknowledgedReadabilityRef,
+    setExportScanProgress,
+    setExportRenderProgress,
+    reportScanGenerationRef,
+    buildExportReportRows,
+    scanReadabilityPage,
+    closeExportReport,
+  });
 
   const handleCloseExportReport = useCallback(() => {
     if (isZipping) return;

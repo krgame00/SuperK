@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `hooks/useExportOrchestrator.ts` Into 3 Hooks — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `hooks/useExportOrchestrator.ts` into 3 focused hooks while preserving `WorkspaceExportPage`, `UseExportOrchestratorOptions`, and `useExportOrchestrator`:
+     - `hooks/useExportOrchestrator.ts` (shared state/refs, composing `useExportReadabilityReport`, `useExportReviewGate`, `useExportExecution`)
+     - `hooks/useExportReviewGate.ts` (pre-export review gate, cache refresh effect, modal decision callbacks)
+     - `hooks/useExportExecution.ts` (`exportInputSignature`, `renderExportImage`, single/book export execution, readability scan)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 165.60s (exit code 0).
+
 ## Split `lib/translation/batchOrchestrator.ts` Into 4 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
