@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+from app.artwork_silhouette import is_connected_artwork_silhouette
+from app.detector import DetectedBlock, DetectionResult, HybridTextDetector, LetterboxTransform
+from app.mask_refiner import MaskRegion
+from app.page_context import PageContext, PageFeatures
+from app.protection import ProtectionResult
+from app.schemas import AutomaticAction, PageRole, PixelRect, TextRole
+from app.text_eligibility import classify_eligibility
+
+
+def _make_utility_pole_scene() -> tuple[np.ndarray, PixelRect]:
+    """Synthetic scene matching a black utility-pole insulator on a crossarm against white sky."""
+    img = np.full((240, 320, 3), 255, dtype=np.uint8)
+    # Thick horizontal black crossarm + vertical utility pole extending far outside the insulator box
+    cv2.rectangle(img, (10, 120), (310, 140), (10, 10, 10), -1)
+    cv2.rectangle(img, (200, 20), (235, 235), (10, 10, 10), -1)
+    # Thin power lines
+    cv2.line(img, (0, 88), (320, 72), (20, 20, 20), 2)
+    # Chunky black vertical insulator mounted on the crossarm
+    cv2.rectangle(img, (72, 68), (94, 122), (8, 8, 8), -1)
+    cv2.rectangle(img, (68, 80), (98, 92), (8, 8, 8), -1)
+    cv2.rectangle(img, (68, 98), (98, 110), (8, 8, 8), -1)
+    insulator_rect = PixelRect(x=62, y=62, width=42, height=64)
+    return img, insulator_rect
+
+
+def _page() -> PageContext:
+    return PageContext(
+        role=PageRole.COMIC,
+        confidence=0.95,
+        features=PageFeatures(0.1, 0.1, 0.1, 0.1, 0),
+    )
+
+
+def _protection(shape: tuple[int, int]) -> ProtectionResult:
+    return ProtectionResult(
+        np.zeros(shape, np.uint8),
+        np.zeros(shape, np.uint8),
+        [],
+    )
+
+
+def test_utility_pole_insulator_is_detected_as_connected_artwork_silhouette() -> None:
+    img, rect = _make_utility_pole_scene()
+    assert is_connected_artwork_silhouette(img, rect) is True
+
+
+def test_hybrid_detector_drops_connected_artwork_silhouette_and_keeps_white_on_dark_text() -> None:
+    img, insulator_rect = _make_utility_pole_scene()
+    # Add white-filled outlined text on dark background (like #4 in real manga)
+    cv2.rectangle(img, (150, 155), (305, 225), (15, 15, 15), -1)
+    cv2.putText(img, "AB", (165, 210), cv2.FONT_HERSHEY_SIMPLEX, 1.8, (250, 250, 250), 5, cv2.LINE_AA)
+    text_rect = PixelRect(x=158, y=162, width=130, height=58)
+
+    prob = np.zeros(img.shape[:2], dtype=np.float32)
+    prob[insulator_rect.y + 4 : insulator_rect.y + insulator_rect.height - 4,
+         insulator_rect.x + 6 : insulator_rect.x + insulator_rect.width - 6] = 0.88
+    prob[text_rect.y + 4 : text_rect.y + text_rect.height - 4,
+         text_rect.x + 4 : text_rect.x + text_rect.width - 4] = 0.90
+
+    insulator_block = DetectedBlock(rect=insulator_rect, confidence=0.82)
+    text_block = DetectedBlock(rect=text_rect, confidence=0.91)
+
+    class _StubCTD:
+        def detect(self, image_rgb: np.ndarray) -> DetectionResult:
+            h, w = image_rgb.shape[:2]
+            return DetectionResult(
+                mask_probability=prob.copy(),
+                blocks=[insulator_block, text_block],
+                scale=LetterboxTransform(w, h, 1024, min(1024 / w, 1024 / h), 0, 0),
+            )
+
+    hybrid = HybridTextDetector(ctd_detector=_StubCTD(), paddle_engine=None)  # type: ignore[arg-type]
+    result = hybrid.detect(img)
+
+    assert len(result.blocks) == 1
+    assert result.blocks[0].rect == text_rect
+
+
+def test_eligibility_preserves_connected_artwork_silhouette_on_white_sky() -> None:
+    img, rect = _make_utility_pole_scene()
+    mask = np.zeros(img.shape[:2], dtype=np.uint8)
+    mask[rect.y + 6 : rect.y + rect.height - 2, rect.x + 6 : rect.x + rect.width - 6] = 255
+    region = MaskRegion(
+        id="insulator-1",
+        rect=rect,
+        component_ids=(1,),
+        stroke_radius=3,
+    )
+    decision = classify_eligibility(
+        img,
+        mask,
+        region,
+        _page(),
+        _protection(img.shape[:2]),
+    )
+    assert decision.action is AutomaticAction.PRESERVE
+    assert decision.text_role is TextRole.REVIEW
+
+
+def test_isolated_single_black_glyph_on_white_sky_is_not_filtered() -> None:
+    img = np.full((240, 240, 3), 255, dtype=np.uint8)
+    # Isolated thick black single character (no external connection)
+    cv2.rectangle(img, (100, 90), (132, 138), (10, 10, 10), -1)
+    rect = PixelRect(x=92, y=82, width=48, height=64)
+    assert is_connected_artwork_silhouette(img, rect) is False
+
+
+def test_black_glyph_with_enclosed_counter_touching_dark_bar_is_not_filtered() -> None:
+    img = np.full((240, 280, 3), 255, dtype=np.uint8)
+    # Dark bar below
+    cv2.rectangle(img, (10, 130), (270, 150), (10, 10, 10), -1)
+    # Bold 'O' / '口' with white interior counter touching the dark bar
+    cv2.rectangle(img, (90, 82), (132, 132), (10, 10, 10), -1)
+    cv2.rectangle(img, (100, 92), (122, 120), (255, 255, 255), -1)
+    rect = PixelRect(x=84, y=76, width=54, height=58)
+    assert is_connected_artwork_silhouette(img, rect) is False
+
+
+def test_multi_glyph_text_touching_dark_bar_is_not_filtered() -> None:
+    img = np.full((240, 280, 3), 255, dtype=np.uint8)
+    cv2.rectangle(img, (10, 140), (270, 158), (10, 10, 10), -1)
+    # Three separate dark glyphs, one touching the bar
+    cv2.rectangle(img, (70, 95), (86, 142), (10, 10, 10), -1)
+    cv2.rectangle(img, (96, 95), (112, 132), (10, 10, 10), -1)
+    cv2.rectangle(img, (122, 95), (138, 132), (10, 10, 10), -1)
+    rect = PixelRect(x=64, y=88, width=82, height=56)
+    assert is_connected_artwork_silhouette(img, rect) is False
+
+
+def test_uniform_dark_panel_region_is_not_filtered() -> None:
+    img = np.full((240, 240, 3), 40, dtype=np.uint8)
+    rect = PixelRect(x=40, y=40, width=48, height=40)
+    assert is_connected_artwork_silhouette(img, rect) is False

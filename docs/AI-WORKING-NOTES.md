@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Connected Dark Artwork Silhouette Filter (`ocr-service`) — 2026-12-16
+
+### Status: VERIFIED WORKING (unit/suite; live manga page scan pending user restart/redeploy)
+
+1) Changes & Implementation:
+   - Added `ocr-service/app/artwork_silhouette.py` (`is_connected_artwork_silhouette`) and wired 2-layer filtering in `ocr-service/app/detector.py` (`HybridTextDetector.detect`) and `ocr-service/app/text_eligibility.py` (`classify_eligibility`) to reject solid dark artwork silhouettes fused to larger external structures (e.g. utility-pole insulators on crossarms) while preserving white-on-dark outlined text and isolated/hollow glyphs.
+   - Fixed a false positive caught by `tests/test_detector.py::test_paddle_box_in_uncovered_area_still_gains_evidence` by requiring `inside_dark_area / box_area <= 0.90` and at least `8%` bright background pixels (`>= 150`) inside `rect`, so uniform dark panel regions are never treated as dark-on-light silhouettes.
+   - Added 7 unit/integration tests in `ocr-service/tests/test_artwork_silhouette_filter.py`.
+
+2) Verification Evidence:
+   - `.\.venv\Scripts\ruff.exe check app tests/test_artwork_silhouette_filter.py`: `All checks passed!` (exit code 0).
+   - `.\.venv\Scripts\python.exe -m pytest -q`: `360 passed, 3 skipped, 1 warning in 26.02s` (exit code 0).
+
 ## Replace Remaining Production `console.log` With `clientLogger` (`logInfo`) — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)

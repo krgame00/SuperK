@@ -7,6 +7,7 @@ from typing import Protocol, Self, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from app.artwork_silhouette import is_connected_artwork_silhouette
 from app.detector_hybrid_stages import (
     _apply_corroborated_skin_tattoos,
     _apply_paddle_evidence,
@@ -283,7 +284,8 @@ class HybridTextDetector:
         if recovered_blocks:
             merged_blocks = _merge_adjacent_blocks(merged_blocks + recovered_blocks, max_gap=30)
 
-        # Filter low-confidence blocks with almost zero text seed (e.g. spurious character line/hair detections)
+        # Filter blocks with almost zero text seed or solid dark artwork silhouettes fused
+        # into larger background structures (e.g. utility-pole insulators, hair tufts).
         filtered_blocks: list[DetectedBlock] = []
         for b in merged_blocks:
             pad = 6
@@ -294,6 +296,8 @@ class HybridTextDetector:
             local_prob = ctd_res.mask_probability[by1:by2, bx1:bx2]
             local_seed = _binary_text_seed(local_prob, threshold=0.25)
             if not np.any(local_seed):
+                continue
+            if is_connected_artwork_silhouette(image_rgb, b.rect):
                 continue
             filtered_blocks.append(b)
         merged_blocks = filtered_blocks
