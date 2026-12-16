@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Batch 4 Final File Splits (`>= 600` Lines -> 0 Files) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `components/workspace/SystemLogsModal.tsx` -> extracted `components/workspace/SystemLogEntryList.tsx`.
+   - `hooks/useTranslation.ts` -> extracted `hooks/useTranslationTypes.ts`.
+   - `lib/layout/bubbleBoundsFit.ts` -> extracted `lib/layout/bubbleClusterRefit.ts`.
+   - `components/cleaning/maskEditor/useMaskEditorCanvas.ts` -> extracted `components/cleaning/maskEditor/useMaskRegionLoader.ts`.
+   - `hooks/useCleaningRemnantManager.ts` -> extracted `lib/cleaning/remnantConfirmHelpers.ts`.
+   - `lib/overlay/bubbleResizeHandles.ts` -> expanded `lib/overlay/bubbleResizeHandleHelpers.ts`.
+   - Milestone: Zero source files across `lib`, `hooks`, `components`, and `src` have `>= 600` lines.
+
+2) Verification Evidence:
+   - `npx vitest run --root . --maxWorkers=4`: 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 219.70s (exit code 0).
+
 ## Batch 3 File Splits (5 Files -> 13 Modules Total) — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)

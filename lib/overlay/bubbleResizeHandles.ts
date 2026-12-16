@@ -4,7 +4,7 @@
 
 import { manualSourceSizing, type SourceSizing } from "../sourceTextSize";
 import { resolveCanvasFontFamily } from "./canvasFont";
-import { layoutBubbleAtFixedFont, measureBubbleRenderFit, minimumBubbleWidthAtFixedFont } from "./bubbleTextFit";
+import { layoutBubbleAtFixedFont } from "./bubbleTextFit";
 import { snapRotationToRightAngle } from "./sourceGeometry";
 import { rotateLocalPoint, type SelectionRect } from "../textSelectionBounds";
 import type { BubbleProportionalLayout, OverlayTextStyle, TranslatedBubble } from "./overlayTypes";
@@ -13,6 +13,8 @@ import {
   RESIZE_HANDLE_CONFIGS,
   computeWidthGeometryForDrag,
   createResizeHandleElement,
+  pinScaleAnchorPosition,
+  prepareWidthDragState,
   pushBubbleResizeUndoEntry,
 } from "./bubbleResizeHandleHelpers";
 
@@ -94,23 +96,7 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
     let rInitSnapshot: BubbleProportionalLayout | undefined = undefined;
     let rInitSizing: SourceSizing | undefined;
     let rInitUserSpace: TranslatedBubble["userTextSpace"];
-    const pinScaleAnchor = () => {
-      const point = rotateLocalPoint(
-        state.textSelection.x,
-        state.textSelection.y + state.textSelection.height,
-        state.currentBw,
-        state.currentBh,
-        state.currentRotation,
-      );
-      state.currentBx = scaleAnchor.x - point.x;
-      state.currentBy = scaleAnchor.y - point.y;
-      if (state.currentRotation === 0 && state.currentBw <= iw && state.currentBh <= ih) {
-        if (state.currentBx < 0) state.currentBx = 0;
-        if (state.currentBy < 0) state.currentBy = 0;
-        if (state.currentBx + state.currentBw > iw) state.currentBx = Math.max(0, iw - state.currentBw);
-        if (state.currentBy + state.currentBh > ih) state.currentBy = Math.max(0, ih - state.currentBh);
-      }
-    };
+    const pinScaleAnchor = () => pinScaleAnchorPosition(state, scaleAnchor, iw, ih);
 
     const widthGeometryForDrag = (dx: number) =>
       computeWidthGeometryForDrag(dx, rDragInitBw, rDragInitBx, rMinimumWordWidth, iw);
@@ -171,65 +157,20 @@ export const wireBubbleResizeHandles = (deps: BubbleResizeHandlesDeps): {
       }
 
       if (id === "width") {
-        const isAutoFrame = Boolean(
-          (state.adj?.isAutoOptimized || b.layoutAdjustment?.isAutoOptimized) &&
-            !b.userTextSpace &&
-            typeof state.manualMinHeightPx !== "number",
-        );
-        if (isAutoFrame && state.textSelection.width > 0 && state.textSelection.width < state.currentBw * 0.85) {
-          const snugW = Math.max(30, Math.min(state.currentBw, Math.ceil(state.textSelection.width / 0.88)));
-          const snugX = Math.max(
-            0,
-            Math.min(
-              iw - snugW,
-              Math.round(state.currentBx + state.textSelection.x - (snugW - state.textSelection.width) / 2),
-            ),
-          );
-          rDragInitBx = snugX;
-          rDragInitBw = snugW;
-        }
-        if (state.currentBy < 0 || state.currentBy + state.currentBh > ih) {
-          rDragInitBy = Math.max(0, Math.min(Math.max(0, ih - Math.min(state.currentBh, ih)), state.currentBy));
-        }
-        if (state.manualMinHeightPx === undefined) {
-          state.manualMinHeightPx = state.adj
-            ? typeof state.adj.manualMinHeightPx === "number" && Number.isFinite(state.adj.manualMinHeightPx)
-              ? Math.max(0, state.adj.manualMinHeightPx)
-              : state.adj.isAutoOptimized
-                ? 25
-                : state.adj.bh
-            : 25;
-        }
-        const text = (b.t || b.translated || "").trim();
-        if (text) {
-          const currentStyle = textStyleRef?.current || ts;
-          const currentFontFam = resolveCanvasFontFamily(currentStyle.fontFamily);
-          const bubbleMult = typeof b.fontSizeMultiplier === "number" ? b.fontSizeMultiplier : 1.0;
-          const globalMult = currentStyle.fontSizeMultiplier || 1.0;
-          if (typeof rInitTargetFs !== "number") {
-            const prevFit = measureBubbleRenderFit(
-              text,
-              state.currentBw,
-              state.currentBh,
-              iw,
-              currentFontFam,
-              globalMult,
-              bubbleMult,
-              !b.isInvalidBox,
-              undefined,
-              wordWrapLocale,
-            );
-            const multiplier = bubbleMult * globalMult;
-            rDragTargetFs = multiplier > 0 ? prevFit.fontSize / multiplier : prevFit.fontSize;
-            b.targetFontSize = rDragTargetFs;
-          }
-          const targetFs = typeof b.targetFontSize === "number" ? b.targetFontSize : rDragTargetFs || 16;
-          const effectiveFs = Math.max(8, Math.round(targetFs * globalMult * bubbleMult));
-          rMinimumWordWidth = Math.max(
-            30,
-            minimumBubbleWidthAtFixedFont(text, effectiveFs, currentFontFam, !b.isInvalidBox, wordWrapLocale),
-          );
-        }
+        const prepared = prepareWidthDragState({
+          bubble: b,
+          state,
+          pageWidth: iw,
+          pageHeight: ih,
+          textStyle: textStyleRef?.current || ts,
+          wordWrapLocale,
+          initTargetFs: rInitTargetFs,
+        });
+        rDragInitBx = prepared.dragInitBx;
+        rDragInitBy = prepared.dragInitBy;
+        rDragInitBw = prepared.dragInitBw;
+        rDragTargetFs = prepared.dragTargetFs;
+        rMinimumWordWidth = prepared.minimumWordWidth;
       }
 
       updateBubbleFrame();

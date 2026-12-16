@@ -5,7 +5,6 @@ import {
   applyArtworkConfirmations,
   backgroundEligibilityState,
   confirmCandidateArtwork,
-  revisionKeyOf,
   textEvidenceIdentity,
   type BackgroundInspectionResult,
   type BackgroundArtworkConfirmation,
@@ -17,23 +16,24 @@ import {
   type RemnantConfirmationStore,
 } from "@/lib/cleaning/remnantReview";
 import { authorizationIdentity } from "@/lib/cleaning/textAuthorization";
-import type { CleaningRegion, PixelRect } from "@/lib/cleaning/types";
+import type { PixelRect } from "@/lib/cleaning/types";
 import type { LRUMap } from "@/lib/lruMap";
 import {
   saveCleaningAssets,
   saveCleaningResultMetadata,
 } from "@/lib/projectStore";
 import {
-  activeCleaningMode,
-  createBlankMaskBlob,
-  CURRENT_PIPELINE_VERSION,
   fingerprintBlob,
   TEXTLESS_PREPARED_IDENTITY,
-  TextlessRegistrationError,
   type PageCleaningResult,
   type PageRemnantReview,
   type PageRemnantTextEvidence,
 } from "@/lib/cleaning/cleaningHelpers";
+import {
+  approveUncertainRegionsInPlace,
+  buildConfirmedPageInspection,
+  buildTextlessCleanResult,
+} from "@/lib/cleaning/remnantConfirmHelpers";
 
 export interface ReviewBindingEntry {
   result: PageCleaningResult;
@@ -308,70 +308,10 @@ export function useCleaningRemnantManager({
       cleanBlob: Blob,
       detectedBoxes: Array<{ x: number; y: number; width: number; height: number }> = [],
     ): Promise<string> => {
-      const bitmap = await createImageBitmap(cleanBlob);
-      try {
-        const width = bitmap.width;
-        const height = bitmap.height;
-        const sourceResponse = await fetch(pageUrl, { cache: "no-store" });
-        if (!sourceResponse.ok) {
-          throw new TextlessRegistrationError("Original page image is unavailable for the textless match.");
-        }
-        const sourceBlob = await sourceResponse.blob();
-        const sourceFingerprintValue = fingerprintBlob(sourceBlob);
-        const sourceFingerprint = typeof sourceFingerprintValue === "string"
-          ? sourceFingerprintValue
-          : await sourceFingerprintValue;
-        const maskBlob = await createBlankMaskBlob(width, height);
-        const maskFingerprintValue = fingerprintBlob(maskBlob);
-        const maskFingerprint = typeof maskFingerprintValue === "string"
-          ? maskFingerprintValue
-          : await maskFingerprintValue;
-        const cleanUrl = URL.createObjectURL(cleanBlob);
-        const maskUrl = URL.createObjectURL(maskBlob);
-        const regions: CleaningRegion[] = (detectedBoxes || []).map((rect, idx) => ({
-          id: String(idx + 1),
-          rect,
-          route: "flat",
-          confidence: 1.0,
-          status: "repaired",
-          residualScore: 0,
-          damageScore: 0,
-          pageRole: "comic",
-          textRole: "dialogue",
-          eligibilityConfidence: 1.0,
-          automaticAction: "clean",
-          protectionReasons: [],
-        }));
-        const nextResult: PageCleaningResult = {
-          jobId: `textless:${Date.now()}`,
-          sourceHash: sourceFingerprint,
-          width,
-          height,
-          cleanAsset: "",
-          maskAsset: "",
-          reviewMaskAsset: "",
-          protectedMaskAsset: "",
-          regions,
-          timingsMs: {},
-          awaitingReview: false,
-          pipelineVersion: CURRENT_PIPELINE_VERSION,
-          cleaningMode: activeCleaningMode(),
-          cleanUrl,
-          maskUrl,
-          reviewMaskUrl: maskUrl,
-          protectedMaskUrl: maskUrl,
-          cleanBlob,
-          maskBlob,
-          sourceFingerprint,
-          maskFingerprint,
-          preparedIdentity: TEXTLESS_PREPARED_IDENTITY,
-        };
-        replaceResult(pageUrl, nextResult);
-        await persistCleaningResult(pageUrl, nextResult, pageTokensRef.current.get(pageUrl) ?? 0);
-        return cleanUrl;
-      } finally {
-        bitmap.close();
-      }
+      const nextResult = await buildTextlessCleanResult(pageUrl, cleanBlob, detectedBoxes);
+      replaceResult(pageUrl, nextResult);
+      await persistCleaningResult(pageUrl, nextResult, pageTokensRef.current.get(pageUrl) ?? 0);
+      return nextResult.cleanUrl;
     },
     [pageTokensRef, persistCleaningResult, replaceResult],
   );
@@ -457,34 +397,11 @@ export function useCleaningRemnantManager({
       inspectionTokensRef.current.set(pageUrl, (inspectionTokensRef.current.get(pageUrl) ?? 0) + 1);
       explicitlyApprovedRemnantPagesRef.current.add(pageUrl);
       const result = resultsRef.current.get(pageUrl);
-      if (result) {
-        const hasUncertainRegion = result.regions.some(
-          (r) =>
-            r.status === "needs_review" ||
-            r.textRole === "review" ||
-            r.protectionReasons?.includes("low-confidence") ||
-            (typeof r.confidence === "number" && r.confidence < 0.6),
-        );
-        if (hasUncertainRegion) {
-          for (const r of result.regions) {
-            if (r.status === "needs_review") r.status = "repaired";
-            if (r.textRole === "review") r.textRole = "dialogue";
-            if (Array.isArray(r.protectionReasons)) {
-              r.protectionReasons = r.protectionReasons.filter((reason) => reason !== "low-confidence");
-            }
-            if (typeof r.confidence === "number" && r.confidence < 0.6) {
-              r.confidence = 0.95;
-            }
-            if (r.status !== "preserved") {
-              r.maskApproved = true;
-            }
-          }
-          result.awaitingReview = false;
-          const updatedResults = new Map(resultsRef.current);
-          updatedResults.set(pageUrl, result);
-          resultsRef.current = updatedResults;
-          setResultsByPage(updatedResults);
-        }
+      if (result && approveUncertainRegionsInPlace(result)) {
+        const updatedResults = new Map(resultsRef.current);
+        updatedResults.set(pageUrl, result);
+        resultsRef.current = updatedResults;
+        setResultsByPage(updatedResults);
       }
 
       const effectiveSourceContext =
@@ -521,62 +438,14 @@ export function useCleaningRemnantManager({
         });
       }
 
-      let inspection = remnantReviewsRef.current.get(pageUrl)?.inspection;
-      if (!inspection || !inspection.revisionKey) {
-        const revisions = {
-          sourceRevision: result?.sourceFingerprint || effectiveSourceContext,
-          backgroundRevision: result?.maskFingerprint || "confirmed-bg",
-          removalRevision: `mask:${result?.maskFingerprint || "confirmed-mask"}:auth:${authorizationIdentity(result?.regions ?? [])}`,
-          textEvidenceRevision: evidenceIdentity,
-        };
-        const revKey =
-          revisionKeyOf(revisions) ??
-          JSON.stringify([
-            "background-remnant-inspection-v2",
-            revisions.sourceRevision,
-            revisions.backgroundRevision,
-            revisions.removalRevision,
-            evidenceIdentity,
-          ]);
-        inspection = {
-          status: "unverified",
-          revisionKey: revKey,
-          revisions,
-          candidates: [],
-          inspectedAreas: 0,
-          humanImageInspection: { revisionKey: revKey },
-        };
-      }
-
-      const newConfirmations = [];
-      for (const candidate of inspection.candidates) {
-        if (candidate.state !== "human-confirmed-artwork") {
-          const conf = confirmCandidateArtwork(inspection, candidate.id) ?? {
-            candidateId: candidate.id,
-            revisionKey: inspection.revisionKey,
-          };
-          confirmationsRef.current.confirm(pageUrl, conf, candidate.rect);
-          newConfirmations.push(conf);
-        }
-      }
-      let nextInspection: BackgroundInspectionResult =
-        newConfirmations.length > 0
-          ? applyArtworkConfirmations(inspection, newConfirmations)
-          : {
-              ...inspection,
-              candidates: inspection.candidates.map((c) =>
-                c.state === "human-confirmed-artwork"
-                  ? c
-                  : {
-                      ...c,
-                      state: "human-confirmed-artwork" as const,
-                      artworkConfirmation: { candidateId: c.id, revisionKey: inspection!.revisionKey },
-                    },
-              ),
-            };
-      if (nextInspection.truncated) {
-        nextInspection = { ...nextInspection, truncated: false };
-      }
+      let nextInspection = buildConfirmedPageInspection({
+        pageUrl,
+        result,
+        existingInspection: remnantReviewsRef.current.get(pageUrl)?.inspection,
+        effectiveSourceContext,
+        evidenceIdentity,
+        confirmations: confirmationsRef.current,
+      });
       if (nextInspection.status === "unverified" && nextInspection.revisionKey) {
         humanInspectionsRef.current.set(`${pageUrl}:${nextInspection.revisionKey}`, true);
         nextInspection = {

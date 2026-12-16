@@ -1,11 +1,9 @@
-import type { PageExportSource } from "@/lib/export/pageSource";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { TRANSLATION_ABORT_REASON } from "@/lib/translation/requestError";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 import { undoManager } from "@/lib/undoManager";
 import { useBatchTranslationOrchestrator } from "@/lib/translation/batchOrchestrator";
 import { useReviewRepairActions } from "@/lib/translation/reviewRepair";
-import type { PageCleaningResult } from "./useCleaning";
 
 export type {
   SaveStatus,
@@ -18,7 +16,6 @@ export type {
   LegacyTargetPage,
   PreparedTranslationPage,
 } from "@/lib/translation/types";
-import type { PreparedTranslationPage } from "@/lib/translation/types";
 import {
   deduplicateBubbleSFX,
   sendDesktopNotification,
@@ -37,6 +34,7 @@ import {
   useTranslationSinglePageAction,
 } from "@/hooks/useTranslationSinglePageAction";
 import { preserveManualStyleProfiles } from "@/lib/colorMatching/resolveTextStyle";
+import type { UseTranslationProps } from "@/hooks/useTranslationTypes";
 
 export {
   deduplicateBubbleSFX,
@@ -44,38 +42,6 @@ export {
   enrichBubblesWithColorProfiles,
   preserveManualStyleProfiles,
 };
-
-interface UseTranslationProps {
-  pageSourceFingerprints?: Map<string, string>;
-  currentPage: number;
-  pages: string[];
-  /** Stable identities matching `pages` order, used for compact persistence. */
-  pageIds?: (string | undefined)[];
-  /** Display names matching `pages` order, persisted with saved sessions. */
-  pageNames?: string[];
-  pageExportSources?: PageExportSource[];
-  /** Origin URLs matching `pages` order, persisted with saved sessions. */
-  pageOriginUrls?: (string | undefined)[];
-  pageReaderImageUrls?: (string | undefined)[];
-  viewMode: "single" | "scroll";
-  preparePageForTranslation: (
-    pageUrl: string,
-    pageIndex: number,
-    signal?: AbortSignal,
-  ) => Promise<PreparedTranslationPage>;
-  getCleanedPageUrl?: (pageUrl: string) => string | undefined;
-  onPageDirtied?: (pageUrl: string) => void;
-  /** Translation-driven second-pass cleanup: inpaint leftover ink inside these bubble boxes. */
-  onTranslationResidueCleanup?: (
-    pageUrl: string,
-    boxes: readonly (readonly [number, number, number, number])[],
-  ) => Promise<unknown> | void;
-  /** Batch workers translating pages concurrently. Default 1 (sequential). */
-  parallelPages?: number;
-  cleaningResultsByPage?: Map<string, PageCleaningResult>;
-  /** Maximum pages to clean ahead in batch translation. Default 1 (WP-3.2 1-Step Prefetch Pipeline). */
-  prefetchCap?: number;
-}
 
 export function useTranslation({
   pageSourceFingerprints,
