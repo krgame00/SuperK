@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `components/workspace/PageViewer.tsx` Into 3 Components — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `components/workspace/PageViewer.tsx` into 3 focused components while preserving `PageViewerProps`, `PageViewer`, `data-testid`, DOM IDs, and event bus behavior:
+     - `components/workspace/PageViewer.tsx` (virtualizer scroll mode, ±2 page preload, `usePageZoom`, `ViewportCanvasEngine`, event bus, touch swipe, pagination/zoom toolbar, single-page mode)
+     - `components/workspace/PageViewerSplitStage.tsx` (side-by-side / slider compare mode, `<CompareSlider>`, original/translated panes)
+     - `components/workspace/PageViewerOverlays.tsx` (shared `BrokenPageFallback`, `PageCleaningMaskOverlay`, `CandidateHighlightBox`)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 143.27s (exit code 0).
+
 ## Split `components/cleaning/maskEditor/useMaskEditorCanvas.ts` Into 3 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)

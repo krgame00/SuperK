@@ -5,21 +5,26 @@ import {
   useEffect,
   useState,
   useMemo,
+  useCallback,
   type ReactElement,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { MaskLegend } from "@/components/cleaning/MaskLegend";
 import { PageZoomToolbar } from "@/components/workspace/PageZoomToolbar";
 import { usePageZoom } from "@/hooks/usePageZoom";
 import { emitWorkspaceEvent, onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
 import type { WorkspaceLayer } from "@/components/cleaning/CleaningToolbar";
-import { CompareSlider } from "@/components/workspace/CompareSlider";
 import { ViewportCanvasEngine, WEBTOON_LONG_STRIP_THRESHOLD } from "@/lib/canvas/ViewportCanvasEngine";
 import type { TranslatedBubble, OverlayTextStyle } from "@/lib/translationOverlay";
 import type { PixelRect } from "@/lib/cleaning/types";
 import { VirtualPageItem } from "./PageViewerVirtualItem";
+import {
+  BrokenPageFallback,
+  CandidateHighlightBox,
+  PageCleaningMaskOverlay,
+} from "./PageViewerOverlays";
+import { PageViewerSplitStage } from "./PageViewerSplitStage";
 
 export interface PageViewerProps {
   pages: { url: string; name: string }[];
@@ -45,7 +50,6 @@ export interface PageViewerProps {
   textStyleRef?: React.MutableRefObject<OverlayTextStyle>;
   targetLang?: string;
 }
-
 
 export function PageViewer({
   pages,
@@ -267,6 +271,21 @@ export function PageViewer({
     });
   }, []);
 
+  const handleImageLoaded = useCallback((url: string, width: number, height: number) => {
+    setNaturalDimensionsMap((prev) => ({
+      ...prev,
+      [url]: { width, height },
+    }));
+  }, []);
+
+  const handleSelectComparisonMode = useCallback(
+    (mode: "side-by-side" | "slider") => {
+      setLocalComparisonMode(mode);
+      onComparisonModeChange?.(mode);
+    },
+    [onComparisonModeChange],
+  );
+
   if (pages.length === 0) return null;
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -410,234 +429,24 @@ export function PageViewer({
 
           {/* Inner container that hugs the image tightly with zoom and pan transform */}
           {isSplitView ? (
-            <div className="relative w-full h-full flex flex-col items-center justify-center overflow-hidden z-10">
-              {/* Comparison Mode Switcher Header */}
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 bg-black/80 px-2 py-1 rounded-full border border-border/60 shadow-lg backdrop-blur-md">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLocalComparisonMode("side-by-side");
-                    onComparisonModeChange?.("side-by-side");
-                  }}
-                  data-testid="compare-mode-side-by-side-btn"
-                  className={`px-2.5 py-0.5 text-xs font-medium rounded-full transition-all cursor-pointer ${
-                    activeComparisonMode === "side-by-side"
-                      ? "bg-primary text-white shadow-sm"
-                      : "text-muted hover:text-white"
-                  }`}
-                  title="แสดงภาพต้นฉบับและภาพแปลคู่กันสองฝั่ง"
-                >
-                  เทียบสองฝั่ง
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLocalComparisonMode("slider");
-                    onComparisonModeChange?.("slider");
-                  }}
-                  data-testid="compare-mode-slider-btn"
-                  className={`px-2.5 py-0.5 text-xs font-medium rounded-full transition-all cursor-pointer ${
-                    activeComparisonMode === "slider"
-                      ? "bg-primary text-white shadow-sm"
-                      : "text-muted hover:text-white"
-                  }`}
-                  title="แสดงตัวเลื่อนสไลด์เปรียบเทียบม่านก่อน-หลัง"
-                >
-                  ตัวเลื่อนม่าน (Slider)
-                </button>
-              </div>
-
-              {activeComparisonMode === "slider" && currentPageItem ? (
-                <CompareSlider
-                  originalUrl={currentPageItem.url}
-                  translatedUrl={
-                    workspaceLayer === "original"
-                      ? currentPageItem.url
-                      : translatedImagesMap?.get(currentPageItem.url) ??
-                        currentCleaningResult?.cleanUrl ??
-                        cleaningResultsByPage.get(currentPageItem.url)?.cleanUrl ??
-                        currentPageItem.url
-                  }
-                  originalAlt={`ต้นฉบับ: ${currentPageItem.name}`}
-                  translatedAlt={
-                    workspaceLayer === "clean"
-                      ? `ภาพคลีนแล้ว: ${currentPageItem.name}`
-                      : `หน้าแปลแล้ว: ${currentPageItem.name}`
-                  }
-                  naturalDimensions={naturalDimensions}
-                  stageStyle={zoom.stageStyle}
-                  zoomScale={zoom.scale}
-                />
-              ) : (
-                <div className="relative w-full h-full flex flex-row items-center justify-center gap-3 p-2 overflow-hidden">
-                  {/* Left Column: Original Raw Artwork */}
-                  <div
-                    data-testid="split-view-original-pane"
-                    className="relative flex-1 h-full flex items-center justify-center border-r border-border/60 overflow-hidden bg-background/40 rounded-xl"
-                  >
-                    <div className="absolute top-2 left-2 z-30 bg-black/75 text-neutral-200 border border-neutral-700/60 px-2.5 py-0.5 rounded-md text-[11px] font-semibold tracking-wide shadow-md pointer-events-none">
-                      ต้นฉบับ (Original)
-                    </div>
-                    {currentPageItem && (
-                      <div
-                        className="absolute top-0 left-0 inline-flex shrink-0 justify-center items-center select-none"
-                        style={{
-                          width: naturalDimensions ? `${naturalDimensions.width}px` : "100%",
-                          height: naturalDimensions ? `${naturalDimensions.height}px` : "100%",
-                          opacity: naturalDimensions ? 1 : 0,
-                          ...zoom.stageStyle,
-                        }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={currentPageItem.url}
-                          alt={`ต้นฉบับ: ${currentPageItem.name}`}
-                          draggable={false}
-                          decoding="async"
-                          className="max-w-none max-h-none object-contain drop-shadow-sm select-none block pointer-events-none"
-                          style={{
-                            width: "100%",
-                            height: "100%",
-                            userSelect: "none",
-                            WebkitUserDrag: "none",
-                          } as React.CSSProperties}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Right Column: Translated & Cleaned Artwork */}
-                  <div
-                    data-testid="split-view-translated-pane"
-                    className={`relative flex-1 h-full flex items-center justify-center overflow-hidden bg-background/40 rounded-xl ${
-                      workspaceLayer === "translated" ? "" : "hide-translation"
-                    }`}
-                  >
-                    <div className="absolute top-2 left-2 z-30 bg-primary/85 text-white border border-primary/50 px-2.5 py-0.5 rounded-md text-[11px] font-semibold tracking-wide shadow-md pointer-events-none">
-                      หน้าแปลแล้ว (Translated)
-                    </div>
-                    <div
-                      key={currentPage}
-                      id="pageContainer"
-                      onDragStart={(e) => e.preventDefault()}
-                      className={`absolute top-0 left-0 inline-flex shrink-0 justify-center items-center select-none ${
-                        isTransitionActive ? "transition-transform duration-150 ease-out" : ""
-                      }`}
-                      style={{
-                        width: naturalDimensions ? `${naturalDimensions.width}px` : "100%",
-                        height: naturalDimensions ? `${naturalDimensions.height}px` : "100%",
-                        opacity: naturalDimensions ? 1 : 0,
-                        transition: isTransitionActive ? undefined : "none",
-                        ...zoom.stageStyle,
-                      }}
-                    >
-                      {currentPageItem && brokenPages.has(currentPageItem.url) ? (
-                        <div className="flex flex-col items-center justify-center p-8 bg-surface/40 border border-red-500/30 rounded-xl text-center gap-3 my-8">
-                          <div className="text-red-400 font-medium text-base">
-                            ⚠️ รูปภาพนี้เสีย หรือโหลดไม่สมบูรณ์ ({currentPageItem.name})
-                          </div>
-                          <p className="text-muted text-xs max-w-sm">
-                            รูปนี้อาจมาจากไฟล์ทอร์เรนต์ที่โหลดไม่ครบ 100% ทำให้ไม่สามารถแสดงผลได้
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => onRemovePage(currentPage)}
-                            aria-label={`ลบรูปภาพที่เสียออก: ${currentPageItem.name}`}
-                            className="bg-red-500/20 text-red-400 hover:bg-red-500/30 px-4 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-                          >
-                            🗑️ ลบรูปพังนี้ออก
-                          </button>
-                        </div>
-                      ) : currentPageItem ? (
-                        <>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={
-                              workspaceLayer === "original"
-                                ? currentPageItem.url
-                                : currentCleaningResult?.cleanUrl ??
-                                  cleaningResultsByPage.get(currentPageItem.url)?.cleanUrl ??
-                                  translatedImagesMap?.get(currentPageItem.url) ??
-                                  currentPageItem.url
-                            }
-                            alt={`หน้าแปลแล้ว: ${currentPageItem.name}`}
-                            title={currentPageItem.name}
-                            draggable={false}
-                            decoding="async"
-                            onDragStart={(e) => e.preventDefault()}
-                            onLoad={(e) => {
-                              const img = e.currentTarget;
-                              if (img.naturalWidth && img.naturalHeight && currentPageItem) {
-                                setNaturalDimensionsMap((prev) => ({
-                                  ...prev,
-                                  [currentPageItem.url]: {
-                                    width: img.naturalWidth,
-                                    height: img.naturalHeight,
-                                  },
-                                }));
-                              }
-                            }}
-                            onError={() => onImageError(currentPageItem.url)}
-                            className="max-w-none max-h-none object-contain drop-shadow-sm select-none block pointer-events-none"
-                            style={{
-                              width: "100%",
-                              height: "100%",
-                              userSelect: "none",
-                              WebkitUserDrag: "none",
-                            } as React.CSSProperties}
-                          />
-                        </>
-                      ) : null}
-                      {workspaceLayer === "mask" && currentCleaningResult && (
-                        <>
-                          {[
-                            {
-                              url: currentCleaningResult.maskUrl,
-                              color: "rgba(255, 55, 80, .58)",
-                              label: "Eligible cleaning mask",
-                            },
-                            {
-                              url: currentCleaningResult.reviewMaskUrl,
-                              color: "rgba(255, 190, 40, .58)",
-                              label: "Review mask",
-                            },
-                            {
-                              url: currentCleaningResult.protectedMaskUrl,
-                              color: "rgba(45, 145, 255, .58)",
-                              label: "Protected mask",
-                            },
-                          ].map((maskLayer) => (
-                            <span
-                              key={maskLayer.label}
-                              role="img"
-                              aria-label={maskLayer.label}
-                              className="pointer-events-none absolute inset-0 mix-blend-screen"
-                              style={{
-                                backgroundColor: maskLayer.color,
-                                maskImage: `url(${maskLayer.url})`,
-                                WebkitMaskImage: `url(${maskLayer.url})`,
-                                maskPosition: "center",
-                                WebkitMaskPosition: "center",
-                                maskRepeat: "no-repeat",
-                                WebkitMaskRepeat: "no-repeat",
-                                maskSize: "100% 100%",
-                                WebkitMaskSize: "100% 100%",
-                              }}
-                            />
-                          ))}
-                          <MaskLegend regions={currentCleaningResult.regions} />
-                        </>
-                      )}
-                    </div>
-                    {/* Dedicated Chrome Overlay Layer inside split translated pane */}
-                    <div
-                      data-overlay-chrome-layer="true"
-                      className="pointer-events-none absolute inset-0 z-40 overflow-visible"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+            <PageViewerSplitStage
+              currentPage={currentPage}
+              currentPageItem={currentPageItem}
+              workspaceLayer={workspaceLayer}
+              activeComparisonMode={activeComparisonMode}
+              onSelectComparisonMode={handleSelectComparisonMode}
+              currentCleaningResult={currentCleaningResult}
+              cleaningResultsByPage={cleaningResultsByPage}
+              translatedImagesMap={translatedImagesMap}
+              brokenPages={brokenPages}
+              naturalDimensions={naturalDimensions}
+              stageStyle={zoom.stageStyle}
+              zoomScale={zoom.scale}
+              isTransitionActive={isTransitionActive}
+              onRemovePage={onRemovePage}
+              onImageError={onImageError}
+              onImageLoaded={handleImageLoaded}
+            />
           ) : (
             <div
               key={currentPage}
@@ -657,22 +466,10 @@ export function PageViewer({
               }}
             >
               {currentPageItem && brokenPages.has(currentPageItem.url) ? (
-                <div className="flex flex-col items-center justify-center p-8 bg-surface/40 border border-red-500/30 rounded-xl text-center gap-3 my-8">
-                  <div className="text-red-400 font-medium text-base">
-                    ⚠️ รูปภาพนี้เสีย หรือโหลดไม่สมบูรณ์ ({currentPageItem.name})
-                  </div>
-                  <p className="text-muted text-xs max-w-sm">
-                    รูปนี้อาจมาจากไฟล์ทอร์เรนต์ที่โหลดไม่ครบ 100% ทำให้ไม่สามารถแสดงผลได้
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onRemovePage(currentPage)}
-                    aria-label={`ลบรูปภาพที่เสียออก: ${currentPageItem.name}`}
-                    className="bg-red-500/20 text-red-400 hover:bg-red-500/30 px-4 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-                  >
-                    🗑️ ลบรูปพังนี้ออก
-                  </button>
-                </div>
+                <BrokenPageFallback
+                  pageName={currentPageItem.name}
+                  onRemove={() => onRemovePage(currentPage)}
+                />
               ) : currentPageItem ? (
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -692,13 +489,7 @@ export function PageViewer({
                     onLoad={(e) => {
                       const img = e.currentTarget;
                       if (img.naturalWidth && img.naturalHeight && currentPageItem) {
-                        setNaturalDimensionsMap((prev) => ({
-                          ...prev,
-                          [currentPageItem.url]: {
-                            width: img.naturalWidth,
-                            height: img.naturalHeight,
-                          },
-                        }));
+                        handleImageLoaded(currentPageItem.url, img.naturalWidth, img.naturalHeight);
                       }
                     }}
                     onError={() => onImageError(currentPageItem.url)}
@@ -713,60 +504,13 @@ export function PageViewer({
                 </>
               ) : null}
               {workspaceLayer === "mask" && currentCleaningResult && (
-                <>
-                  {[
-                    {
-                      url: currentCleaningResult.maskUrl,
-                      color: "rgba(255, 55, 80, .58)",
-                      label: "Eligible cleaning mask",
-                    },
-                    {
-                      url: currentCleaningResult.reviewMaskUrl,
-                      color: "rgba(255, 190, 40, .58)",
-                      label: "Review mask",
-                    },
-                    {
-                      url: currentCleaningResult.protectedMaskUrl,
-                      color: "rgba(45, 145, 255, .58)",
-                      label: "Protected mask",
-                    },
-                  ].map((maskLayer) => (
-                    <span
-                      key={maskLayer.label}
-                      role="img"
-                      aria-label={maskLayer.label}
-                      className="pointer-events-none absolute inset-0 mix-blend-screen"
-                      style={{
-                        backgroundColor: maskLayer.color,
-                        maskImage: `url(${maskLayer.url})`,
-                        WebkitMaskImage: `url(${maskLayer.url})`,
-                        maskPosition: "center",
-                        WebkitMaskPosition: "center",
-                        maskRepeat: "no-repeat",
-                        WebkitMaskRepeat: "no-repeat",
-                        maskSize: "100% 100%",
-                        WebkitMaskSize: "100% 100%",
-                      }}
-                    />
-                  ))}
-                  <MaskLegend regions={currentCleaningResult.regions} />
-                </>
+                <PageCleaningMaskOverlay cleaningResult={currentCleaningResult} />
               )}
               {highlightedRegion && highlightedRegion.pageIndex === currentPage && (
-                <div
-                  data-testid="candidate-highlight-box"
-                  className="absolute pointer-events-none rounded-lg border-2 border-amber-400 bg-amber-400/25 ring-4 ring-amber-400/40 animate-pulse z-50 transition-all duration-200"
-                  style={{
-                    left: `${highlightedRegion.rect.x}px`,
-                    top: `${highlightedRegion.rect.y}px`,
-                    width: `${highlightedRegion.rect.width}px`,
-                    height: `${highlightedRegion.rect.height}px`,
-                  }}
-                >
-                  <span className="absolute -top-6 left-0 px-1.5 py-0.5 rounded bg-amber-500 text-black font-bold text-[10px] shadow whitespace-nowrap">
-                    จุดตรวจ #{highlightedRegion.id}
-                  </span>
-                </div>
+                <CandidateHighlightBox
+                  id={highlightedRegion.id}
+                  rect={highlightedRegion.rect}
+                />
               )}
             </div>
           )}
