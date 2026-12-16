@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Batch 3 File Splits (5 Files -> 13 Modules Total) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `hooks/useTranslation.ts` -> extracted `hooks/useTranslationPageCaches.ts`.
+   - `hooks/useTranslationPageRunner.ts` -> extracted `lib/translation/pageRunnerFinalize.ts` and `lib/translation/pageRunnerReporting.ts`.
+   - `lib/overlay/bubbleResizeHandles.ts` -> extracted `lib/overlay/bubbleResizeHandleHelpers.ts`.
+   - `components/workspace/settings/SettingsSystemAndExportSection.tsx` -> extracted `SettingsExportDirectoryCard.tsx` and `SettingsShutdownCard.tsx`.
+   - `lib/projectStore.ts` -> extracted `lib/storage/projectStoreWrite.ts` and `lib/storage/projectStoreRead.ts`.
+
+2) Verification Evidence:
+   - `npx vitest run --root . --maxWorkers=4`: 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 213.33s (exit code 0).
+
 ## Batch 2 File Splits (6 Files -> 16 Modules Total) — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)

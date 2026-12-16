@@ -1,7 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { outsideProtectedAreas, withinTranslationScope } from "@/lib/cleaning/textAuthorization";
 import {
-  isSilentAbortError,
   isUserCancelledError,
   readTranslationResponse,
   TranslationRequestError,
@@ -13,16 +12,14 @@ import type { LRUMap } from "@/lib/lruMap";
 import { resolveTranslationOutcome } from "@/lib/translationPipeline";
 import { parseLLMJSON } from "@/lib/parseLLMJSON";
 import { deduplicateOverlappingTranslations } from "@/lib/translation/completeness";
-import { needsQualityReview } from "@/lib/translation/qualityReview";
 import { normalizeTargetTranslationPayload } from "@/lib/languagePolicy";
 import { createPageTargetIdentity, type PageTargetIdentity } from "@/lib/translation/pageEligibility";
 import { auditBubbleWithPersona } from "@/lib/proofreading/personaGuard";
 import { classifyTranslationError } from "@/lib/translation/diagnostics";
 import type { PageCleaningResult } from "./useCleaning";
 import { collectPreviousPagesContext } from "@/lib/translation/crossPageContext";
-import { logError, logInfo } from "@/lib/logger/clientLogger";
 import type { PageTranslationFailure, PageTranslationSuccess, PreparedTranslationPage } from "@/lib/translation/types";
-import { deduplicateBubbleSFX, enrichBubblesWithColorProfiles } from "@/lib/translation/runtimeHelpers";
+import { deduplicateBubbleSFX } from "@/lib/translation/runtimeHelpers";
 import { compressImageForTranslation } from "@/lib/translation/imageCompression";
 import { preserveManualStyleProfiles } from "@/lib/colorMatching/resolveTextStyle";
 import type { ModelPreference } from "@/lib/translation/modelPreference";
@@ -32,6 +29,13 @@ import { createPageRunnerReviewHelpers } from "@/lib/translation/pageRunnerRevie
 import { runBubbleCropPack } from "@/lib/translation/pageRunnerCropPack";
 import { runSlicedPageTranslation } from "@/lib/translation/pageRunnerSlicing";
 import { retryZeroBubbleEnhancedImage } from "@/lib/translation/pageRunnerEnhancedRetry";
+import { finalizeTranslatedBubbles } from "@/lib/translation/pageRunnerFinalize";
+import {
+  formatSlicedTranslationBanner,
+  formatStandardTranslationBanner,
+  recordPageTranslationFailure,
+  recordPageTranslationSuccess,
+} from "@/lib/translation/pageRunnerReporting";
 
 export interface UseTranslationPageRunnerOptions {
   activePageRef: MutableRefObject<string>;
@@ -141,7 +145,7 @@ export function useTranslationPageRunner({
         (url) => bubbleCacheRef.current.get(url),
       );
       const { backgroundUrl, textScope } = preparedPage;
-      if (preparedPage.sourceFingerprint) preparedSourceFingerprintsRef.current.set(pageUrl,preparedPage.sourceFingerprint);
+      if (preparedPage.sourceFingerprint) preparedSourceFingerprintsRef.current.set(pageUrl, preparedPage.sourceFingerprint);
       const recognitionUrl = preparedPage.recognitionUrl;
       const resImg = await fetch(recognitionUrl, signal ? { signal } : undefined);
       if (!resImg.ok) throw new Error(`ไม่สามารถโหลดรูปภาพได้ (HTTP ${resImg.status})`);
@@ -208,11 +212,16 @@ export function useTranslationPageRunner({
 
         const allBubbles = applySfxPolicyToBubbles(
           deduplicateOverlappingTranslations(deduplicateBubbleSFX(slicedBubbles, 3)),
-        ).filter(b =>
+        ).filter((b) =>
           withinTranslationScope(b.box, textScope) || outsideProtectedAreas(b.box, textScope));
         const completeness = await recoverDetectedOmissions(allBubbles);
-        console.info("[Translation Coverage]", {page:pageIndex+1, detected:textScope?.allowed.length ?? null,
-          retained:allBubbles.length, recovered:completeness.bubbles.length-allBubbles.length, missing:completeness.missing.length});
+        console.info("[Translation Coverage]", {
+          page: pageIndex + 1,
+          detected: textScope?.allowed.length ?? null,
+          retained: allBubbles.length,
+          recovered: completeness.bubbles.length - allBubbles.length,
+          missing: completeness.missing.length,
+        });
 
         const outcome = resolveTranslationOutcome(
           completeness.bubbles,
@@ -226,38 +235,37 @@ export function useTranslationPageRunner({
           return true;
         }
 
-        const reviewedBubbles = await reviewPage(outcome.bubbles);
-        const styledBubbles = preserveManualStyleProfiles(
-          reviewedBubbles,
-          bubbleCacheRef.current.get(pageUrl) ?? [],
-        );
-        const coloredBubbles = await enrichBubblesWithColorProfiles(
-          styledBubbles,
-          recognitionUrl,
-        );
-        if (!await sizeNewTranslatedBubbles(coloredBubbles.filter(bubble => !bubble.isManual), pageUrl, signal)) return false;
-        await renderAndCacheTranslation(
-          coloredBubbles,
+        const coloredBubbles = await finalizeTranslatedBubbles({
+          bubbles: outcome.bubbles,
           backgroundUrl,
+          recognitionUrl,
           pageUrl,
           pageIndex,
           jobTargetIdentity,
-        );
-        bubbleCacheRef.current.set(pageUrl, coloredBubbles);
-        installReviewRetry();
-        autoLearnCandidates(coloredBubbles);
-        pageTargetCacheRef.current.set(pageUrl, jobTargetIdentity);
-        completedPagesRef.current.add(pageUrl);
-        markPageDirty(pageUrl, false);
-        void runResidueCleanup(pageUrl, coloredBubbles);
+          signal,
+          bubbleCacheRef,
+          pageTargetCacheRef,
+          completedPagesRef,
+          reviewPage,
+          sizeNewTranslatedBubbles,
+          renderAndCacheTranslation,
+          installReviewRetry,
+          autoLearnCandidates,
+          markPageDirty,
+          runResidueCleanup,
+        });
+        if (!coloredBubbles) return false;
 
         if (activePageRef.current === pageUrl) {
-          const scriptWarning = unresolvedScriptWarning(coloredBubbles);
-          setTranslationResult(scriptWarning ?? (completeness.missing.length > 0
-            ? `⚠️ ยังขาดคำแปล ${completeness.missing.length} จุด กรุณาตรวจหน้านี้ก่อนส่งออก`
-            : coloredBubbles.some(needsQualityReview)
-              ? "⚠️ แปลสำเร็จ แต่มีคำแปลที่ต้องตรวจ เปิดแก้ไขข้อความเพื่อเทียบต้นฉบับและดูคำแนะนำ"
-              : `✅ แปลสำเร็จ!${fullPageUsed ? " (ทั้งหน้า — ไม่ต้องซอย)" : ` (ได้ ${successCount}/6 ส่วน)`}`));
+          setTranslationResult(
+            formatSlicedTranslationBanner({
+              coloredBubbles,
+              missingCount: completeness.missing.length,
+              scriptWarning: unresolvedScriptWarning(coloredBubbles),
+              fullPageUsed,
+              successCount,
+            }),
+          );
           setShowTranslate(false);
         }
         return true;
@@ -283,13 +291,6 @@ export function useTranslationPageRunner({
         }
       };
       const wantsProgress = modelPreference.engine === "auto";
-      // Ladder Phase 2: one crop-pack request (low-res page thumbnail as
-      // context + one tight crop per pre-detected text region from the
-      // cleaning pipeline). Tried when the whole-page attempt is
-      // safety-blocked on every model, before escalating to slicing.
-      // Returns a response payload shaped like a normal translation
-      // response (boxes already remapped to page coordinates), or null
-      // when the rung is not viable for this page.
       const attemptBubbleCropPack = () =>
         runBubbleCropPack({
           allowPreviewModels,
@@ -325,7 +326,9 @@ export function useTranslationPageRunner({
             sourceLang,
             modelPreference,
             apiKey: userApiKey,
-            allowPreview: allowPreviewModels, glossary: glossaryRef.current, pronounMatrix: pronounMatrixRef.current,
+            allowPreview: allowPreviewModels,
+            glossary: glossaryRef.current,
+            pronounMatrix: pronounMatrixRef.current,
             policy: { sfx: sfxModeRef.current },
             context: priorContext || undefined,
           }),
@@ -369,7 +372,7 @@ export function useTranslationPageRunner({
               data = cropData;
             } else {
               console.log(
-                `[Auto-Ladder] Page ${pageIndex + 1} safety-blocked on whole-page attempt. Escalating to Adaptive Slicing...`
+                `[Auto-Ladder] Page ${pageIndex + 1} safety-blocked on whole-page attempt. Escalating to Adaptive Slicing...`,
               );
               if (activePageRef.current === pageUrl) {
                 setTranslationResult(
@@ -398,10 +401,6 @@ export function useTranslationPageRunner({
       let parsed = (data.text ? parseLLMJSON(data.text) : data) as
         | ({ bubbles?: unknown[] } & Record<string, unknown>)
         | null;
-      // Gemini sometimes returns a valid JSON object that omits "bubbles"
-      // (e.g. an explanatory reply or an empty-scan response). Treat that as
-      // "no text found" instead of a hard failure so the page can fall
-      // through to clean-only / auto-retry handling below.
       if (!parsed || typeof parsed !== "object") {
         throw new Error("Translation response malformed: invalid JSON.");
       }
@@ -411,16 +410,11 @@ export function useTranslationPageRunner({
       const typedParsed = parsed as { bubbles?: TranslatedBubble[] } & Record<string, unknown>;
       const normalized = normalizeTargetTranslationPayload(typedParsed, targetLang);
       let pageBubbles: TranslatedBubble[] = normalized.bubbles ?? [];
-      // Foreign-script leakage is repaired per point by the single bounded
-      // repair round inside reviewPage below. A whole-image retry here would
-      // stack a second automatic correction pass on top of point repair, so
-      // only the genuinely distinct 0-bubble recognition failure retries the
-      // enhanced image.
       if (
-        pageBubbles.length === 0
-        && !isAutoRetry
-        && !nsfwBypassMode
-        && !forceNsfwBypass
+        pageBubbles.length === 0 &&
+        !isAutoRetry &&
+        !nsfwBypassMode &&
+        !forceNsfwBypass
       ) {
         const retryResult = await retryZeroBubbleEnhancedImage({
           activePageRef,
@@ -454,7 +448,9 @@ export function useTranslationPageRunner({
       const dedupedBubbles = deduplicateOverlappingTranslations(deduplicateBubbleSFX(pageBubbles, 3));
       const withPolicy = applySfxPolicyToBubbles(dedupedBubbles);
       const filteredParsed = withPolicy.filter(
-        (b) => isSfxBubble(b) || withinTranslationScope(b.box, textScope) ||
+        (b) =>
+          isSfxBubble(b) ||
+          withinTranslationScope(b.box, textScope) ||
           outsideProtectedAreas(b.box, textScope),
       );
 
@@ -466,9 +462,6 @@ export function useTranslationPageRunner({
         getManualBubblesForPage(pageUrl),
       );
       if (initialOutcome.kind !== "clean-only" && initialOutcome.bubbles.length > 0) {
-        // Preserve manual style overrides from the previous generation — the
-        // optimistic cache write would otherwise clobber them before the final
-        // render's own preservation runs.
         const previousCached = bubbleCacheRef.current.get(pageUrl) ?? [];
         const optimisticPreserved = preserveManualStyleProfiles(
           initialOutcome.bubbles,
@@ -482,16 +475,20 @@ export function useTranslationPageRunner({
           pageIndex,
           jobTargetIdentity,
           signal,
-        )
-          .catch(() => {
-            // Non-blocking optimistic preview: final renderAndCacheTranslation handles full delivery
-          });
+        ).catch(() => {
+          // Non-blocking optimistic preview: final renderAndCacheTranslation handles full delivery
+        });
       }
 
       const completeness = await recoverDetectedOmissions(filteredParsed);
-      console.info("[Translation Coverage]", {page:pageIndex+1, detected:textScope?.allowed.length ?? null,
-        received:pageBubbles.length, retained:filteredParsed.length, recovered:completeness.bubbles.length-filteredParsed.length,
-        missing:completeness.missing.length});
+      console.info("[Translation Coverage]", {
+        page: pageIndex + 1,
+        detected: textScope?.allowed.length ?? null,
+        received: pageBubbles.length,
+        retained: filteredParsed.length,
+        recovered: completeness.bubbles.length - filteredParsed.length,
+        missing: completeness.missing.length,
+      });
 
       const outcome = resolveTranslationOutcome(
         completeness.bubbles,
@@ -507,131 +504,65 @@ export function useTranslationPageRunner({
         return true;
       }
 
-      const reviewedBubbles = await reviewPage(outcome.bubbles);
-      const styledBubbles = preserveManualStyleProfiles(
-        reviewedBubbles,
-        bubbleCacheRef.current.get(pageUrl) ?? [],
-      );
-      const coloredBubbles = await enrichBubblesWithColorProfiles(
-        styledBubbles,
-        recognitionUrl,
-      );
-      if (!await sizeNewTranslatedBubbles(coloredBubbles.filter(bubble => !bubble.isManual), pageUrl, signal)) return false;
-      await renderAndCacheTranslation(
-        coloredBubbles,
+      const coloredBubbles = await finalizeTranslatedBubbles({
+        bubbles: outcome.bubbles,
         backgroundUrl,
+        recognitionUrl,
         pageUrl,
         pageIndex,
         jobTargetIdentity,
-      );
-      discardOptimisticResidue = false;
-      bubbleCacheRef.current.set(pageUrl, coloredBubbles);
-      installReviewRetry();
-        autoLearnCandidates(coloredBubbles);
-      pageTargetCacheRef.current.set(pageUrl, jobTargetIdentity);
-      completedPagesRef.current.add(pageUrl);
-      markPageDirty(pageUrl, false);
-      void runResidueCleanup(pageUrl, coloredBubbles);
+        signal,
+        bubbleCacheRef,
+        pageTargetCacheRef,
+        completedPagesRef,
+        reviewPage,
+        sizeNewTranslatedBubbles,
+        renderAndCacheTranslation,
+        installReviewRetry,
+        autoLearnCandidates,
+        markPageDirty,
+        runResidueCleanup,
+        onRendered: () => {
+          discardOptimisticResidue = false;
+        },
+      });
+      if (!coloredBubbles) return false;
 
       if (activePageRef.current === pageUrl) {
-        const scriptWarning = unresolvedScriptWarning(coloredBubbles);
-        if (scriptWarning) {
-          setTranslationResult(scriptWarning);
-        } else if (completeness.missing.length > 0) {
-          setTranslationResult(`⚠️ ยังขาดคำแปล ${completeness.missing.length} จุด กรุณาตรวจหน้านี้ก่อนส่งออก`);
-        } else if (coloredBubbles.some(needsQualityReview)) {
-          setTranslationResult("⚠️ แปลสำเร็จ แต่มีคำแปลที่ต้องตรวจ เปิดแก้ไขข้อความเพื่อเทียบต้นฉบับและดูคำแนะนำ");
-        } else if (responseMeta) {
-          const elapsedSeconds = Math.max(0, responseMeta.elapsedMs / 1000).toFixed(1);
-          const stepLabel = responseMeta.ladderStep || (forceNsfwBypass ? "slice" : "full");
-          const tokensText = responseMeta.usageMetadata?.totalTokenCount
-            ? ` · ${responseMeta.usageMetadata.totalTokenCount.toLocaleString()} tokens`
-            : "";
-          const fallbackText = responseMeta.fallbackCount > 0
-            ? ` · fallback ${responseMeta.fallbackCount} ครั้ง`
-            : "";
-          setTranslationResult(
-            `✅ แปลล่าสุด: ${stepLabel} · ${responseMeta.model}${tokensText} · ${elapsedSeconds} วิ${fallbackText}`,
-          );
-        } else {
-          setTranslationResult("✅ แปลสำเร็จ! ข้อความถูกวาดทับลงบนภาพแล้ว");
-        }
+        setTranslationResult(
+          formatStandardTranslationBanner({
+            coloredBubbles,
+            missingCount: completeness.missing.length,
+            scriptWarning: unresolvedScriptWarning(coloredBubbles),
+            responseMeta,
+            forceNsfwBypass,
+          }),
+        );
         setShowTranslate(false);
       }
 
-      logInfo(
-        "translate",
-        `แปลหน้า ${pageIndex + 1} สำเร็จ (${responseMeta?.model || "unknown"}, ladder=${responseMeta?.ladderStep || (forceNsfwBypass ? "slice" : "full")}${responseMeta?.usageMetadata ? `, tokens=${responseMeta.usageMetadata.totalTokenCount}` : ""})`,
-        {
-          page: pageIndex + 1,
-          model: responseMeta?.model,
-          ladderStep: responseMeta?.ladderStep || (forceNsfwBypass ? "slice" : "full"),
-          usageMetadata: responseMeta?.usageMetadata,
-          elapsedMs: responseMeta?.elapsedMs,
-        },
-      );
-
-      setPageTranslationSuccesses((prev) => ({
-        ...prev,
-        [pageUrl]: {
-          status: "translated",
-          model: responseMeta?.model,
-          ladderStep:
-            responseMeta?.ladderStep || (forceNsfwBypass ? "slice" : "full"),
-          cropOutcome: lastCropOutcomeRef.current,
-          totalTokens: responseMeta?.usageMetadata?.totalTokenCount,
-          elapsedMs: responseMeta?.elapsedMs,
-          at: Date.now(),
-        },
-      }));
-      clearPageTranslationFailure(pageUrl);
-    if (!forceNsfwBypass) {
-      lastCropOutcomeRef.current = undefined;
-    }
+      recordPageTranslationSuccess({
+        pageIndex,
+        pageUrl,
+        responseMeta,
+        forceNsfwBypass,
+        lastCropOutcomeRef,
+        setPageTranslationSuccesses,
+        clearPageTranslationFailure,
+      });
       return true;
     } catch (error: unknown) {
-      // Only aborts this app initiated on purpose (user cancel, unmount,
-      // quota stop, batch teardown) stay silent. A bare AbortError from
-      // the request layer is an unexpected interruption: record it as a
-      // page failure so the UI can show what happened (checklist P0-5).
-      const silentAbort = isSilentAbortError(error, signal);
-      if (!silentAbort) {
-        const classified = classifyTranslationError(error);
-        const failure: PageTranslationFailure = {
-          status: "failed",
-          code: classified.code,
-          message:
-            classified.description ||
-            (error instanceof Error ? error.message : String(error)),
-          at: Date.now(),
-          cropOutcome: lastCropOutcomeRef.current,
-        };
-        setPageTranslationFailures((prev) => ({
-          ...prev,
-          [pageUrl]: failure,
-        }));
-        setPageTranslationSuccesses((prev) => {
-          if (!prev[pageUrl]) return prev;
-          const next = { ...prev };
-          delete next[pageUrl];
-          return next;
-        });
-        logError(
-          "translate",
-          `แปลหน้า ${pageIndex + 1} ไม่สำเร็จ (${classified.code || "ERROR"}): ${failure.message}`,
-          {
-            page: pageIndex + 1,
-            code: classified.code,
-            cropOutcome: lastCropOutcomeRef.current,
-          },
-        );
-      }
-      if (
-        activePageRef.current === pageUrl
-        && !silentAbort
-      ) {
-        setTranslationResult("❌ Error: " + (error instanceof Error ? error.message : String(error)));
-      }
+      recordPageTranslationFailure({
+        error,
+        signal,
+        pageIndex,
+        pageUrl,
+        activePageRef,
+        lastCropOutcomeRef,
+        setPageTranslationFailures,
+        setPageTranslationSuccesses,
+        setTranslationResult,
+      });
       throw error; // Rethrow so the caller can handle 429
     } finally {
       if (discardOptimisticResidue) {

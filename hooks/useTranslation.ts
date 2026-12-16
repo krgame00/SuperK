@@ -2,10 +2,7 @@ import type { PageExportSource } from "@/lib/export/pageSource";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { TRANSLATION_ABORT_REASON } from "@/lib/translation/requestError";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
-import { LRUMap } from "@/lib/lruMap";
 import { undoManager } from "@/lib/undoManager";
-import { LANGUAGE_POLICY_VERSION } from "@/lib/languagePolicy";
-import { inspectPageOutputEligibility, type PageTargetIdentity } from "@/lib/translation/pageEligibility";
 import { useBatchTranslationOrchestrator } from "@/lib/translation/batchOrchestrator";
 import { useReviewRepairActions } from "@/lib/translation/reviewRepair";
 import type { PageCleaningResult } from "./useCleaning";
@@ -21,11 +18,7 @@ export type {
   LegacyTargetPage,
   PreparedTranslationPage,
 } from "@/lib/translation/types";
-import type {
-  PageTranslationFailure,
-  PageTranslationSuccess,
-  PreparedTranslationPage,
-} from "@/lib/translation/types";
+import type { PreparedTranslationPage } from "@/lib/translation/types";
 import {
   deduplicateBubbleSFX,
   sendDesktopNotification,
@@ -35,12 +28,10 @@ import { useTranslationPreferences } from "@/hooks/useTranslationPreferences";
 import { useTranslationBatchRuntime } from "@/hooks/useTranslationBatchRuntime";
 import { useTranslationDiagnostics } from "@/hooks/useTranslationDiagnostics";
 import { useTranslationPageRunner } from "@/hooks/useTranslationPageRunner";
-import {
-  useTranslationSessionPersistence,
-  TRANSLATED_IMAGE_CACHE_LIMIT,
-} from "@/hooks/useTranslationSessionPersistence";
+import { useTranslationSessionPersistence } from "@/hooks/useTranslationSessionPersistence";
 import { useTranslationCropAndRender } from "@/hooks/useTranslationCropAndRender";
 import { useTranslationOverlaySync } from "@/hooks/useTranslationOverlaySync";
+import { useTranslationPageCaches } from "@/hooks/useTranslationPageCaches";
 import {
   runTranslationResidueCleanup,
   useTranslationSinglePageAction,
@@ -212,124 +203,39 @@ export function useTranslation({
   const [showTranslate, setShowTranslate] = useState(false);
   const [activeBubbles, setActiveBubbles] = useState<TranslatedBubble[]>([]);
   const [cacheRevision, setCacheRevision] = useState(0);
-  const [pageTranslationFailures, setPageTranslationFailures] = useState<
-    Record<string, PageTranslationFailure>
-  >({});
-  const [pageTranslationSuccesses, setPageTranslationSuccesses] = useState<
-    Record<string, PageTranslationSuccess>
-  >({});
 
-  const clearPageTranslationFailure = useCallback((pageUrl: string) => {
-    setPageTranslationFailures((prev) => {
-      if (!prev[pageUrl]) return prev;
-      const next = { ...prev };
-      delete next[pageUrl];
-      return next;
-    });
-  }, []);
-
-  const activePageRef = useRef("");
-  useEffect(() => {
-    if (pages.length > 0) {
-      activePageRef.current = pages[currentPage];
-    }
-  }, [currentPage, pages]);
-
-  // Per-page bubble cache, keyed by image data URL so it survives reordering
-  const bubbleCacheRef = useRef<Map<string, TranslatedBubble[]>>(new Map());
-  const pageTargetCacheRef = useRef<Map<string, PageTargetIdentity>>(new Map());
-  const renderedOutputEvidenceRef = useRef(
-    new Map<string, { url: string; signature: string; backgroundUrl: string }>(),
-  );
-  const renderedSignature = useCallback(
-    (pageUrl: string, bubbles: TranslatedBubble[], backgroundUrl: string) =>
-      JSON.stringify([
-        getPageSourceRevision(pageUrl) ?? null,
-        pageTargetCacheRef.current.get(pageUrl) ?? null,
-        LANGUAGE_POLICY_VERSION,
-        backgroundUrl,
-        textStyleRef.current,
-        bubbles.map(({ render, ...bubble }) => {
-          void render;
-          return bubble;
-        }),
-      ]),
-    [getPageSourceRevision, textStyleRef],
-  );
-  const getCurrentRenderedOutput = useCallback(
-    (pageUrl: string) => {
-      const evidence = renderedOutputEvidenceRef.current.get(pageUrl);
-      const bubbles = bubbleCacheRef.current.get(pageUrl);
-      if (
-        !evidence ||
-        !bubbles ||
-        translatedImageCacheRef.current.get(pageUrl) !== evidence.url ||
-        evidence.signature !== renderedSignature(pageUrl, bubbles, evidence.backgroundUrl)
-      ) {
-        return undefined;
-      }
-      return { url: evidence.url, signature: evidence.signature };
-    },
-    [renderedSignature],
-  );
-  const getPageTargetLanguage = useCallback((pageUrl: string) => {
-    const identity = pageTargetCacheRef.current.get(pageUrl);
-    return identity?.policyVersion === LANGUAGE_POLICY_VERSION ? identity.targetId : undefined;
-  }, []);
-
-  // Per-page final translated image dataUrl cache — LRU-bounded so very long
-  // books don't hold every rendered page in memory; exports re-render evicted
-  // pages from the bubble cache on demand.
-  const translatedImageCacheRef = useRef<LRUMap<string, string>>(
-    new LRUMap<string, string>(TRANSLATED_IMAGE_CACHE_LIMIT),
-  );
-  // Pages whose translation completed (success or clean-only). Survives LRU
-  // eviction so batch re-runs don't re-translate evicted pages.
-  const completedPagesRef = useRef<Set<string>>(new Set());
-
-  // Monotonic per-page revision tracking for robust autosave concurrency
-  const pageRevisionsRef = useRef<Map<string, number>>(new Map());
-
-  const onPageDirtiedRef = useRef(onPageDirtied);
-  useEffect(() => {
-    onPageDirtiedRef.current = onPageDirtied;
-  }, [onPageDirtied]);
-
-  const [translatedImages, setTranslatedImages] = useState<Map<string, string>>(
-    new Map(),
-  );
-
-  const markPageDirty = useCallback((pageUrl: string, evictRenderCache: boolean = true) => {
-    const nextRev = (pageRevisionsRef.current.get(pageUrl) ?? 0) + 1;
-    pageRevisionsRef.current.set(pageUrl, nextRev);
-    if (evictRenderCache) {
-      renderedOutputEvidenceRef.current.delete(pageUrl);
-      translatedImageCacheRef.current.delete(pageUrl);
-      setTranslatedImages(new Map(translatedImageCacheRef.current));
-    }
-    setCacheRevision((rev) => rev + 1);
-    onPageDirtiedRef.current?.(pageUrl);
-  }, []);
-
-  const getPageRevision = useCallback((pageUrl: string): number => {
-    return pageRevisionsRef.current.get(pageUrl) ?? 0;
-  }, []);
-
-  const getPageSignature = useCallback((pageUrl: string): string => {
-    const rev = pageRevisionsRef.current.get(pageUrl) ?? 0;
-    return `rev-${rev}`;
-  }, []);
-
-  const getManualBubblesForPage = (pageUrl: string): TranslatedBubble[] => {
-    const cachedBubbles = bubbleCacheRef.current.get(pageUrl);
-    if (cachedBubbles) {
-      return cachedBubbles.filter((bubble) => bubble.isManual || bubble.deleted);
-    }
-    if (activePageRef.current === pageUrl) {
-      return activeBubbles.filter((bubble) => bubble.isManual || bubble.deleted);
-    }
-    return [];
-  };
+  const {
+    pageTranslationFailures,
+    setPageTranslationFailures,
+    pageTranslationSuccesses,
+    setPageTranslationSuccesses,
+    clearPageTranslationFailure,
+    activePageRef,
+    bubbleCacheRef,
+    pageTargetCacheRef,
+    renderedOutputEvidenceRef,
+    renderedSignature,
+    getCurrentRenderedOutput,
+    getPageTargetLanguage,
+    translatedImageCacheRef,
+    completedPagesRef,
+    pageRevisionsRef,
+    translatedImages,
+    setTranslatedImages,
+    markPageDirty,
+    getPageRevision,
+    getPageSignature,
+    getManualBubblesForPage,
+    inspectPageOutputEligibilityForUrl,
+  } = useTranslationPageCaches({
+    pages,
+    currentPage,
+    activeBubbles,
+    setCacheRevision,
+    getPageSourceRevision,
+    textStyleRef,
+    onPageDirtied,
+  });
 
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
@@ -665,17 +571,7 @@ export function useTranslation({
     bubbleCacheRef,
     pageTargetCacheRef,
     getPageTargetLanguage,
-    inspectPageOutputEligibility: (pageUrl: string) =>
-      inspectPageOutputEligibility({
-        targetIdentity: pageTargetCacheRef.current.get(pageUrl),
-        points: (bubbleCacheRef.current.get(pageUrl) ?? []).map((bubble, index) => ({
-          id: String(index),
-          text: bubble.t || bubble.translated || "",
-          sourceText: bubble.original_text,
-          deleted: bubble.deleted,
-        })),
-        sourceRevision: getPageSourceRevision(pageUrl),
-      }),
+    inspectPageOutputEligibility: inspectPageOutputEligibilityForUrl,
     textStyleRef,
     userApiKey,
     setUserApiKey,
