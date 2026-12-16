@@ -257,8 +257,7 @@ export function useTranslation({
     activeBubbles.forEach(b => {
       if (typeof b.render === 'function') b.render();
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
-  }, [textStyle, activeBubbles]);
+  }, [textStyle, activeBubbles, textStyleRef]);
 
 
   const activePageRef = useRef("");
@@ -275,8 +274,7 @@ export function useTranslation({
   const renderedSignature = useCallback((pageUrl:string,bubbles:TranslatedBubble[],backgroundUrl:string)=>JSON.stringify([
     getPageSourceRevision(pageUrl)??null,pageTargetCacheRef.current.get(pageUrl)??null,LANGUAGE_POLICY_VERSION,
     backgroundUrl,textStyleRef.current,bubbles.map(({render,...bubble})=>{void render;return bubble;}),
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
-  ]),[getPageSourceRevision]);
+  ]),[getPageSourceRevision, textStyleRef]);
   const getCurrentRenderedOutput = useCallback((pageUrl:string)=>{
     const evidence = renderedOutputEvidenceRef.current.get(pageUrl);
     const bubbles = bubbleCacheRef.current.get(pageUrl);
@@ -354,8 +352,7 @@ export function useTranslation({
       touched.forEach(url=>markPageDirty(url));
     };
     undoManager.push({label:'ปรับขนาดข้อความทั้งหมด',undo:()=>apply('before',before.fontSizeMultiplier),redo:()=>apply('after',after.fontSizeMultiplier)});
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef and setTextStyleState have stable identities from useTranslationPreferences.
-  }, [markPageDirty]);
+  }, [markPageDirty, setTextStyleState, textStyleRef]);
 
   const setSfxMode = useCallback(
     (mode: SfxMode) => {
@@ -397,8 +394,7 @@ export function useTranslation({
 
       setCacheRevision((rev) => rev + 1);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef, sfxModeRef, and setSfxModeState have stable identities from useTranslationPreferences.
-    [markPageDirty, getPageTargetLanguage, viewMode, currentPage, activeBubbles],
+    [sfxModeRef, setSfxModeState, markPageDirty, activeBubbles, getPageTargetLanguage, viewMode, currentPage, textStyleRef],
   );
 
   const getPageRevision = useCallback((pageUrl: string): number => {
@@ -457,20 +453,7 @@ export function useTranslation({
     } else {
       setActiveBubbles((prev) => (prev.length === 0 ? prev : []));
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
-  }, [
-    currentPage,
-    pages,
-    viewMode,
-    getPageTargetLanguage,
-    isTranslating,
-    isTranslatingAll,
-    activeBubbles,
-    markPageDirty,
-    textStyle.fontFamily,
-    textStyle.textColor,
-    textStyle.textOutline,
-  ]);
+  }, [currentPage, pages, viewMode, getPageTargetLanguage, isTranslating, isTranslatingAll, activeBubbles, markPageDirty, textStyle.fontFamily, textStyle.textColor, textStyle.textOutline, textStyleRef]);
 
   // Handle external overlay refresh requests (e.g. split view toggles, comparison mode switches, panel remounts)
   useEffect(() => {
@@ -511,16 +494,7 @@ export function useTranslation({
       if (timer) clearTimeout(timer);
       unsubscribeOverlayRefresh();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
-  }, [
-    pages,
-    currentPage,
-    activeBubbles,
-    viewMode,
-    setTranslationResult,
-    markPageDirty,
-    getPageTargetLanguage,
-  ]);
+  }, [pages, currentPage, activeBubbles, viewMode, setTranslationResult, markPageDirty, getPageTargetLanguage, textStyleRef]);
 
   const pagesRef = useRef(pages);
   pagesRef.current = pages;

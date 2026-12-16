@@ -107,8 +107,7 @@ export function useCleaningRemnantManager({
       remnantReviewsRef.current = updated;
       setRemnantReviews(updated);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef, remnantReviewsRef, humanInspectionsRef, inspectionOriginalsRef, setRemnantReviews) have stable identities across renders.
-    [],
+    [humanInspectionsRef, inspectionOriginalsRef, remnantReviewsRef, resultsRef, setRemnantReviews],
   );
 
   const getCurrentRemnantReview = useCallback((pageUrl: string, expectedEvidence?: PageRemnantTextEvidence): PageRemnantReview | undefined => {
@@ -128,8 +127,7 @@ export function useCleaningRemnantManager({
         result.sourceFingerprint !== binding.sourceFingerprint || result.maskFingerprint !== binding.maskFingerprint ||
         authorizationIdentity(result.regions) !== binding.authorization) return undefined;
     return remnantReviewsRef.current.get(pageUrl);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef, remnantReviewsRef, textEvidenceRef, reviewBindingsRef, explicitlyApprovedRemnantPagesRef) have stable identities across renders.
-  }, []);
+  }, [explicitlyApprovedRemnantPagesRef, remnantReviewsRef, resultsRef, reviewBindingsRef, textEvidenceRef]);
 
   /**
    * Inspect one page's clean background against its original at a processing
@@ -240,8 +238,7 @@ export function useCleaningRemnantManager({
       reviewBindingsRef.current.set(pageUrl, binding);
       publishRemnantReview(pageUrl, inspection);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef, remnantReviewsRef, textEvidenceRef, reviewBindingsRef, confirmationsRef, humanInspectionsRef, inspectionOriginalsRef, inspectionTokensRef, lastSourceRevisionRef, setRemnantReviews) have stable identities across renders.
-    [publishRemnantReview],
+    [confirmationsRef, humanInspectionsRef, inspectionOriginalsRef, inspectionTokensRef, lastSourceRevisionRef, publishRemnantReview, remnantReviewsRef, resultsRef, reviewBindingsRef, setRemnantReviews, textEvidenceRef],
   );
 
   const setPageRemnantTextEvidence = useCallback((pageUrl: string, evidence?: PageRemnantTextEvidence) => {
@@ -264,8 +261,7 @@ export function useCleaningRemnantManager({
       const result = resultsRef.current.get(pageUrl);
       if (result && pagesRef.current.includes(pageUrl)) void inspectPageRemnants(pageUrl, result);
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, resultsRef, remnantReviewsRef, textEvidenceRef, reviewBindingsRef, confirmationsRef, inspectionTokensRef, explicitlyApprovedRemnantPagesRef, setRemnantReviews) have stable identities across renders.
-  }, [inspectPageRemnants]);
+  }, [confirmationsRef, explicitlyApprovedRemnantPagesRef, inspectPageRemnants, inspectionTokensRef, pagesRef, remnantReviewsRef, resultsRef, reviewBindingsRef, setRemnantReviews, textEvidenceRef]);
 
   // Serialize writes for each page: a quick Undo/Redo must leave the newest
   // visible snapshot on disk even if the preceding asset write is still pending.
@@ -297,8 +293,7 @@ export function useCleaningRemnantManager({
     persistenceQueueRef.current.set(pageUrl, operation);
     void operation.then(() => { if (persistenceQueueRef.current.get(pageUrl) === operation) persistenceQueueRef.current.delete(pageUrl); });
     return operation;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, pageIdsRef, resultsRef, remnantReviewsRef, confirmationsRef, humanInspectionsRef, sessionActiveRef, persistenceQueueRef) have stable identities across renders.
-  }, []);
+  }, [confirmationsRef, humanInspectionsRef, pageIdsRef, pagesRef, persistenceQueueRef, remnantReviewsRef, resultsRef, sessionActiveRef]);
 
   /**
    * Adopts a textless (no-text) sibling image as a page's clean base without a
@@ -378,8 +373,7 @@ export function useCleaningRemnantManager({
         bitmap.close();
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pageTokensRef) have stable identities across renders.
-    [persistCleaningResult, replaceResult],
+    [pageTokensRef, persistCleaningResult, replaceResult],
   );
 
   const clearTextlessCleanResult = useCallback(
@@ -393,8 +387,7 @@ export function useCleaningRemnantManager({
       setResultsByPage(updated);
       setCacheRevision((revision) => revision + 1);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef, setResultsByPage, setCacheRevision) have stable identities across renders.
-    [revokeResult],
+    [resultsRef, revokeResult, setCacheRevision, setResultsByPage],
   );
 
   /**
@@ -423,8 +416,7 @@ export function useCleaningRemnantManager({
       if (result) void persistCleaningResult(pageUrl, result, pageTokensRef.current.get(pageUrl) ?? 0);
       return true;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef, pageTokensRef, confirmationsRef) have stable identities across renders.
-    [getCurrentRemnantReview, persistCleaningResult, publishRemnantReview],
+    [confirmationsRef, getCurrentRemnantReview, pageTokensRef, persistCleaningResult, publishRemnantReview, resultsRef],
   );
 
   const unconfirmArtworkCandidate = useCallback(
@@ -443,8 +435,7 @@ export function useCleaningRemnantManager({
       };
       publishRemnantReview(pageUrl, updatedInspection);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (confirmationsRef) have stable identities across renders.
-    [getCurrentRemnantReview, publishRemnantReview],
+    [confirmationsRef, getCurrentRemnantReview, publishRemnantReview],
   );
 
   const confirmHumanImageInspection = useCallback((pageUrl: string, revisionKey: string, sourceUrl: string, cleanUrl: string): boolean => {
@@ -458,8 +449,7 @@ export function useCleaningRemnantManager({
     publishRemnantReview(pageUrl, review.inspection);
     void persistCleaningResult(pageUrl, result, pageTokensRef.current.get(pageUrl) ?? 0);
     return true;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef, pageTokensRef, humanInspectionsRef, inspectionOriginalsRef) have stable identities across renders.
-  }, [getCurrentRemnantReview, publishRemnantReview, persistCleaningResult]);
+  }, [getCurrentRemnantReview, resultsRef, inspectionOriginalsRef, humanInspectionsRef, publishRemnantReview, persistCleaningResult, pageTokensRef]);
 
   const confirmAllPageRemnants = useCallback(
     (pageUrl: string, expectedEvidence?: PageRemnantTextEvidence): boolean => {
@@ -602,8 +592,7 @@ export function useCleaningRemnantManager({
       }
       return true;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef, pageTokensRef, remnantReviewsRef, textEvidenceRef, reviewBindingsRef, confirmationsRef, humanInspectionsRef, inspectionTokensRef, explicitlyApprovedRemnantPagesRef, setResultsByPage, setCacheRevision) have stable identities across renders.
-    [persistCleaningResult, publishRemnantReview],
+    [confirmationsRef, explicitlyApprovedRemnantPagesRef, humanInspectionsRef, inspectionTokensRef, pageTokensRef, persistCleaningResult, publishRemnantReview, remnantReviewsRef, resultsRef, reviewBindingsRef, setCacheRevision, setResultsByPage, textEvidenceRef],
   );
 
   return {

@@ -218,8 +218,15 @@ export function useTranslationSessionPersistence({
         void performSaveRef.current(pending);
       }
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; refs/setters arrive via options and are stable.
-  }, [getPageSourceRevision]);
+  }, [
+    bubbleCacheRef,
+    currentPageRef,
+    getPageSourceRevision,
+    pageRevisionsRef,
+    pageTargetCacheRef,
+    pagesRef,
+    translatedImageCacheRef,
+  ]);
   useEffect(() => {
     performSaveRef.current = performSave;
   }, [performSave]);
@@ -382,8 +389,19 @@ export function useTranslationSessionPersistence({
       }
     }
     return saved;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; refs/setters arrive via options and are stable.
-  }, [markPageDirty, getPageTargetLanguage]);
+  }, [
+    activePageRef,
+    bubbleCacheRef,
+    completedPagesRef,
+    getPageTargetLanguage,
+    markPageDirty,
+    pageRevisionsRef,
+    pageTargetCacheRef,
+    setActiveBubbles,
+    setCacheRevision,
+    setTranslatedImages,
+    translatedImageCacheRef,
+  ]);
 
   const retrySaveSession = useCallback(async (): Promise<boolean> => {
     if (pages.length === 0 || isSavingRef.current) return false;

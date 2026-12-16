@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable react-hooks/exhaustive-deps */
 
 import {
   useState,
@@ -83,7 +82,7 @@ export function useExportReadabilityReport({
         return { findings: [], unavailableReason: "ประเมินหน้านี้ไม่สำเร็จ" };
       }
     },
-    [pages, cleaningResultsByPage, bubbleCacheRef, textStyleRef],
+    [pages, cleaningResultsByPage, bubbleCacheRef, textStyleRef, exportSnapshotRef],
   );
 
   const handleOpenExportReport = useCallback(() => {
@@ -117,7 +116,7 @@ export function useExportReadabilityReport({
         );
       }
     })();
-  }, [pages, buildExportReportRows, bubbleCacheRef, scanReadabilityPage]);
+  }, [pages, buildExportReportRows, bubbleCacheRef, scanReadabilityPage, exportSnapshotRef]);
 
   const closeExportReport = useCallback(() => {
     reportScanGenerationRef.current += 1;
@@ -126,7 +125,7 @@ export function useExportReadabilityReport({
     setPendingReadabilityAck(null);
     setExportScanProgress(null);
     setIsChoosingExport(false);
-  }, []);
+  }, [setIsChoosingExport]);
 
   const continueReadabilityExport = useCallback(() => {
     const action = pendingReadabilityExport;
@@ -144,7 +143,7 @@ export function useExportReadabilityReport({
       setCurrentPage(finding.pageIndex);
       setPendingReadabilityTarget(finding);
     },
-    [closeExportReport, setViewLayout, setWorkspaceLayer, setCurrentPage],
+    [closeExportReport, setViewLayout, setWorkspaceLayer, setCurrentPage, exportSnapshotRef],
   );
 
   useEffect(() => {

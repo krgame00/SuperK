@@ -1,5 +1,30 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Security & Config Hardening (Fail-Closed Cloud Auth, CSP/HSTS, System Route Origins & Drop `next-pwa`) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `lib/server/localRequest.ts` & `src/middleware.ts`: Made cloud-mode auth fail-closed (`false` / HTTP `503`) when `SUPERK_ACCESS_PASSWORD` is unset, and added `SUPERK_ALLOWED_EXTENSION_IDS` allowlist support.
+   - `src/app/api/system/{logs,project-backup,storage}/route.ts`: Set `allowExtensionOrigins: false` on `requireLocalRequest`.
+   - `lib/server/securityHeaders.ts`: Added `Content-Security-Policy` (`base-uri 'self'; frame-ancestors 'none'; object-src 'none'`) and `Strict-Transport-Security` (`max-age=63072000; includeSubDomains`).
+   - `next.config.ts`, `package.json`, `package-lock.json`, `tsconfig.json`: Removed unused disabled `@ducanh2912/next-pwa` wrapper/dependency and excluded `.scratch`, `dist`, `playwright-report`, `test-results` from `tsconfig.json`.
+   - `tests/server/cloudModeSecurity.test.ts` & `tests/server/securityHardening.test.ts`: Added regression coverage for fail-closed cloud auth, extension ID allowlist, and CSP/HSTS headers.
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 137.37s (exit code 0), including `tests/server/cloudModeSecurity.test.ts` and `tests/server/securityHardening.test.ts`.
+
+## Clear All `react-hooks/exhaustive-deps` Suppressions (51 -> 0) — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Removed all 51 `eslint-disable react-hooks/exhaustive-deps` suppressions across 11 files (`hooks/useCleaningRemnantManager.ts`, `lib/translation/reviewRepair.ts`, `hooks/useCleaningJobPolling.ts`, `hooks/useTranslationDiagnostics.ts`, `hooks/useTranslation.ts`, `hooks/useCleaningRegionActions.ts`, `hooks/useTranslationSessionPersistence.ts`, `hooks/useTranslationCropAndRender.ts`, `hooks/useExportReadabilityReport.ts`, `hooks/useExportOrchestrator.ts`, `hooks/useCleaningOrchestrator.ts`) by adding stable refs/setters, removing unused `glossary` in `reviewRepair.ts`, switching `unconfirmedReviewPages` updates in `useExportOrchestrator.ts` to functional `setUnconfirmedReviewPages((prev) => ...)`, and referencing `evidenceSyncTrigger` / `cleaningCacheRevision` explicitly in `useCleaningOrchestrator.ts`.
+
+2) Verification Evidence:
+   - `git grep -n "eslint-disable.*react-hooks/exhaustive-deps"`: 0 matches.
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 137.37s (exit code 0).
+
 ## Align `pageRenderer.test.ts` `applyTranslationOverlay` Mock Signature — 2026-12-15
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

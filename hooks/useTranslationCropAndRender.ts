@@ -400,8 +400,24 @@ export function useTranslationCropAndRender({
         });
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; textStyleRef is a stable ref from useTranslationPreferences.
-    [viewMode, markPageDirty,getPageRevision,renderedSignature],
+    [
+      activePageRef,
+      bubbleCacheRef,
+      getPageRevision,
+      markPageDirty,
+      pageTargetCacheRef,
+      pagesRef,
+      renderedOutputEvidenceRef,
+      renderedSignature,
+      setActiveBubbles,
+      setCacheRevision,
+      setTranslatedImages,
+      setTranslationResult,
+      suppressedOverlayPagesRef,
+      textStyleRef,
+      translatedImageCacheRef,
+      viewMode,
+    ],
   );
 
   const cacheBackgroundOnly = useCallback(
@@ -427,8 +443,20 @@ export function useTranslationCropAndRender({
         setShowTranslate(false);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; refs/setters arrive via options and are stable.
-    [markPageDirty],
+    [
+      activePageRef,
+      bubbleCacheRef,
+      completedPagesRef,
+      markPageDirty,
+      pageTargetCacheRef,
+      setActiveBubbles,
+      setCacheRevision,
+      setShowTranslate,
+      setTranslatedImages,
+      setTranslationResult,
+      suppressedOverlayPagesRef,
+      translatedImageCacheRef,
+    ],
   );
 
   return {

@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable react-hooks/exhaustive-deps */
 
 import {
   useState,
@@ -224,6 +223,7 @@ export function useExportOrchestrator({
       pageTargetCacheRef,
       getCurrentRemnantReview,
       getExpectedRemnantEvidence,
+      explicitlyApprovedExportPagesRef,
     ],
   );
 
@@ -236,7 +236,7 @@ export function useExportOrchestrator({
       );
       setUnconfirmedReviewPages(collectExportReviewPages(snapshot.pages, pendingReviewIndicesRef.current));
     },
-    [collectExportReviewPages],
+    [collectExportReviewPages, exportSnapshotRef, pendingReviewIndicesRef],
   );
 
   const excludeExportPage = useCallback(
@@ -251,7 +251,7 @@ export function useExportOrchestrator({
       );
       setUnconfirmedReviewPages(collectExportReviewPages(snapshot.pages, remainingIndices));
     },
-    [collectExportReviewPages],
+    [collectExportReviewPages, exportSnapshotRef, pendingReviewIndicesRef],
   );
 
   const approveExportPageInPlace = useCallback(
@@ -281,8 +281,11 @@ export function useExportOrchestrator({
       confirmAllPageReviews,
       confirmedMissingTranslationsRef,
       confirmedPagesRef,
+      explicitlyApprovedExportPagesRef,
+      exportSnapshotRef,
       getExpectedRemnantEvidence,
       pages,
+      pendingReviewIndicesRef,
       setConfirmedPages,
     ],
   );
@@ -317,18 +320,30 @@ export function useExportOrchestrator({
     confirmAllPageReviews,
     confirmedMissingTranslationsRef,
     confirmedPagesRef,
+    explicitlyApprovedExportPagesRef,
+    exportSnapshotRef,
     getExpectedRemnantEvidence,
     pages,
+    pendingReviewIndicesRef,
     setConfirmedPages,
     unconfirmedReviewPages,
   ]);
 
   useEffect(() => {
-    if (!unconfirmedReviewPages || !exportSnapshotRef.current) return;
-    setUnconfirmedReviewPages(
-      collectExportReviewPages(exportSnapshotRef.current.pages, pendingReviewIndicesRef.current),
+    void translationCacheRevision;
+    void cleaningCacheRevision;
+    const snapshot = exportSnapshotRef.current;
+    if (!snapshot) return;
+    setUnconfirmedReviewPages((prev) =>
+      prev ? collectExportReviewPages(snapshot.pages, pendingReviewIndicesRef.current) : prev,
     );
-  }, [translationCacheRevision, cleaningCacheRevision, collectExportReviewPages]);
+  }, [
+    translationCacheRevision,
+    cleaningCacheRevision,
+    collectExportReviewPages,
+    exportSnapshotRef,
+    pendingReviewIndicesRef,
+  ]);
 
   const exportInputSignature = useCallback(
     (pageUrl: string) =>
@@ -374,6 +389,7 @@ export function useExportOrchestrator({
         setTranslationResult,
       }),
     [
+      allowUnreviewedExportRef,
       collectExportReviewPages,
       exportInputSignature,
       bubbleCacheRef,
@@ -509,8 +525,12 @@ export function useExportOrchestrator({
       }
     },
     [
+      allowUnreviewedExportRef,
+      bubbleCacheRef,
       exportInputSignature,
+      exportSnapshotRef,
       collectExportReviewPages,
+      setExportRenderProgress,
       setTranslationResult,
       cleaningResultsByPage,
       renderExportImage,
@@ -532,7 +552,7 @@ export function useExportOrchestrator({
 
       await executeDownloadAll(format);
     },
-    [pages, collectExportReviewPages, executeDownloadAll],
+    [pages, collectExportReviewPages, executeDownloadAll, exportSnapshotRef, pendingReviewIndicesRef],
   );
 
   const executeSaveCurrentPageImage = useCallback(async () => {
@@ -561,8 +581,10 @@ export function useExportOrchestrator({
       exportSnapshotRef.current = null;
     }
   }, [
+    allowUnreviewedExportRef,
     collectExportReviewPages,
     exportInputSignature,
+    exportSnapshotRef,
     cleaningResultsByPage,
     renderExportImage,
     setTranslationResult,
@@ -581,7 +603,14 @@ export function useExportOrchestrator({
     }
 
     await executeSaveCurrentPageImage();
-  }, [collectExportReviewPages, pages, currentPage, executeSaveCurrentPageImage]);
+  }, [
+    collectExportReviewPages,
+    pages,
+    currentPage,
+    executeSaveCurrentPageImage,
+    exportSnapshotRef,
+    pendingReviewIndicesRef,
+  ]);
 
   const requestSinglePageExport = useCallback(async () => {
     const page = pages[currentPage];
@@ -629,6 +658,13 @@ export function useExportOrchestrator({
     setPendingReadabilityAck(ackKey);
     setIsExportReportOpen(true);
   }, [
+    acknowledgedReadabilityRef,
+    exportSnapshotRef,
+    reportScanGenerationRef,
+    setExportReportRows,
+    setIsExportReportOpen,
+    setPendingReadabilityAck,
+    setPendingReadabilityExport,
     isChoosingExport,
     isZipping,
     pages,
@@ -688,6 +724,14 @@ export function useExportOrchestrator({
       }
     },
     [
+      acknowledgedReadabilityRef,
+      exportSnapshotRef,
+      reportScanGenerationRef,
+      setExportReportRows,
+      setExportScanProgress,
+      setIsExportReportOpen,
+      setPendingReadabilityAck,
+      setPendingReadabilityExport,
       pages,
       currentPage,
       isChoosingExport,
@@ -706,7 +750,7 @@ export function useExportOrchestrator({
     setIsChoosingExport(false);
     allowUnreviewedExportRef.current = false;
     exportSnapshotRef.current = null;
-  }, []);
+  }, [allowUnreviewedExportRef, exportSnapshotRef]);
 
   const handleProceedWithHold = useCallback(() => {
     const action = pendingExportAction;
@@ -714,7 +758,7 @@ export function useExportOrchestrator({
     setUnconfirmedReviewPages(null);
     setPendingExportAction(null);
     action?.();
-  }, [pendingExportAction]);
+  }, [allowUnreviewedExportRef, pendingExportAction]);
 
   const handleProceedWithExport = useCallback(() => {
     const currentReview = collectExportReviewPages(
@@ -765,6 +809,9 @@ export function useExportOrchestrator({
     getExpectedRemnantEvidence,
     confirmedMissingTranslationsRef,
     confirmedPagesRef,
+    explicitlyApprovedExportPagesRef,
+    exportSnapshotRef,
+    pendingReviewIndicesRef,
     setConfirmedPages,
     pendingExportAction,
   ]);
@@ -777,14 +824,14 @@ export function useExportOrchestrator({
       setUnconfirmedReviewPages(null);
       setPendingExportAction(null);
     },
-    [setCurrentPage],
+    [exportSnapshotRef, setCurrentPage],
   );
 
   const handleCloseExportReport = useCallback(() => {
     if (isZipping) return;
     closeExportReport();
     exportSnapshotRef.current = null;
-  }, [isZipping, closeExportReport]);
+  }, [exportSnapshotRef, isZipping, closeExportReport]);
 
   const handleSelectReportPage = useCallback(
     (pageIndex: number) => {
@@ -793,7 +840,7 @@ export function useExportOrchestrator({
       setViewLayout("single");
       setCurrentPage(pageIndex);
     },
-    [closeExportReport, setViewLayout, setCurrentPage],
+    [closeExportReport, exportSnapshotRef, setViewLayout, setCurrentPage],
   );
 
   return {

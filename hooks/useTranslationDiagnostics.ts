@@ -102,8 +102,7 @@ export function useTranslationDiagnostics({
     // The persisted blob for this page is orphaned — drop it immediately
     // (it gets re-put on the next save after a fresh translation).
     void deleteAsset(`translated_${encodeURIComponent(pageUrl)}`);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (activePageRef, bubbleCacheRef, pageTargetCacheRef, translatedImageCacheRef, completedPagesRef, pageRevisionsRef, setTranslatedImages, setCacheRevision, setActiveBubbles) have stable identities across renders.
-  }, []);
+  }, [activePageRef, bubbleCacheRef, completedPagesRef, pageRevisionsRef, pageTargetCacheRef, setActiveBubbles, setCacheRevision, setTranslatedImages, translatedImageCacheRef]);
 
   // A manual cleaning retry replaces the clean image, but the bubble texts
   // and boxes still apply — re-render the translated image over the fresh
@@ -158,15 +157,7 @@ export function useTranslationDiagnostics({
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pages, currentPage, pagesRef, currentPageRef, activePageRef, targetLangRef, textStyleRef, bubbleCacheRef, translatedImageCacheRef, suppressedOverlayPagesRef, setTranslatedImages, setCacheRevision, setActiveBubbles, setTranslationResult) have stable identities across renders.
-    [
-      activeBubbles,
-      getPageTargetLanguage,
-      invalidatePageTranslation,
-      markPageDirty,
-      renderAndCacheTranslation,
-      viewMode,
-    ],
+    [activeBubbles, activePageRef, bubbleCacheRef, currentPageRef, getPageTargetLanguage, invalidatePageTranslation, markPageDirty, pagesRef, renderAndCacheTranslation, setActiveBubbles, setCacheRevision, setTranslatedImages, setTranslationResult, suppressedOverlayPagesRef, targetLangRef, textStyleRef, translatedImageCacheRef, viewMode],
   );
 
   // Whole-book inspection: per-page bubble stats for every translated page.
@@ -195,8 +186,7 @@ export function useTranslationDiagnostics({
       });
     });
     return results;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, bubbleCacheRef) have stable identities across renders.
-  }, [getPageTargetLanguage]);
+  }, [bubbleCacheRef, getPageTargetLanguage, pagesRef]);
 
   const scanTranslatedPages = useCallback(() => {
     return inspectTranslatedPages()
@@ -225,8 +215,7 @@ export function useTranslationDiagnostics({
       pending.push({ pageUrl, pageIndex });
     });
     return pending;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, bubbleCacheRef, pageTargetCacheRef) have stable identities across renders.
-  }, []);
+  }, [bubbleCacheRef, pageTargetCacheRef, pagesRef]);
 
   const confirmLegacyTarget = useCallback((confirmedTarget?: string): number => {
     // Thai is the suggested first-use confirmation: the next-job selector defaults to Thai.
@@ -242,8 +231,7 @@ export function useTranslationDiagnostics({
     // Persist the labels through autosave; this is metadata only — no rewrites, no requests.
     if (assigned > 0) setCacheRevision((revision) => revision + 1);
     return assigned;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, targetLangRef, bubbleCacheRef, pageTargetCacheRef, setCacheRevision) have stable identities across renders.
-  }, []);
+  }, [bubbleCacheRef, pageTargetCacheRef, pagesRef, setCacheRevision, targetLangRef]);
 
   const flushMemory = useCallback(() => {
     const currentKey = pages[currentPage];
@@ -254,8 +242,7 @@ export function useTranslationDiagnostics({
     }
     setTranslatedImages(new Map(translatedImageCacheRef.current));
     setCacheRevision((rev) => rev + 1);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (translatedImageCacheRef, setTranslatedImages, setCacheRevision) have stable identities across renders.
-  }, [pages, currentPage]);
+  }, [pages, currentPage, translatedImageCacheRef, setTranslatedImages, setCacheRevision]);
 
   const resizeSavedText = useCallback(async (options: {scope: 'point'|'page'|'book';pageUrl?: string;pointIndex?: number;returnToAuto?: boolean}): Promise<number> => {
     if (translationOperationLockRef.current || isTranslating || isTranslatingAll) return 0;
@@ -305,8 +292,7 @@ export function useTranslationDiagnostics({
       }
       return entries.length;
     } finally {translationOperationLockRef.current = false;}
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, textStyleRef, bubbleCacheRef, translationOperationLockRef, setActiveBubbles) have stable identities across renders.
-  }, [currentPage,getPageRevision,isTranslating,isTranslatingAll,markPageDirty]);
+  }, [bubbleCacheRef, currentPage, getPageRevision, isTranslating, isTranslatingAll, markPageDirty, pagesRef, setActiveBubbles, textStyleRef, translationOperationLockRef]);
 
   return {
     invalidatePageTranslation,

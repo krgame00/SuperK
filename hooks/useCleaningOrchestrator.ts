@@ -424,14 +424,16 @@ export function useCleaningOrchestrator(
   );
 
   const remnantEvidenceKey = useMemo(
-    () =>
-      pages
+    () => {
+      void evidenceSyncTrigger;
+      void cleaningCacheRevision;
+      return pages
         .map((page, idx) => {
           const ev = getExpectedRemnantEvidence(page.url);
           return `${page.id ?? idx}:${ev.sourceContext}:${ev.textEvidence.map((t) => `${t.id}@${t.box.join(",")}`).join(";")}`;
         })
-        .join("|"),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        .join("|");
+    },
     [pages, evidenceSyncTrigger, cleaningCacheRevision, getExpectedRemnantEvidence],
   );
 

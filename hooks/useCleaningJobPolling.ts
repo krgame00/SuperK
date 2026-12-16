@@ -60,8 +60,7 @@ export function useCleaningJobPolling({
       pageTokensRef.current.set(url, t + 1);
     }
     setProgressState(undefined);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pageTokensRef, setProgressState) have stable identities across renders.
-  }, []);
+  }, [pageTokensRef, setProgressState]);
 
   const hydrateResult = useCallback(
     async (result: CleaningResult, signal?: AbortSignal): Promise<PageCleaningResult> => {
@@ -156,8 +155,7 @@ export function useCleaningJobPolling({
       }
       return job;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, pageTokensRef, setProgressState) have stable identities across renders.
-    [],
+    [pageTokensRef, pagesRef, setProgressState],
   );
 
   const finishJob = useCallback(
@@ -231,8 +229,7 @@ export function useCleaningJobPolling({
       setProgressState((previous) => (previous?.pageUrl === pageUrl ? undefined : previous));
       return identified;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, resultsRef, pageTokensRef, setProgressState) have stable identities across renders.
-    [hydrateResult, inspectPageRemnants, replaceResult, revokeResult, persistCleaningResult],
+    [resultsRef, hydrateResult, pageTokensRef, pagesRef, replaceResult, setProgressState, revokeResult, inspectPageRemnants, persistCleaningResult],
   );
 
   const runJob = useCallback(
@@ -252,8 +249,7 @@ export function useCleaningJobPolling({
         setProgressState((previous) => (previous?.pageUrl === pageUrl ? undefined : previous));
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (setProgressState) have stable identities across renders.
-    [finishJob, waitForJob],
+    [finishJob, setProgressState, waitForJob],
   );
 
   const handleFailure = useCallback((caught: unknown, pageUrl?: string) => {
@@ -292,8 +288,7 @@ export function useCleaningJobPolling({
         caught instanceof Error ? caught.message : "Image cleaning failed.",
       recovery: "retry",
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (setProgressState, setError) have stable identities across renders.
-  }, []);
+  }, [setError, setProgressState]);
 
   const cleanPage = useCallback(
     async (
@@ -353,8 +348,7 @@ export function useCleaningJobPolling({
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef, pageTokensRef, activeRequestRef, setProgressState, setError) have stable identities across renders.
-    [handleFailure, runJob],
+    [activeRequestRef, handleFailure, pageTokensRef, resultsRef, runJob, setError, setProgressState],
   );
 
   const cleanCurrentPage = useCallback(
@@ -374,8 +368,7 @@ export function useCleaningJobPolling({
         cancelOnPageChangeRef.current = false;
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pageUrlRef, cancelOnPageChangeRef) have stable identities across renders.
-    [cleanPage],
+    [cancelOnPageChangeRef, cleanPage, pageUrlRef],
   );
 
   return {

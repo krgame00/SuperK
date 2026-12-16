@@ -68,7 +68,6 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
     userApiKey,
     modelPreference,
     allowPreviewModels,
-    glossary,
     isTranslating,
     isTranslatingAll,
     markPageDirty,
@@ -121,8 +120,7 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
       }
     });
     return reports;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Refs/values arrive via the deps object of this extracted hook; these arrays are the tuned originals from useTranslation, where refs were stable in the hook scope.
-  }, [getPageTargetLanguage,getPageSourceRevision]);
+  }, [pagesRef, bubbleCacheRef, getPageTargetLanguage, getPageSourceRevision]);
   // Explicit source-backed human confirmation for points whose script passes
   // but contextual AI verification is unavailable (or metadata is absent/stale).
   // Detectable script failures can never be confirmed, dismissed or accepted past.
@@ -163,8 +161,7 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
     );
     setCacheRevision((revision) => revision + 1);
     return true;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Refs/values arrive via the deps object of this extracted hook; these arrays are the tuned originals from useTranslation, where refs were stable in the hook scope.
-  }, [activeBubbles, getPageTargetLanguage, getPageSourceRevision, markPageDirty, renderAndCacheTranslation]);
+  }, [bubbleCacheRef, activePageRef, activeBubbles, getPageTargetLanguage, getPageSourceRevision, setCacheRevision, markPageDirty, getCleanedPageUrlRef, renderAndCacheTranslation, pagesRef]);
   // Undo/Redo payloads for the whole-book repair: exact pre-repair and
   // post-repair text plus review evidence per affected point only.
   interface RepairEntry { pageUrl: string; index: number; text: string; review?: TranslationReview }
@@ -197,8 +194,7 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
     if (activeUrl && touchedPages.has(activeUrl)) {
       setActiveBubbles((previous) => (previous.length > 0 ? [...previous] : previous));
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Refs/values arrive via the deps object of this extracted hook; these arrays are the tuned originals from useTranslation, where refs were stable in the hook scope.
-  }, [markPageDirty, renderAndCacheTranslation]);
+  }, [activePageRef, bubbleCacheRef, getCleanedPageUrlRef, markPageDirty, pagesRef, renderAndCacheTranslation, setActiveBubbles, setTranslatedImages, translatedImageCacheRef]);
   // Explicit whole-book repair for saved work: provider requests are limited to
   // one bounded review+repair round per affected page (no retranslation), only
   // affected point text changes, cancellation stops remaining pages, and a
@@ -312,24 +308,10 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
       translationOperationLockRef.current = false;
       setIsRepairingBook(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Intentional: 'glossary' stays in this dependency list as a refresh trigger so book-repair results recompute when the glossary changes, even though the callback does not read it directly. Do not remove it.
-  }, [
-    allowPreviewModels,
-    applyRepairEntries,
-    getPageSourceRevision,
-    getPageTargetLanguage,
-    glossary,
-    isTranslating,
-    isTranslatingAll,
-    markPageDirty,
-    modelPreference,
-    renderAndCacheTranslation,
-    userApiKey,
-  ]);
+  }, [allowPreviewModels, applyRepairEntries, bookRepairAbortRef, bubbleCacheRef, getCleanedPageUrlRef, getPageSourceRevision, getPageTargetLanguage, glossaryRef, isTranslating, isTranslatingAll, markPageDirty, modelPreference, pagesRef, renderAndCacheTranslation, setTranslatedImages, translatedImageCacheRef, translationOperationLockRef, userApiKey]);
   const cancelWholeBookRepair = useCallback(() => {
     bookRepairAbortRef.current?.abort(TRANSLATION_ABORT_REASON.userCancel);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Refs/values arrive via the deps object of this extracted hook; these arrays are the tuned originals from useTranslation, where refs were stable in the hook scope.
-  }, []);
+  }, [bookRepairAbortRef]);
   const applyAllSuggestedReviews = useCallback((scope: "current" | "all" = "all"): number => {
     const targetPages =
       scope === "all"
@@ -386,8 +368,7 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
       });
     }
     return postEntries.length;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Refs/values arrive via the deps object of this extracted hook; these arrays are the tuned originals from useTranslation, where refs were stable in the hook scope.
-  }, [applyRepairEntries, getPageSourceRevision, getPageTargetLanguage]);
+  }, [activePageRef, applyRepairEntries, bubbleCacheRef, getPageSourceRevision, getPageTargetLanguage, pagesRef]);
   const confirmAllPageReviews = useCallback(
     (pageUrl?: string): number => {
       const targetPages = pageUrl ? [pageUrl] : [...pagesRef.current];
@@ -488,15 +469,7 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
       setCacheRevision((rev) => rev + 1);
       return confirmedCount;
     },
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Refs/values arrive via the deps object of this extracted hook; these arrays are the tuned originals from useTranslation, where refs were stable in the hook scope.
-    [
-      activeBubbles,
-      getPageSourceRevision,
-      getPageTargetLanguage,
-      markPageDirty,
-      renderAndCacheTranslation,
-      targetLang,
-    ],
+    [activeBubbles, activePageRef, bubbleCacheRef, getCleanedPageUrlRef, getPageSourceRevision, getPageTargetLanguage, markPageDirty, pageTargetCacheRef, pagesRef, preparedSourceFingerprintsRef, renderAndCacheTranslation, setCacheRevision, targetLang],
   );
   // Find & Replace support: rewrite bubble text in place so the bubble cache
   // survives (invalidating it would wipe the translations being edited).
@@ -568,8 +541,7 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
       })();
       return count;
     },
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Refs/values arrive via the deps object of this extracted hook; these arrays are the tuned originals from useTranslation, where refs were stable in the hook scope.
-    [renderAndCacheTranslation, markPageDirty, applyRepairEntries],
+    [setCacheRevision, activePageRef, bubbleCacheRef, applyRepairEntries, markPageDirty, setActiveBubbles, renderAndCacheTranslation, pagesRef, translatedImageCacheRef, setTranslatedImages],
   );
   return {
     inspectReviewIssues,

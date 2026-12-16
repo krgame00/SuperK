@@ -131,8 +131,7 @@ export function useCleaningRegionActions({
       void inspectPageRemnants(pageUrl, restored).then(() => persistCleaningResult(pageUrl, restored, revision));
     };
     undoManager.push({ label: "แก้ไขภาพคลีน / Mask", undo: () => restore(0), redo: () => restore(1) });
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, pageIdsRef, resultsRef, pageTokensRef, inspectionTokensRef, textEvidenceRef, sessionActiveRef, cleaningHistoryHoldersRef) have stable identities across renders.
-  }, [inspectPageRemnants, replaceResult, persistCleaningResult]);
+  }, [cleaningHistoryHoldersRef, pageIdsRef, pagesRef, textEvidenceRef, resultsRef, sessionActiveRef, pageTokensRef, inspectionTokensRef, replaceResult, inspectPageRemnants, persistCleaningResult]);
 
   const resolveMaskRegion = useCallback(async (region: CleaningRegion): Promise<{
     region: CleaningRegion;
@@ -191,8 +190,7 @@ export function useCleaningRegionActions({
       if (remapped) regionAliasRef.current.set(regionAliasKey(pageUrl, region.id), recovered.id);
       return { region: recovered, proposalMaskUrl: refreshed.reviewMaskUrl, remapped };
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pageUrlRef, resultsRef, regionAliasRef) have stable identities across renders.
-  }, [cleanPage]);
+  }, [cleanPage, pageUrlRef, regionAliasRef, resultsRef]);
 
   const applyLocalProtectRegion = useCallback(
     async (
@@ -393,8 +391,7 @@ export function useCleaningRegionActions({
       setProgressState((previous) => (previous?.pageUrl === pageUrl ? undefined : previous));
       return nextResult;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pagesRef, pageTokensRef, setProgressState) have stable identities across renders.
-    [inspectPageRemnants, persistCleaningResult, replaceResult, revokeResult],
+    [inspectPageRemnants, pageTokensRef, pagesRef, persistCleaningResult, replaceResult, revokeResult, setProgressState],
   );
 
   const retryRegion = useCallback(
@@ -591,8 +588,7 @@ export function useCleaningRegionActions({
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (pageUrlRef, resultsRef, pageTokensRef, remnantReviewsRef, inspectionOriginalsRef, regionAliasRef, cancelOnPageChangeRef, activeRequestRef, setProgressState, setError) have stable identities across renders.
-    [applyLocalProtectRegion, cleanPage, confirmArtworkCandidate, handleFailure, runJob, pushCleaningHistory],
+    [pageUrlRef, resultsRef, regionAliasRef, remnantReviewsRef, pageTokensRef, activeRequestRef, cancelOnPageChangeRef, setError, inspectionOriginalsRef, runJob, cleanPage, applyLocalProtectRegion, pushCleaningHistory, confirmArtworkCandidate, handleFailure, setProgressState],
   );
 
   /**
@@ -691,8 +687,7 @@ export function useCleaningRegionActions({
         throw error instanceof Error ? error : new Error(String(error));
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Verbatim monolith deps; omitted ref/setter options (resultsRef) have stable identities across renders.
-    [replaceResult],
+    [replaceResult, resultsRef],
   );
 
   return {
