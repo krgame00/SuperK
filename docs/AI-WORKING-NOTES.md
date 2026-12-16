@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Split `hooks/useWorkspaceController.ts` Into 3 Modules — 2026-12-16
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Split `hooks/useWorkspaceController.ts` into 3 focused modules while preserving `WorkspaceControllerOutput` and `useWorkspaceController`:
+     - `hooks/useWorkspaceController.ts` (orchestrator hook wiring, refs `sessionBridgeRef` / `translationBridgeRef` / `exportSnapshotRef`, host prop assembly)
+     - `lib/workspace/buildWorkspaceLayoutProps.ts` (`buildWorkspaceHeaderProps`, `buildWorkspaceCanvasProps`, `buildWorkspaceBottomStripProps`)
+     - `lib/workspace/buildWorkspaceModalsProps.ts` (`resolveEffectiveFailureGroups` and `buildWorkspaceModalsProps`)
+
+2) Verification Evidence:
+   - `npm test` (`vitest run --root .`): 321 passed | 1 skipped (322 test files), 2,629 passed | 5 skipped (2,634 tests), 170.70s (exit code 0).
+
 ## Split `hooks/useTranslationPageRunner.ts` Into 3 Modules — 2026-12-16
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-prove-it-works`)

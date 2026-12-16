@@ -6,8 +6,6 @@ import {
   useMemo,
   type DragEvent,
 } from "react";
-import { DIAGNOSTIC_TAXONOMY } from "@/lib/translation/diagnostics";
-import { buildFailureGroups, type FailureGroupSource } from "@/lib/translation/failureGroups";
 import type { WorkspaceHeaderHostProps } from "@/components/workspace/WorkspaceHeaderHost";
 import type { WorkspaceCanvasHostProps } from "@/components/workspace/WorkspaceCanvasHost";
 import type { WorkspaceBottomStripHostProps } from "@/components/workspace/WorkspaceBottomStripHost";
@@ -23,10 +21,17 @@ import { useWorkspaceTextActions } from "@/hooks/useWorkspaceTextActions";
 import { useTranslationWorkspaceCoordinator } from "@/hooks/useTranslationWorkspaceCoordinator";
 import { useWorkspaceShortcuts } from "@/hooks/useWorkspaceShortcuts";
 import { useWorkspaceRemnantActions } from "@/hooks/useWorkspaceRemnantActions";
-import { resolveTextSizePointsForPage } from "@/lib/workspace/workspaceCanvasActions";
-import { doesPageRequireReview } from "@/lib/export/reviewGate";
-import { AUTO_MODEL_PREFERENCE, modelPreferenceToString } from "@/lib/translation/modelPreference";
+import { modelPreferenceToString } from "@/lib/translation/modelPreference";
 import { useWorkspaceCanvasCallbacks } from "@/hooks/useWorkspaceCanvasCallbacks";
+import {
+  buildWorkspaceBottomStripProps,
+  buildWorkspaceCanvasProps,
+  buildWorkspaceHeaderProps,
+} from "@/lib/workspace/buildWorkspaceLayoutProps";
+import {
+  buildWorkspaceModalsProps,
+  resolveEffectiveFailureGroups,
+} from "@/lib/workspace/buildWorkspaceModalsProps";
 
 export interface WorkspaceControllerOutput {
   headerProps: WorkspaceHeaderHostProps;
@@ -46,861 +51,285 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
   const exportSnapshotRef = useRef<{ pages: WorkspaceExportPage[]; currentPage: number } | null>(null);
   const sessionBridgeRef = useRef<WorkspaceDocumentSessionBridge>({});
 
-  const {
-    pages,
-    currentPage,
-    setCurrentPage,
-    currentPageRef,
-    pagesRef,
-    confirmedPages,
-    setConfirmedPages,
-    confirmedPagesRef,
-    confirmedMissingTranslationsRef,
-    brokenPages,
-    isDragging,
-    isImporting,
-    importStatusMessage,
-    savedSessionData,
-    diskBackupSummary,
-    isRestoringDiskBackup,
-    handleRestoreDiskBackup,
-    handleDismissDiskBackup,
-    handleImageUpload,
-    handleDragOver,
-    handleDragLeave,
-    handleDrop,
-    handleDeletePage,
-    handleRemovePage,
-    handleReorderPages,
-    handleClearAllPages,
-    handleImageError,
-    handlePageExportSourceChange,
-    handleRestoreSavedSession,
-    handleClearSavedSession,
-    handleExportProjectFile,
-    handleImportProjectFile,
-    pendingTextlessMatches,
-    setPendingTextlessMatches,
-  } = useWorkspaceDocumentManager({
+  const doc = useWorkspaceDocumentManager({
     exportSnapshotRef,
     sessionBridgeRef,
   });
 
-  const {
-    workspaceLayer,
-    setWorkspaceLayer,
-    viewLayout,
-    setViewLayout,
-    toggleViewLayout,
-    isSplitView,
-    toggleSplitView,
-    isMobileMenuOpen,
-    setIsMobileMenuOpen,
-    toggleMobileMenu,
-    closeMobileMenu,
-    isThumbnailsCollapsed,
-    toggleThumbnailsCollapse,
-    isFocusMode,
-    toggleFocusMode,
-    exitFocusMode,
-    isFocusToolbarVisible,
-    setIsFocusToolbarVisible,
-    toggleFocusToolbar,
-    toolbarPosition,
-    toggleToolbarPosition,
-    isToolbarCollapsed,
-    toggleToolbarCollapsed,
-  } = useWorkspaceToolbarView();
-
-  const {
-    isSettingsOpen,
-    setIsSettingsOpen,
-    openSettings,
-    closeSettings,
-    settingsFocusTarget,
-    openSettingsApiKey,
-    handleApiKeyValidated,
-    isMaskEditorOpen,
-    openMaskEditor,
-    closeMaskEditor,
-    openMaskCandidate,
-    maskFocusRect,
-    isFindReplaceOpen,
-    openFindReplace,
-    closeFindReplace,
-    isShortcutsOpen,
-    openShortcuts,
-    closeShortcuts,
-    isDiagnosticModalOpen,
-    openDiagnostics,
-    closeDiagnostics,
-    isLogsOpen,
-    openLogs,
-    closeLogs,
-    cleanerRecoveryByGroup,
-    handleRecoverCleaner,
-    validateRecoveryApiKey,
-    apiKeyReadyByGroup,
-  } = useWorkspaceModalsState();
+  const toolbar = useWorkspaceToolbarView();
+  const modals = useWorkspaceModalsState();
 
   const uiOperationLockRef = useRef(false);
   const dirtyExportPagesRef = useRef<Set<string>>(new Set());
   const [isUiOperationBusy, setIsUiOperationBusy] = useState(false);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
-
-  const [reviewedPageUrls, setReviewedPageUrls] = useState<Set<string>>(
-    () => new Set(),
-  );
-
+  const [reviewedPageUrls, setReviewedPageUrls] = useState<Set<string>>(() => new Set());
   const translationBridgeRef = useRef<TranslationBridge>({});
 
-  const {
-    currentCleaningResult,
-    cleaningProgress,
-    cleaningError,
-    cleaningResultsByPage,
-    cleaningCacheRevision,
-    getCurrentRemnantReview,
-    confirmArtworkCandidate,
-    unconfirmArtworkCandidate,
-    confirmHumanImageInspection,
-    confirmAllPageRemnants,
-    recheckPageRemnants,
-    handleCleanCurrentPage,
-    handleRetryRegion,
-    handleCleanupResidues,
-    resolveMaskRegion,
-    refreshMaskProposal,
-    preparePageForTranslation,
-    getExpectedRemnantEvidence,
-    syncCleaningEvidence,
-    registerTextlessCleanResult,
-  } = useCleaningOrchestrator({
-    pages,
-    currentPage,
+  const cleaning = useCleaningOrchestrator({
+    pages: doc.pages,
+    currentPage: doc.currentPage,
     uiOperationLockRef,
     setIsUiOperationBusy,
-    setWorkspaceLayer,
+    setWorkspaceLayer: toolbar.setWorkspaceLayer,
     setReviewedPageUrls,
     translationBridgeRef,
   });
 
-
-  const {
-    isTranslating,
-    translationResult,
-    setTranslationResult,
-    handleTranslate,
-    isTranslatingAll,
-    translateAllProgress,
-    handleTranslateAll,
-    cancelTranslateAll,
-    activeBubbles,
-    setActiveBubbles,
-    nsfwBypassMode,
-    setNsfwBypassMode,
-    autoLearnGlossary,
-    setAutoLearnGlossary,
-    translatedImages,
-    translatedImageCacheRef,
-    bubbleCacheRef,
-    textStyleRef,
-    userApiKey,
-    setUserApiKey,
-    glossary,
-    setGlossary,
-    pronounMatrix,
-    setPronounMatrix,
-    autoFitBubbleContour,
-    setAutoFitBubbleContour,
-    parallelPages,
-    setParallelPages,
-    modelPreference,
-    setModelPreference,
-    allowPreviewModels,
-    setAllowPreviewModels,
-    targetLang,
-    setTargetLang,
-    pageTargetCacheRef,
-    getPageTargetLanguage,
-    sourceLang,
-    setSourceLang,
-    textStyle,
-    setTextStyle,
-    sfxMode,
-    setSfxMode,
-    restoreSavedSession,
-    clearSavedSession,
-    saveStatus,
-    saveError,
-    retrySaveSession,
-    workflowPhase,
-    batchFailures,
-    failureGroups: diagnosticFailureGroups,
-    retryFailedPages,
-    retryFailureGroup,
-    autoProceedOnReview,
-    setAutoProceedOnReview,
-    scanTranslatedPages,
-    inspectTranslatedPages,
-    inspectLegacyTargets,
-    confirmLegacyTarget,
-    inspectReviewIssues,
-    confirmPointReview,
-    confirmAllPageReviews,
-    applyAllSuggestedReviews,
-    repairWholeBook,
-    cancelWholeBookRepair,
-    isRepairingBook,
-    replaceBubbleText,
-    getPageSignature,
-    getPageSourceRevision,
-    resizeSavedText,
-    markPageDirty,
-    translationCacheRevision,
-    pageTranslationFailures,
-    pageTranslationSuccesses,
-    handleAutoOrganizeCurrentPage,
-    handleAutoOrganizeAllPages,
-    handleApplyBwContrastCurrentPage,
-    handleApplyBwContrastAllPages,
-    translateCrop,
-  } = useTranslationOrchestrator({
-    pages,
-    currentPage,
-    currentPageRef,
-    pagesRef,
+  const translation = useTranslationOrchestrator({
+    pages: doc.pages,
+    currentPage: doc.currentPage,
+    currentPageRef: doc.currentPageRef,
+    pagesRef: doc.pagesRef,
     dirtyExportPagesRef,
-    setConfirmedPages,
-    viewLayout,
-    currentCleaningResult,
-    cleaningResultsByPage,
-    preparePageForTranslation,
-    syncCleaningEvidence,
+    setConfirmedPages: doc.setConfirmedPages,
+    viewLayout: toolbar.viewLayout,
+    currentCleaningResult: cleaning.currentCleaningResult,
+    cleaningResultsByPage: cleaning.cleaningResultsByPage,
+    preparePageForTranslation: cleaning.preparePageForTranslation,
+    syncCleaningEvidence: cleaning.syncCleaningEvidence,
     translationBridgeRef,
-    onTranslationResidueCleanup: handleCleanupResidues,
+    onTranslationResidueCleanup: cleaning.handleCleanupResidues,
   });
 
-  const {
-    isChoosingExport,
-    isZipping,
-    unconfirmedReviewPages,
-    pendingExportAction,
-    pendingReviewIndicesRef,
-    exportImageFormat,
-    setExportImageFormat,
-    isExportReportOpen,
-    exportReportRows,
-    exportScanProgress,
-    exportRenderProgress,
-    pendingReadabilityExport,
-    handleOpenExportReport,
-    continueReadabilityExport,
-    selectReadabilityFinding,
-    collectExportReviewPages,
-    exportInputSignature,
-    substituteExportPageWithOriginal,
-    excludeExportPage,
-    approveExportPageInPlace,
-    approveAllExportPagesInPlace,
-    requestSinglePageExport,
-    requestBookExport,
-    handleCancelReview,
-    handleProceedWithHold,
-    handleProceedWithExport,
-    handleNavigateToReviewPage,
-    handleCloseExportReport,
-    handleSelectReportPage,
-  } = useExportOrchestrator({
-    pages,
-    currentPage,
-    setCurrentPage,
-    workspaceLayer,
-    setWorkspaceLayer,
-    setViewLayout,
-    cleaningResultsByPage,
-    bubbleCacheRef,
-    textStyleRef,
-    confirmedPages,
-    setConfirmedPages,
-    confirmedPagesRef,
-    confirmedMissingTranslationsRef,
-    pageTargetCacheRef,
-    getPageTargetLanguage,
-    getPageSourceRevision,
-    getPageSignature,
-    getCurrentRemnantReview,
-    getExpectedRemnantEvidence,
-    confirmAllPageReviews,
-    confirmAllPageRemnants,
-    inspectTranslatedPages,
-    setTranslationResult,
-    translationCacheRevision,
-    cleaningCacheRevision,
-    translatedImageCacheRef,
+  const exportOrch = useExportOrchestrator({
+    pages: doc.pages,
+    currentPage: doc.currentPage,
+    setCurrentPage: doc.setCurrentPage,
+    workspaceLayer: toolbar.workspaceLayer,
+    setWorkspaceLayer: toolbar.setWorkspaceLayer,
+    setViewLayout: toolbar.setViewLayout,
+    cleaningResultsByPage: cleaning.cleaningResultsByPage,
+    bubbleCacheRef: translation.bubbleCacheRef,
+    textStyleRef: translation.textStyleRef,
+    confirmedPages: doc.confirmedPages,
+    setConfirmedPages: doc.setConfirmedPages,
+    confirmedPagesRef: doc.confirmedPagesRef,
+    confirmedMissingTranslationsRef: doc.confirmedMissingTranslationsRef,
+    pageTargetCacheRef: translation.pageTargetCacheRef,
+    getPageTargetLanguage: translation.getPageTargetLanguage,
+    getPageSourceRevision: translation.getPageSourceRevision,
+    getPageSignature: translation.getPageSignature,
+    getCurrentRemnantReview: cleaning.getCurrentRemnantReview,
+    getExpectedRemnantEvidence: cleaning.getExpectedRemnantEvidence,
+    confirmAllPageReviews: translation.confirmAllPageReviews,
+    confirmAllPageRemnants: cleaning.confirmAllPageRemnants,
+    inspectTranslatedPages: translation.inspectTranslatedPages,
+    setTranslationResult: translation.setTranslationResult,
+    translationCacheRevision: translation.translationCacheRevision,
+    cleaningCacheRevision: cleaning.cleaningCacheRevision,
+    translatedImageCacheRef: translation.translatedImageCacheRef,
     dirtyExportPagesRef,
     exportSnapshotRef,
   });
 
-  const { isPublishingBack, handlePublishBackToReadingView } =
-    useExtensionWorkspaceBridge({
-      pages,
-      currentPage,
-      userApiKey,
-      // Extension sync stays string-encoded; the local config is browser-scoped.
-      modelPreference: modelPreferenceToString(modelPreference),
-      allowPreviewModels,
-      glossary,
-      textStyle,
-      targetLang,
-      sourceLang,
-      bubbleCacheRef,
-      pageTargetCacheRef,
-      getCurrentRemnantReview,
-      getExpectedRemnantEvidence,
-      getPageSourceRevision,
-      cleaningResultsByPage,
-      translatedImages,
-      exportInputSignature,
-      collectExportReviewPages,
-    });
-
-  const {
-    currentPageUrl,
-    translatedImagesMap,
-    hasCurrentTranslation,
-    toggleOriginalTranslated,
-    handleAutoExtractGlossary,
-    handleFindReplace,
-  } = useWorkspaceTextActions({
-    pages,
-    currentPage,
-    activeBubbles,
-    bubbleCacheRef,
-    translatedImages,
-    translationCacheRevision,
-    setWorkspaceLayer,
-    glossary,
-    setGlossary,
-    cleaningResultsByPage,
-    replaceBubbleText,
+  const extension = useExtensionWorkspaceBridge({
+    pages: doc.pages,
+    currentPage: doc.currentPage,
+    userApiKey: translation.userApiKey,
+    // Extension sync stays string-encoded; the local config is browser-scoped.
+    modelPreference: modelPreferenceToString(translation.modelPreference),
+    allowPreviewModels: translation.allowPreviewModels,
+    glossary: translation.glossary,
+    textStyle: translation.textStyle,
+    targetLang: translation.targetLang,
+    sourceLang: translation.sourceLang,
+    bubbleCacheRef: translation.bubbleCacheRef,
+    pageTargetCacheRef: translation.pageTargetCacheRef,
+    getCurrentRemnantReview: cleaning.getCurrentRemnantReview,
+    getExpectedRemnantEvidence: cleaning.getExpectedRemnantEvidence,
+    getPageSourceRevision: translation.getPageSourceRevision,
+    cleaningResultsByPage: cleaning.cleaningResultsByPage,
+    translatedImages: translation.translatedImages,
+    exportInputSignature: exportOrch.exportInputSignature,
+    collectExportReviewPages: exportOrch.collectExportReviewPages,
   });
 
-  const translationBusy = isTranslating || isTranslatingAll;
+  const textActions = useWorkspaceTextActions({
+    pages: doc.pages,
+    currentPage: doc.currentPage,
+    activeBubbles: translation.activeBubbles,
+    bubbleCacheRef: translation.bubbleCacheRef,
+    translatedImages: translation.translatedImages,
+    translationCacheRevision: translation.translationCacheRevision,
+    setWorkspaceLayer: toolbar.setWorkspaceLayer,
+    glossary: translation.glossary,
+    setGlossary: translation.setGlossary,
+    cleaningResultsByPage: cleaning.cleaningResultsByPage,
+    replaceBubbleText: translation.replaceBubbleText,
+  });
+
+  const translationBusy = translation.isTranslating || translation.isTranslatingAll;
   const operationBusy =
-    isUiOperationBusy || translationBusy || Boolean(cleaningProgress) || isZipping || isChoosingExport;
+    isUiOperationBusy ||
+    translationBusy ||
+    Boolean(cleaning.cleaningProgress) ||
+    exportOrch.isZipping ||
+    exportOrch.isChoosingExport;
   const exportTriggerRef = useRef<HTMLButtonElement>(null);
   const advancedToolsTriggerRef = useRef<HTMLButtonElement>(null);
 
-  const {
-    primaryAction,
-    handlePrimaryAction,
-    handleTranslateCurrent,
-    handleTranslateBook,
-    isTranslateBookConfirmOpen,
-    closeTranslateBookConfirm,
-    confirmTranslateBook,
-    workflowMessage,
-    contaminatedScan,
-    reviewIssues,
-    legacyTargetPages,
-    setLegacyTargetPages,
-    handleScanTranslations,
-    handleRepairWholeBook,
-    handleRetranslateContaminated,
-    handlePostponeLegacyTarget,
-    handleConfirmLegacyTarget,
-    handleConfirmLegacyTargetFromReview,
-    handleApplyAllSuggestedReviews,
-    handleConfirmPointReview,
-    handleCloseReviewIssues,
-    handleNavigateToReviewIssuePage,
-  } = useTranslationWorkspaceCoordinator({
-    currentPageUrl,
-    currentPageIndex: currentPage,
-    pagesCount: pages.length,
-    currentCleaningResult,
-    hasCurrentTranslation,
+  const coordinator = useTranslationWorkspaceCoordinator({
+    currentPageUrl: textActions.currentPageUrl,
+    currentPageIndex: doc.currentPage,
+    pagesCount: doc.pages.length,
+    currentCleaningResult: cleaning.currentCleaningResult,
+    hasCurrentTranslation: textActions.hasCurrentTranslation,
     reviewedPageUrls,
     setReviewedPageUrls,
-    setWorkspaceLayer,
-    onNavigatePage: setCurrentPage,
+    setWorkspaceLayer: toolbar.setWorkspaceLayer,
+    onNavigatePage: doc.setCurrentPage,
     operationBusy,
     uiOperationLockRef,
     setIsUiOperationBusy,
-    isTranslating,
-    isTranslatingAll,
-    translateAllProgress,
-    cleaningProgress,
-    workflowPhase,
-    translationResult,
-    setTranslationResult,
-    importStatusMessage,
-    handleTranslate,
-    handleTranslateAll,
-    handleAutoOrganizeAllPages,
-    scanTranslatedPages,
-    inspectLegacyTargets,
-    confirmLegacyTarget,
-    inspectReviewIssues,
-    confirmPointReview,
-    applyAllSuggestedReviews,
-    repairWholeBook,
-    targetLang,
-    isFocusMode,
-    isFocusToolbarVisible,
+    isTranslating: translation.isTranslating,
+    isTranslatingAll: translation.isTranslatingAll,
+    translateAllProgress: translation.translateAllProgress,
+    cleaningProgress: cleaning.cleaningProgress,
+    workflowPhase: translation.workflowPhase,
+    translationResult: translation.translationResult,
+    setTranslationResult: translation.setTranslationResult,
+    importStatusMessage: doc.importStatusMessage,
+    handleTranslate: translation.handleTranslate,
+    handleTranslateAll: translation.handleTranslateAll,
+    handleAutoOrganizeAllPages: translation.handleAutoOrganizeAllPages,
+    scanTranslatedPages: translation.scanTranslatedPages,
+    inspectLegacyTargets: translation.inspectLegacyTargets,
+    confirmLegacyTarget: translation.confirmLegacyTarget,
+    inspectReviewIssues: translation.inspectReviewIssues,
+    confirmPointReview: translation.confirmPointReview,
+    applyAllSuggestedReviews: translation.applyAllSuggestedReviews,
+    repairWholeBook: translation.repairWholeBook,
+    targetLang: translation.targetLang,
+    isFocusMode: toolbar.isFocusMode,
+    isFocusToolbarVisible: toolbar.isFocusToolbarVisible,
     exportTriggerRef,
-    setIsMobileMenuOpen,
+    setIsMobileMenuOpen: toolbar.setIsMobileMenuOpen,
   });
 
   sessionBridgeRef.current = {
-    restoreSavedSession,
-    clearSavedSession,
-    setActiveBubbles,
-    setWorkspaceLayer,
-    inspectLegacyTargets,
-    setLegacyTargetPages,
+    restoreSavedSession: translation.restoreSavedSession,
+    clearSavedSession: translation.clearSavedSession,
+    setActiveBubbles: translation.setActiveBubbles,
+    setWorkspaceLayer: toolbar.setWorkspaceLayer,
+    inspectLegacyTargets: translation.inspectLegacyTargets,
+    setLegacyTargetPages: coordinator.setLegacyTargetPages,
   };
 
   const { canUndo, canRedo } = useWorkspaceShortcuts({
-    pagesCount: pages.length,
-    onNavigatePage: setCurrentPage,
-    onToggleLayer: toggleOriginalTranslated,
+    pagesCount: doc.pages.length,
+    onNavigatePage: doc.setCurrentPage,
+    onToggleLayer: textActions.toggleOriginalTranslated,
     onTranslateCurrent: () => {
-      void handleTranslateCurrent();
+      void coordinator.handleTranslateCurrent();
     },
     canTranslate:
       !uiOperationLockRef.current &&
       !operationBusy &&
-      pages.length > 0,
-    onOpenFindReplace: openFindReplace,
-    onOpenShortcuts: openShortcuts,
-    isFocusMode,
-    onToggleFocusMode: toggleFocusMode,
-    onExitFocusMode: exitFocusMode,
-    onToggleFocusToolbar: toggleFocusToolbar,
-    onEditMask: () => openMaskEditor(),
-    onToggleSplitView: toggleSplitView,
+      doc.pages.length > 0,
+    onOpenFindReplace: modals.openFindReplace,
+    onOpenShortcuts: modals.openShortcuts,
+    isFocusMode: toolbar.isFocusMode,
+    onToggleFocusMode: toolbar.toggleFocusMode,
+    onExitFocusMode: toolbar.exitFocusMode,
+    onToggleFocusToolbar: toolbar.toggleFocusToolbar,
+    onEditMask: () => modals.openMaskEditor(),
+    onToggleSplitView: toolbar.toggleSplitView,
   });
 
-  const resolvedTextSizePoints = resolveTextSizePointsForPage({
-    currentPageUrl,
-    page: pages[currentPage],
-    activeBubbles,
-    bubbleCacheRef,
+  const canvasCallbacks = useWorkspaceCanvasCallbacks({
+    pages: doc.pages,
+    currentPage: doc.currentPage,
+    currentPageUrl: textActions.currentPageUrl,
+    activeBubbles: translation.activeBubbles,
+    setActiveBubbles: translation.setActiveBubbles,
+    bubbleCacheRef: translation.bubbleCacheRef,
+    cleaningResultsByPage: cleaning.cleaningResultsByPage,
+    dirtyExportPagesRef,
+    confirmedMissingTranslationsRef: doc.confirmedMissingTranslationsRef,
+    setConfirmedPages: doc.setConfirmedPages,
+    markPageDirty: translation.markPageDirty,
+    setWorkspaceLayer: toolbar.setWorkspaceLayer,
+    replaceBubbleText: translation.replaceBubbleText,
+    translateCrop: translation.translateCrop,
+    pendingTextlessMatches: doc.pendingTextlessMatches,
+    setPendingTextlessMatches: doc.setPendingTextlessMatches,
+    registerTextlessCleanResult: cleaning.registerTextlessCleanResult,
   });
 
-  const headerProps: WorkspaceHeaderHostProps = {
-    isFocusMode,
-    pages,
-    currentPage,
-    currentPageUrl,
-    saveStatus,
-    saveError,
-    onRetrySaveSession: () => void retrySaveSession(),
-    isSettingsOpen,
-    onToggleSettings: () => setIsSettingsOpen((prev) => !prev),
-    onOpenSettings: openSettings,
+  const remnantActions = useWorkspaceRemnantActions({
+    currentPageUrl: textActions.currentPageUrl,
+    currentCleaningResult: cleaning.currentCleaningResult,
+    cleaningResultsByPage: cleaning.cleaningResultsByPage,
+    handleRetryRegion: cleaning.handleRetryRegion,
+    confirmArtworkCandidate: cleaning.confirmArtworkCandidate,
+    unconfirmArtworkCandidate: cleaning.unconfirmArtworkCandidate,
+  });
+
+  const effectiveFailureGroups = useMemo(
+    () =>
+      resolveEffectiveFailureGroups(
+        translation.failureGroups,
+        translation.pageTranslationFailures,
+        doc.pages,
+      ),
+    [translation.failureGroups, translation.pageTranslationFailures, doc.pages],
+  );
+
+  const headerProps = buildWorkspaceHeaderProps({
+    doc,
+    toolbar,
+    modals,
+    cleaning,
+    translation,
+    exportOrch,
+    extension,
+    textActions,
+    coordinator,
     canUndo,
     canRedo,
-    workspaceLayer,
-    hasCurrentTranslation,
-    onToggleOriginalTranslated: toggleOriginalTranslated,
-    viewLayout,
-    onToggleViewLayout: toggleViewLayout,
-    isSplitView,
-    onToggleSplitView: toggleSplitView,
-    textSizePoints: resolvedTextSizePoints,
     operationBusy,
-    onResizeSavedText: resizeSavedText,
-    currentCleaningResult,
-    batchFailureCount: batchFailures?.length ?? 0,
-    contaminatedPageCount: contaminatedScan?.length ?? 0,
-    canOrganizeAll: pages?.some(
-      (p) => (bubbleCacheRef?.current?.get(p.url)?.length ?? 0) > 0,
-    ) ?? false,
-    onCleanCurrentPage: () => void handleCleanCurrentPage(),
-    onEditMask: () => openMaskEditor(),
-    onTranslateBook: () => void handleTranslateBook(),
-    onTranslateCurrent: () => void handleTranslateCurrent(),
-    onOrganizeAllPages: () => void handleAutoOrganizeAllPages(),
-    onRetryFailedPages: () => void retryFailedPages(),
-    onScanTranslations: handleScanTranslations,
-    onRetranslateContaminated: () => void handleRetranslateContaminated(),
-    onOpenExportReport: handleOpenExportReport,
-    onOpenFindReplace: openFindReplace,
-    onOpenShortcuts: openShortcuts,
-    onExportProjectFile: () => void handleExportProjectFile(),
-    onImportProjectFile: handleImportProjectFile,
-    onOpenLogs: openLogs,
-    advancedToolsTriggerRef,
-    primaryAction,
-    onPrimaryAction: () => void handlePrimaryAction(),
-    onCancelPrimaryAction: cancelTranslateAll,
     exportTriggerRef,
-    isZipping,
-    exportRenderProgress,
-    isChoosingExport,
-    activeBubbles,
-    onRequestSinglePageExport: () => void requestSinglePageExport(),
-    onRequestBookExport: (kind) => void requestBookExport(kind),
-    isPublishingBack,
-    onPublishBackToReadingView: () => void handlePublishBackToReadingView(),
-    isMobileMenuOpen,
-    onToggleMobileMenu: toggleMobileMenu,
-    onCloseMobileMenu: closeMobileMenu,
-    isTranslatingAll,
-    translateAllProgress,
-    nsfwBypassMode,
-    onToggleNsfwBypassMode: () => setNsfwBypassMode((prev) => !prev),
-  };
-
-  const {
-    handleBatchApplyTypography,
-    getBubblesForPage,
-    handleConfirmPageReview,
-    handleAddManualTextBubble,
-    handleDetectOcrRegion,
-    handleApplyTranscriptUpdates,
-    handleExportLayeredArchive,
-    transcriptPagesData,
-  } = useWorkspaceCanvasCallbacks({
-    pages,
-    currentPage,
-    currentPageUrl,
-    activeBubbles,
-    setActiveBubbles,
-    bubbleCacheRef,
-    cleaningResultsByPage,
-    dirtyExportPagesRef,
-    confirmedMissingTranslationsRef,
-    setConfirmedPages,
-    markPageDirty,
-    setWorkspaceLayer,
-    replaceBubbleText,
-    translateCrop,
-    pendingTextlessMatches,
-    setPendingTextlessMatches,
-    registerTextlessCleanResult,
+    advancedToolsTriggerRef,
   });
 
-
-  const canvasProps: WorkspaceCanvasHostProps = {
-    isFocusMode,
-    isFocusToolbarVisible,
-    onToggleFocusToolbar: () => setIsFocusToolbarVisible((prev) => !prev),
-    onExitFocusMode: exitFocusMode,
-    pages,
-    currentPage,
-    onPageChange: setCurrentPage,
-    onRemovePage: handleRemovePage,
-    onImageError: handleImageError,
-    viewLayout,
-    onViewLayoutChange: setViewLayout,
-    isSplitView,
-    onToggleSplitView: toggleSplitView,
-    onToggleFocusMode: toggleFocusMode,
-    isThumbnailsCollapsed,
-    isDragging,
-    isImporting,
-    importStatusMessage: importStatusMessage ?? undefined,
-    onImageUpload: handleImageUpload,
-    savedSessionData,
-    onRestoreSavedSession: handleRestoreSavedSession,
-    onClearSavedSession: handleClearSavedSession,
-    diskBackupSummary,
-    isRestoringDiskBackup,
-    onRestoreDiskBackup: handleRestoreDiskBackup,
-    onDismissDiskBackup: handleDismissDiskBackup,
-    workflowMessage,
-    translationResult,
-    onDismissTranslationResult: () => setTranslationResult(null),
-    isTranslating,
-    onCancelTranslation: cancelTranslateAll,
-    modelPreference,
-    onSwitchToAutoModel: () => {
-      setModelPreference(AUTO_MODEL_PREFERENCE);
-      setTranslationResult("เปลี่ยนเป็น Auto แล้ว กดลองแปลอีกครั้ง");
-    },
-    toolbarPosition,
-    onToggleToolbarPosition: toggleToolbarPosition,
-    isToolbarCollapsed,
-    onToggleToolbarCollapsed: toggleToolbarCollapsed,
-    workspaceLayer,
-    onLayerChange: setWorkspaceLayer,
+  const canvasProps = buildWorkspaceCanvasProps({
+    doc,
+    toolbar,
+    modals,
+    cleaning,
+    translation,
+    exportOrch,
+    textActions,
+    coordinator,
+    canvasCallbacks,
     operationBusy,
-    currentCleaningResult,
-    hasCurrentTranslation,
-    cleaningProgress,
-    cleaningError,
-    onCleanCurrentPage: () => void handleCleanCurrentPage(),
-    onEditMask: () => openMaskEditor(),
-    targetLang,
-    pageTargetCache: pageTargetCacheRef?.current ?? new Map(),
-    isExportBusy: isZipping || isChoosingExport || Boolean(pendingExportAction) || Boolean(pendingReadabilityExport),
-    onPageExportSourceChange: handlePageExportSourceChange,
-    exportImageFormat,
-    onExportImageFormatChange: setExportImageFormat,
-    onAutoOrganizeCurrentPage: (mode) => void handleAutoOrganizeCurrentPage(mode),
-    onAutoOrganizeAllPages: (mode) => void handleAutoOrganizeAllPages(mode),
-    onApplyBwContrastCurrentPage: (mode) => void handleApplyBwContrastCurrentPage(mode),
-    onApplyBwContrastAllPages: (mode) => void handleApplyBwContrastAllPages(mode),
-    isPageReviewRequired: Boolean(
-      currentPageUrl &&
-      !confirmedPages.has(currentPageUrl) &&
-      doesPageRequireReview(currentCleaningResult, activeBubbles),
-    ),
-    onConfirmPageReview: handleConfirmPageReview,
-    batchFailures,
-    pageTranslationFailures,
-    onTranslateCurrentPage: () => void handleTranslate(),
-    onOpenDiagnostics: openDiagnostics,
-    onRetryFailedPages: () => void retryFailedPages(),
-    cleaningResultsByPage,
-    translatedImagesMap,
-    getBubblesForPage,
-    textStyleRef,
-    brokenPages,
-    onOpenFindReplace: openFindReplace,
-    onOpenShortcuts: openShortcuts,
-    onAddManualTextBubble: handleAddManualTextBubble,
-    onDetectOcrRegion: handleDetectOcrRegion,
-    transcriptPagesData,
-    onApplyTranscriptUpdates: handleApplyTranscriptUpdates,
-    onExportLayeredArchive: handleExportLayeredArchive,
-    glossary,
-    onGlossaryChange: setGlossary,
-    onAutoExtractGlossary: () => void handleAutoExtractGlossary(),
-    onInspectorOpenChange: setIsInspectorOpen,
-    onBatchApplyTypography: handleBatchApplyTypography,
-    onQuickExport: (kind) => {
-      if (kind === "image") {
-        void requestSinglePageExport();
-      } else if (kind === "layered") {
-        void canvasProps.onExportLayeredArchive?.();
-      } else {
-        void requestBookExport(kind);
-      }
-    },
-  };
-
-  const { handleRestoreCandidate, handleCleanCandidate } = useWorkspaceRemnantActions({
-    currentPageUrl,
-    currentCleaningResult,
-    cleaningResultsByPage,
-    handleRetryRegion,
-    confirmArtworkCandidate,
-    unconfirmArtworkCandidate,
+    setIsInspectorOpen,
   });
 
-  const bottomStripProps: WorkspaceBottomStripHostProps = {
-    pages,
-    currentPage,
-    onSelectPage: setCurrentPage,
-    onDeletePage: handleDeletePage,
-    onReorderPages: handleReorderPages,
-    onAddImages: handleImageUpload,
-    onClearAll: handleClearAllPages,
-    isThumbnailsCollapsed,
-    onToggleCollapse: toggleThumbnailsCollapse,
-    isFocusMode,
-    pageTranslationFailures,
-    pageTranslationSuccesses,
-    onTranslateCurrentPage: () => void handleTranslate(),
-    currentCleaningResult,
-    currentPageUrl,
-    canConfirmHumanInspection: pages[currentPage]
-      ? getCurrentRemnantReview?.(
-          pages[currentPage].url,
-          getExpectedRemnantEvidence(pages[currentPage].url),
-        )?.canConfirmHumanInspection
-      : false,
-    remnantInspection: pages[currentPage]
-      ? getCurrentRemnantReview?.(
-          pages[currentPage].url,
-          getExpectedRemnantEvidence(pages[currentPage].url),
-        )?.inspection
-      : undefined,
-    onOpenMaskCandidate: openMaskCandidate,
-    onRestoreOriginalRemnant: handleRestoreCandidate,
-    onCleanRemnantCandidate: handleCleanCandidate,
-    onConfirmArtworkCandidate: (candidateId, rect) => {
-      if (!currentPageUrl) return;
-      if (!confirmArtworkCandidate(currentPageUrl, candidateId, rect)) {
-        void import("react-hot-toast").then((m) => m.default.error("กำลังตรวจสอบพื้นหลังอยู่ ลองกดยืนยันอีกครั้งหลังตรวจเสร็จ"));
-      }
-    },
-    onUnconfirmArtworkCandidate: (candidate) => {
-      if (currentPageUrl) unconfirmArtworkCandidate(currentPageUrl, candidate);
-    },
-    onConfirmAllPageRemnants: () => {
-      if (currentPageUrl) {
-        confirmAllPageRemnants?.(currentPageUrl, getExpectedRemnantEvidence(currentPageUrl));
-        setConfirmedPages((prev) => new Set(prev).add(currentPageUrl));
-        void import("react-hot-toast").then((m) => m.default.success("อนุมัติลายภาพทั้งหน้าเรียบร้อย"));
-      }
-    },
-    onConfirmHumanInspection: (revisionKey, sourceUrl, cleanUrl) => {
-      if (currentPageUrl) {
-        confirmHumanImageInspection(currentPageUrl, revisionKey, sourceUrl, cleanUrl);
-      }
-    },
-    onRecheckPageRemnants: () => {
-      if (currentPageUrl) void recheckPageRemnants(currentPageUrl);
-    },
-    toolbarPosition,
+  const bottomStripProps = buildWorkspaceBottomStripProps({
+    doc,
+    toolbar,
+    modals,
+    cleaning,
+    translation,
+    textActions,
+    remnantActions,
     isInspectorOpen,
-    isPageReviewRequired: Boolean(
-      currentPageUrl &&
-      !confirmedPages.has(currentPageUrl) &&
-      doesPageRequireReview(currentCleaningResult, activeBubbles),
-    ),
-  };
+  });
 
-  const effectiveFailureGroups = useMemo(() => {
-    const baseGroups = diagnosticFailureGroups ?? [];
-    if (baseGroups.length > 0) return baseGroups;
-    const entries = Object.entries(pageTranslationFailures ?? {});
-    if (entries.length === 0) return baseGroups;
-    const sources: FailureGroupSource[] = [];
-    for (const [pageUrl, failure] of entries) {
-      const pageIndex = pages.findIndex((p) => p.url === pageUrl);
-      if (pageIndex === -1) continue;
-      const diagnostic =
-        (failure.code &&
-          DIAGNOSTIC_TAXONOMY[
-            failure.code as keyof typeof DIAGNOSTIC_TAXONOMY
-          ]) ||
-        DIAGNOSTIC_TAXONOMY.UNKNOWN_ERROR;
-      sources.push({
-        failureGroupId: `single-page:${diagnostic.code}`,
-        pageIndex,
-        diagnostic,
-        message: failure.message,
-      });
-    }
-    return buildFailureGroups(sources);
-  }, [diagnosticFailureGroups, pageTranslationFailures, pages]);
-
-  const modalsProps: WorkspaceModalsHostProps = {
-    isMaskEditorOpen,
-    currentCleaningResult,
-    currentPageItem: pages[currentPage],
-    maskFocusRect,
-    onCloseMaskEditor: closeMaskEditor,
-    onRetryRegion: handleRetryRegion,
-    onResolveRegion: resolveMaskRegion,
-    onRefreshProposal: refreshMaskProposal,
-
-    isSettingsOpen,
-    onCloseSettings: closeSettings,
-    sourceLang,
-    targetLang,
-    onTargetLangChange: setTargetLang,
-    onSourceLangChange: setSourceLang,
-    textStyle,
-    onTextStyleChange: setTextStyle,
-    modelPreference,
-    onModelPreferenceChange: setModelPreference,
-    allowPreviewModels,
-    onAllowPreviewModelsChange: setAllowPreviewModels,
-    userApiKey,
-    onUserApiKeyChange: setUserApiKey,
-    focusApiKey: settingsFocusTarget === "apiKey",
-    onValidateApiKey: validateRecoveryApiKey,
-    onApiKeyValidated: handleApiKeyValidated,
-    glossary,
-    onGlossaryChange: setGlossary,
-    onAutoExtractGlossary: () => void handleAutoExtractGlossary(),
-    sfxMode,
-    onSfxModeChange: setSfxMode,
-    nsfwBypassMode,
-    onNsfwBypassModeChange: setNsfwBypassMode,
-    autoProceedOnReview,
-    onAutoProceedOnReviewChange: setAutoProceedOnReview,
-    autoLearnGlossary,
-    onAutoLearnGlossaryChange: setAutoLearnGlossary,
-    pronounMatrix,
-    onPronounMatrixChange: setPronounMatrix,
-    autoFitBubbleContour,
-    onAutoFitBubbleContourChange: setAutoFitBubbleContour,
-    parallelPages,
-    onParallelPagesChange: setParallelPages,
-
-    isFindReplaceOpen,
-    onCloseFindReplace: closeFindReplace,
-    onReplaceText: handleFindReplace,
-
-    isShortcutsOpen,
-    onCloseShortcuts: closeShortcuts,
-
-    legacyTargetPages,
-    onPostponeLegacyTarget: handlePostponeLegacyTarget,
-    onConfirmLegacyTarget: handleConfirmLegacyTarget,
-
-    reviewIssues,
-    isRepairingBook,
+  const modalsProps = buildWorkspaceModalsProps({
+    doc,
+    modals,
+    cleaning,
+    translation,
+    exportOrch,
+    textActions,
+    coordinator,
     operationBusy,
-    onCancelWholeBookRepair: cancelWholeBookRepair,
-    onApplyAllSuggestedReviews: handleApplyAllSuggestedReviews,
-    onRepairWholeBook: () => void handleRepairWholeBook(),
-    onConfirmLegacyTargetFromReview: handleConfirmLegacyTargetFromReview,
-    onNavigateToReviewIssuePage: handleNavigateToReviewIssuePage,
-    onConfirmPointReview: handleConfirmPointReview,
-    onCloseReviewIssues: handleCloseReviewIssues,
-
-    unconfirmedReviewPages,
-    pendingExportAction,
-    pages,
-    cleaningResultsByPage,
-    exportSnapshotPages: exportSnapshotRef.current?.pages,
-    pendingReviewIndices: pendingReviewIndicesRef.current,
-    onApproveExportPageInPlace: approveExportPageInPlace,
-    onSubstituteExportPageWithOriginal: substituteExportPageWithOriginal,
-    onExcludeExportPage: excludeExportPage,
-    onNavigateToReviewPage: handleNavigateToReviewPage,
-    onCancelReview: handleCancelReview,
-    onProceedWithHold: handleProceedWithHold,
-    onApproveAllPagesInPlace: approveAllExportPagesInPlace,
-    onProceedWithExport: handleProceedWithExport,
-
-    isExportReportOpen,
-    exportReportRows,
-    isZipping,
-    onCloseExportReport: handleCloseExportReport,
-    onSelectReadabilityFinding: selectReadabilityFinding,
-    onSelectReportPage: handleSelectReportPage,
-    onContinueExport: pendingReadabilityExport ? continueReadabilityExport : undefined,
-    hasPendingReadabilityExport: Boolean(pendingReadabilityExport),
-    exportScanProgress,
-    exportImageFormat,
-    onExportImageFormatChange: setExportImageFormat,
-
-    isDiagnosticModalOpen,
-    onCloseDiagnosticModal: closeDiagnostics,
-    failureGroups: effectiveFailureGroups,
-    onRetryFailureGroup: (failureGroupId) =>
-      failureGroupId.startsWith("single-page:")
-        ? handleTranslate().then(() => undefined)
-        : retryFailureGroup(failureGroupId),
-    onEnableNsfwBypassAndRetry: (failureGroupId) => {
-      setNsfwBypassMode(true);
-      return failureGroupId.startsWith("single-page:")
-        ? handleTranslate().then(() => undefined)
-        : retryFailureGroup(failureGroupId, { forceNsfw: true });
-    },
-    onOpenSettingsApiKey: openSettingsApiKey,
-    onRecoverCleaner: handleRecoverCleaner,
-    cleanerRecoveryByGroup,
-    apiKeyReadyByGroup,
-    isLogsOpen,
-    onCloseLogs: closeLogs,
-    onOpenLogs: openLogs,
-    isTranslateBookConfirmOpen,
-    translateBookPagesCount: pages.length,
-    onConfirmTranslateBook: () => void confirmTranslateBook(),
-    onCloseTranslateBookConfirm: closeTranslateBookConfirm,
-  };
+    effectiveFailureGroups,
+    exportSnapshotRef,
+  });
 
   return {
     headerProps,
@@ -908,11 +337,11 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     bottomStripProps,
     modalsProps,
     rootProps: {
-      onDragOver: handleDragOver,
-      onDragLeave: handleDragLeave,
-      onDrop: handleDrop,
+      onDragOver: doc.handleDragOver,
+      onDragLeave: doc.handleDragLeave,
+      onDrop: doc.handleDrop,
     },
-    translateAllProgress,
-    isFocusMode,
+    translateAllProgress: translation.translateAllProgress,
+    isFocusMode: toolbar.isFocusMode,
   };
 }
