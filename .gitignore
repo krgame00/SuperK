@@ -24,6 +24,8 @@
 /.desktop-runtime/
 /.superk-runtime/
 /.worktrees/
+/src-tauri/target/
+/src-tauri/gen/schemas/
 
 # ocr-service venv & models
 /ocr-service/venv/

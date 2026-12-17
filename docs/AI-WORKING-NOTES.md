@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Tauri v2 Desktop Shell Scaffold (Phase 1, `feat/tauri-desktop`) — 2026-12-17
+
+### Status: VERIFIED WORKING (Dev Shell)
+
+1) Changes & Implementation:
+   - Created experimental branch `feat/tauri-desktop` without modifying `main`.
+   - Added `@tauri-apps/cli` (`^2.13.1`) to `devDependencies` and scaffolded minimal Tauri v2 Rust shell under `src-tauri/` (`Cargo.toml`, `Cargo.lock`, `build.rs`, `tauri.conf.json`, `capabilities/default.json`, `src/main.rs`, `src/lib.rs` with `desktop_ping` IPC command).
+   - Configured `tauri.conf.json` to connect to `http://127.0.0.1:3000` (`npm run dev`) and reuse `public/app-icon.ico` / `public/icon-512.png`.
+   - Added `/src-tauri/target/` and `/src-tauri/gen/schemas/` to `.gitignore`.
+
+2) Verification Evidence:
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0, 17.91s).
+   - `npx tauri dev` (local Windows machine): Rust crate compiled cleanly (`Cargo.lock` and Tauri v2 schemas generated) and desktop window launched.
+
 ## Connected Dark Artwork Silhouette Filter (`ocr-service`) — 2026-12-16
 
 ### Status: VERIFIED WORKING (unit/suite; live manga page scan pending user restart/redeploy)
