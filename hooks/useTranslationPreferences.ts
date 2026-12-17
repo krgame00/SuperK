@@ -23,6 +23,13 @@ import {
   setWorkspaceSetting,
   useWorkspaceSetting,
 } from "@/lib/state/workspaceSettingsStore";
+import {
+  clearStoredGeminiApiKey,
+  getCachedGeminiApiKeySync,
+  getStoredGeminiApiKey,
+  isTauriDesktop,
+  setStoredGeminiApiKey,
+} from "@/lib/desktop/tauriBridge";
 
 export interface TranslationTextStyle {
   fontFamily: string;
@@ -36,8 +43,7 @@ export interface TranslationTextStyle {
 // provider; this module is the boundary that owns localStorage access for
 // gemini_api_key, manga_glossary, and superk:pronoun-matrix (outside workspaceSettingsStore).
 export const reviewApiKeyProvider = (): string => {
-  if (typeof localStorage === "undefined") return "";
-  return localStorage.getItem("gemini_api_key") || "";
+  return getCachedGeminiApiKeySync();
 };
 
 export interface UseTranslationPreferencesOptions {
@@ -73,17 +79,29 @@ export function useTranslationPreferences({
   const textStyleRef = useRef(textStyle);
 
   const [userApiKey, setUserApiKeyState] = useState<string>(() => {
-    if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-      return localStorage.getItem("gemini_api_key") || "";
-    }
-    return "";
+    return getCachedGeminiApiKeySync();
   });
+  const userEditedApiKeyRef = useRef(false);
+
+  useEffect(() => {
+    if (!isTauriDesktop()) return;
+    let cancelled = false;
+    void getStoredGeminiApiKey().then((storedKey) => {
+      if (cancelled || userEditedApiKeyRef.current) return;
+      setUserApiKeyState(storedKey);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const setUserApiKey = (key: string) => {
+    userEditedApiKeyRef.current = true;
     setUserApiKeyState(key);
-    if (typeof localStorage !== "undefined") {
-      if (key) localStorage.setItem("gemini_api_key", key);
-      else localStorage.removeItem("gemini_api_key");
+    if (key.trim()) {
+      void setStoredGeminiApiKey(key);
+    } else {
+      void clearStoredGeminiApiKey();
     }
   };
 

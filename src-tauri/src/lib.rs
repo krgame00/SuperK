@@ -1,8 +1,13 @@
+mod secrets;
 mod services;
 
 use serde::Serialize;
 use services::{DesktopServiceStatus, ServiceManager, WEB_URL};
-use tauri::{Manager, RunEvent, Url};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Manager, RunEvent, Url,
+};
 
 #[derive(Serialize)]
 struct DesktopRuntimeInfo {
@@ -27,11 +32,64 @@ fn desktop_status(services: tauri::State<'_, ServiceManager>) -> DesktopServiceS
     services.status()
 }
 
+fn focus_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(ServiceManager::new())
         .setup(|app| {
+            let show_item = MenuItem::with_id(app, "show", "Show SuperK", true, None::<&str>)?;
+            let restart_ocr_item = MenuItem::with_id(
+                app,
+                "restart_ocr",
+                "Restart OCR Service",
+                true,
+                None::<&str>,
+            )?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &restart_ocr_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("superk-tray")
+                .menu(&tray_menu)
+                .tooltip("SuperK — Manga & Webtoon Studio")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => focus_main_window(app),
+                    "restart_ocr" => {
+                        let handle = app.clone();
+                        std::thread::spawn(move || {
+                            let _ = handle.state::<ServiceManager>().restart_ocr();
+                        });
+                    }
+                    "quit" => {
+                        app.state::<ServiceManager>().shutdown();
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        focus_main_window(tray.app_handle());
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            tray_builder.build(app)?;
+
             let handle = app.handle().clone();
             let is_release = !cfg!(debug_assertions);
             std::thread::spawn(move || {
@@ -46,7 +104,13 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![desktop_ping, desktop_status])
+        .invoke_handler(tauri::generate_handler![
+            desktop_ping,
+            desktop_status,
+            secrets::secret_get_api_key,
+            secrets::secret_set_api_key,
+            secrets::secret_delete_api_key,
+        ])
         .build(tauri::generate_context!())
         .expect("error while building SuperK Desktop (Tauri)");
 

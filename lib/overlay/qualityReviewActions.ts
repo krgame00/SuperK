@@ -1,6 +1,7 @@
 // The overlay renderer asks for one AI suggestion per bubble through this
 // action. The API key reaches it through an injectable provider so rendering
 // code never touches the key store directly; the caller owns the provider.
+import { getCachedGeminiApiKeySync } from "@/lib/desktop/tauriBridge";
 
 export interface TranslationReviewRow {
   suggestion?: string;
@@ -11,7 +12,7 @@ export interface TranslationReviewRow {
 export type ReviewApiKeyProvider = () => string;
 
 export const defaultReviewApiKeyProvider: ReviewApiKeyProvider = () =>
-  typeof localStorage !== "undefined" ? (localStorage.getItem("gemini_api_key") || "") : "";
+  getCachedGeminiApiKeySync();
 
 export const requestTranslationReview = async (
   sourceText: string | undefined,

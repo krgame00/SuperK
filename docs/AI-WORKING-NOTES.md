@@ -1,5 +1,25 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Tauri v2 Desktop App Phase 3A + 3B (App Icons, System Tray & OS Credential Store, `feat/tauri-desktop`) — 2026-12-17
+
+### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - **Phase 3A (App Icons & System Tray)**:
+     - Generated full multi-size app icons under `src-tauri/icons/` via `npx tauri icon public/icon-512.png` and updated `src-tauri/tauri.conf.json` `bundle.icon`.
+     - Enabled `tray-icon` in `src-tauri/Cargo.toml`, added `ServiceManager::restart_ocr()` in `src-tauri/src/services.rs`, and added `TrayIconBuilder` in `src-tauri/src/lib.rs` with `Show SuperK`, `Restart OCR Service`, and `Quit` (clean `shutdown()` + `app.exit(0)`).
+   - **Phase 3B (OS Credential Store & Frontend Bridge)**:
+     - Added `keyring` (`windows-native`) to `src-tauri/Cargo.toml` and created `src-tauri/src/secrets.rs` (`secret_get_api_key`, `secret_set_api_key`, `secret_delete_api_key` for `service="SuperK"`, `user="gemini_api_key"`).
+     - Added `lib/desktop/tauriBridge.ts` (`isTauriDesktop`, `getCachedGeminiApiKeySync`, `getStoredGeminiApiKey` with one-time `localStorage` -> keyring migration, `setStoredGeminiApiKey`, `clearStoredGeminiApiKey`) preserving `localStorage` fallback for Web / Vercel Cloud Mode.
+     - Wired `hooks/useTranslationPreferences.ts`, `components/cleaning/maskEditor/useMaskEditorAiAudit.ts`, and `lib/overlay/qualityReviewActions.ts` to use `tauriBridge` without moving `gemini_api_key` into `workspaceSettingsStore`.
+     - Added `tests/desktop/tauriBridge.test.ts` covering Web fallback, Tauri keyring invoke mock, and auto-migration.
+
+2) Verification Evidence:
+   - `cargo check --manifest-path src-tauri\Cargo.toml`: 0 errors (16.07s).
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0).
+   - `npx eslint --max-warnings=0 lib/desktop/tauriBridge.ts hooks/useTranslationPreferences.ts components/cleaning/maskEditor/useMaskEditorAiAudit.ts lib/overlay/qualityReviewActions.ts tests/desktop/tauriBridge.test.ts`: 0 errors, 0 warnings.
+   - `npx vitest run tests/desktop/tauriBridge.test.ts tests/translation/qualityReview.test.ts tests/cleaning/MaskEditorAllButtons.test.tsx`: 3 passed test files, 38 passed tests (4.45s).
+
 ## Tauri v2 Desktop App Phase 2 (Process Supervisor + Splash + Release Bundle, `feat/tauri-desktop`) — 2026-12-17
 
 ### Status: VERIFIED WORKING (Release Build + Installers; live double-click smoke pending)

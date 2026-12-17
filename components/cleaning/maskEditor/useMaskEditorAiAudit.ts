@@ -23,6 +23,7 @@ import {
 import { rederiveRegionMaskFromContent, type MaskRederiveResult } from "@/lib/cleaning/maskRederive";
 import { cloneImageData } from "@/lib/cleaning/maskCanvas";
 import type { CleaningRegion } from "@/lib/cleaning/types";
+import { getStoredGeminiApiKey } from "@/lib/desktop/tauriBridge";
 import type { UndoActionKind } from "@/lib/undoManager";
 
 export interface UseMaskEditorAiAuditOptions {
@@ -216,12 +217,12 @@ export function useMaskEditorAiAudit({
     setIsRequestingGeminiMask(true);
     setStatusMessage("กำลังส่งภาพจุดนี้ให้ Gemini Vision ช่วยตรวจเทียบ Mask…");
     try {
-      const apiKey =
+      const storedKey = await getStoredGeminiApiKey();
+      const legacyKey =
         typeof localStorage !== "undefined"
-          ? localStorage.getItem("gemini_api_key") ||
-            localStorage.getItem("manga_gemini_api_key") ||
-            ""
+          ? localStorage.getItem("manga_gemini_api_key") || ""
           : "";
+      const apiKey = storedKey || legacyKey;
       const response = await fetch("/api/mask-review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

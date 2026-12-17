@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  clearStoredGeminiApiKey,
+  getCachedGeminiApiKeySync,
+  getStoredGeminiApiKey,
+  isTauriDesktop,
+  resetTauriBridgeCacheForTests,
+  setStoredGeminiApiKey,
+} from "@/lib/desktop/tauriBridge";
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe("tauriBridge", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", createMemoryStorage());
+    resetTauriBridgeCacheForTests();
+    delete (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+  });
+
+  afterEach(() => {
+    delete (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+    vi.unstubAllGlobals();
+    resetTauriBridgeCacheForTests();
+  });
+
+  test("falls back to localStorage in Web mode (non-Tauri)", async () => {
+    expect(isTauriDesktop()).toBe(false);
+    expect(await getStoredGeminiApiKey()).toBe("");
+    expect(getCachedGeminiApiKeySync()).toBe("");
+
+    await setStoredGeminiApiKey("  web-key-123  ");
+    expect(localStorage.getItem("gemini_api_key")).toBe("web-key-123");
+    expect(await getStoredGeminiApiKey()).toBe("web-key-123");
+    expect(getCachedGeminiApiKeySync()).toBe("web-key-123");
+
+    await clearStoredGeminiApiKey();
+    expect(localStorage.getItem("gemini_api_key")).toBeNull();
+    expect(await getStoredGeminiApiKey()).toBe("");
+  });
+
+  test("stores, reads, and deletes API key via Tauri keyring commands", async () => {
+    let secretStore = "";
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "secret_get_api_key") return secretStore;
+      if (cmd === "secret_set_api_key") {
+        secretStore = String(args?.value ?? "");
+        return undefined;
+      }
+      if (cmd === "secret_delete_api_key") {
+        secretStore = "";
+        return undefined;
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
+    });
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
+
+    expect(isTauriDesktop()).toBe(true);
+    localStorage.setItem("gemini_api_key", "stale-local");
+
+    await setStoredGeminiApiKey("  desktop-secret-xyz  ");
+    expect(invoke).toHaveBeenCalledWith("secret_set_api_key", {
+      value: "desktop-secret-xyz",
+    });
+    expect(secretStore).toBe("desktop-secret-xyz");
+    expect(localStorage.getItem("gemini_api_key")).toBeNull();
+    expect(getCachedGeminiApiKeySync()).toBe("desktop-secret-xyz");
+
+    expect(await getStoredGeminiApiKey()).toBe("desktop-secret-xyz");
+
+    await setStoredGeminiApiKey("   ");
+    expect(invoke).toHaveBeenCalledWith("secret_delete_api_key");
+    expect(secretStore).toBe("");
+    expect(getCachedGeminiApiKeySync()).toBe("");
+  });
+
+  test("auto-migrates localStorage gemini_api_key into OS keyring on first Desktop read", async () => {
+    let secretStore = "";
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "secret_get_api_key") return secretStore;
+      if (cmd === "secret_set_api_key") {
+        secretStore = String(args?.value ?? "");
+        return undefined;
+      }
+      if (cmd === "secret_delete_api_key") {
+        secretStore = "";
+        return undefined;
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
+    });
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
+
+    localStorage.setItem("gemini_api_key", "migrated-key-999");
+    localStorage.setItem("manga_gemini_api_key", "legacy-key-111");
+
+    const resolved = await getStoredGeminiApiKey();
+    expect(resolved).toBe("migrated-key-999");
+    expect(secretStore).toBe("migrated-key-999");
+    expect(invoke).toHaveBeenCalledWith("secret_set_api_key", {
+      value: "migrated-key-999",
+    });
+    expect(localStorage.getItem("gemini_api_key")).toBeNull();
+    expect(localStorage.getItem("manga_gemini_api_key")).toBeNull();
+    expect(getCachedGeminiApiKeySync()).toBe("migrated-key-999");
+  });
+});

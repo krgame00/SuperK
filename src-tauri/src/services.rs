@@ -139,6 +139,49 @@ impl ServiceManager {
         }
     }
 
+    pub fn restart_ocr(&self) -> Result<(), String> {
+        let project_root = {
+            let mut guard = self.inner.lock().expect("ServiceManager mutex poisoned");
+            if let Some(mut child) = guard.ocr_child.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            if guard.project_root.is_none() {
+                guard.project_root = resolve_project_root();
+            }
+            guard.project_root.clone()
+        };
+
+        let Some(root) = project_root else {
+            let msg = "ไม่พบโฟลเดอร์โปรเจกต์ SuperK สำหรับรีสตาร์ต OCR service".to_string();
+            self.set_error(Some(msg.clone()));
+            return Err(msg);
+        };
+
+        std::thread::sleep(Duration::from_millis(200));
+        let log_dir = root.join(".superk-runtime");
+        let _ = fs::create_dir_all(&log_dir);
+
+        if is_port_open(OCR_PORT) {
+            self.set_error(None);
+            return Ok(());
+        }
+
+        match spawn_ocr_service(&root, &log_dir) {
+            Some(child) => {
+                let mut guard = self.inner.lock().expect("ServiceManager mutex poisoned");
+                guard.ocr_child = Some(child);
+                guard.last_error = None;
+                Ok(())
+            }
+            None => {
+                let msg = "ไม่สามารถสตาร์ต Python ocr-service ได้ (ตรวจสอบ ocr-service/.venv)".to_string();
+                self.set_error(Some(msg.clone()));
+                Err(msg)
+            }
+        }
+    }
+
     fn set_error(&self, err: Option<String>) {
         let mut guard = self.inner.lock().expect("ServiceManager mutex poisoned");
         guard.last_error = err;
