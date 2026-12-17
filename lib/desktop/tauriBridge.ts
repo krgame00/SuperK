@@ -146,6 +146,62 @@ export async function clearStoredGeminiApiKey(): Promise<void> {
   }
 }
 
+export interface DesktopSaveExportFileResult {
+  success?: boolean;
+  savedName: string;
+  fullPath?: string;
+}
+
+/**
+ * Opens the native OS folder picker on Tauri Desktop and returns the chosen path,
+ * or `null` when canceled or unavailable.
+ */
+export async function pickDesktopExportDirectory(): Promise<string | null> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  try {
+    const picked = await invoke<string | null>("pick_export_directory");
+    return typeof picked === "string" && picked.trim() ? picked.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Opens the specified folder in Windows File Explorer (or OS file manager) on Tauri Desktop.
+ */
+export async function openDesktopFolderInExplorer(dirPath: string): Promise<string> {
+  const trimmed = dirPath.trim();
+  const invoke = getTauriInvoke();
+  if (!invoke || !trimmed) return "";
+  try {
+    const opened = await invoke<string>("open_folder_in_explorer", { path: trimmed });
+    return typeof opened === "string" ? opened : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Writes an exported file directly to the chosen folder on Tauri Desktop with automatic
+ * non-colliding filename resolution on the Rust side.
+ */
+export async function saveDesktopExportFile(params: {
+  dirPath: string;
+  filename: string;
+  buffer: ArrayBuffer;
+}): Promise<DesktopSaveExportFileResult> {
+  const invoke = getTauriInvoke();
+  if (!invoke) {
+    throw new Error("Tauri desktop runtime is not available");
+  }
+  return await invoke<DesktopSaveExportFileResult>("save_export_file", {
+    dirPath: params.dirPath,
+    filename: params.filename,
+    bytes: Array.from(new Uint8Array(params.buffer)),
+  });
+}
+
 export function resetTauriBridgeCacheForTests(): void {
   cachedDesktopApiKey = null;
 }

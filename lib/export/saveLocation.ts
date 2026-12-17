@@ -3,12 +3,19 @@
 // Everywhere else (Firefox, Safari, mobile) exports fall back to the normal
 // browser download flow.
 
+import {
+  isTauriDesktop,
+  openDesktopFolderInExplorer,
+  pickDesktopExportDirectory,
+  saveDesktopExportFile,
+} from "@/lib/desktop/tauriBridge";
+
 export const EXPORT_ASK_DIRECTORY_KEY = "superk_export_ask_directory";
 export const EXPORT_DIRECTORY_NAME_KEY = "superk_export_directory_name";
 export const EXPORT_DESKTOP_PATH_KEY = "superk_export_desktop_path";
 
 export const isDesktopMode = (): boolean =>
-  typeof window !== "undefined" && Boolean(window.superkDesktop?.isDesktop);
+  typeof window !== "undefined" && (Boolean(window.superkDesktop?.isDesktop) || isTauriDesktop());
 
 export const getRememberedDesktopPath = (): string => {
   try {
@@ -30,11 +37,14 @@ export const setRememberedDesktopPath = (pathStr: string): void => {
 };
 
 export const openRememberedDesktopDirectory = async (): Promise<string> => {
-  if (isDesktopMode() && window.superkDesktop?.openExportDirectory) {
-    const p = getRememberedDesktopPath();
-    if (p) {
-      return await window.superkDesktop.openExportDirectory(p);
-    }
+  if (!isDesktopMode()) return "";
+  const p = getRememberedDesktopPath();
+  if (!p) return "";
+  if (window.superkDesktop?.openExportDirectory) {
+    return await window.superkDesktop.openExportDirectory(p);
+  }
+  if (isTauriDesktop()) {
+    return await openDesktopFolderInExplorer(p);
   }
   return "";
 };
@@ -210,8 +220,12 @@ export const clearRememberedDirectory = async (): Promise<void> => {
  * Always opens the directory picker and saves the chosen directory if selected.
  */
 export const pickAndRememberExportDirectory = async (): Promise<DirectoryHandleLike | null> => {
-  if (isDesktopMode() && window.superkDesktop?.pickExportDirectory) {
-    const picked = await window.superkDesktop.pickExportDirectory();
+  if (isDesktopMode()) {
+    const picked = window.superkDesktop?.pickExportDirectory
+      ? await window.superkDesktop.pickExportDirectory()
+      : isTauriDesktop()
+        ? await pickDesktopExportDirectory()
+        : null;
     if (picked) {
       setRememberedDesktopPath(picked);
       return createDesktopDirectoryHandle(picked);
@@ -373,14 +387,25 @@ export const writeBlobToDirectory = async (
   filename: string,
   blob: Blob,
 ): Promise<string> => {
-  if (directory.isDesktop && directory.path && window.superkDesktop?.saveExportFile) {
-    const arrayBuffer = await blob.arrayBuffer();
-    const res = await window.superkDesktop.saveExportFile({
-      dirPath: directory.path,
-      filename,
-      buffer: arrayBuffer,
-    });
-    return res.savedName || filename;
+  if (directory.isDesktop && directory.path) {
+    if (window.superkDesktop?.saveExportFile) {
+      const arrayBuffer = await blob.arrayBuffer();
+      const res = await window.superkDesktop.saveExportFile({
+        dirPath: directory.path,
+        filename,
+        buffer: arrayBuffer,
+      });
+      return res.savedName || filename;
+    }
+    if (isTauriDesktop()) {
+      const arrayBuffer = await blob.arrayBuffer();
+      const res = await saveDesktopExportFile({
+        dirPath: directory.path,
+        filename,
+        buffer: arrayBuffer,
+      });
+      return res.savedName || filename;
+    }
   }
   const uniqueName = await resolveUniqueFilename(directory, filename);
   const fileHandle = await directory.getFileHandle(uniqueName, { create: true });
@@ -400,16 +425,27 @@ export const saveBlob = async (
   if (directory) {
     return await writeBlobToDirectory(directory, filename, blob);
   }
-  if (isDesktopMode() && window.superkDesktop?.saveExportFile) {
+  if (isDesktopMode()) {
     const deskPath = getRememberedDesktopPath();
     if (deskPath) {
-      const arrayBuffer = await blob.arrayBuffer();
-      const res = await window.superkDesktop.saveExportFile({
-        dirPath: deskPath,
-        filename,
-        buffer: arrayBuffer,
-      });
-      return res.savedName || filename;
+      if (window.superkDesktop?.saveExportFile) {
+        const arrayBuffer = await blob.arrayBuffer();
+        const res = await window.superkDesktop.saveExportFile({
+          dirPath: deskPath,
+          filename,
+          buffer: arrayBuffer,
+        });
+        return res.savedName || filename;
+      }
+      if (isTauriDesktop()) {
+        const arrayBuffer = await blob.arrayBuffer();
+        const res = await saveDesktopExportFile({
+          dirPath: deskPath,
+          filename,
+          buffer: arrayBuffer,
+        });
+        return res.savedName || filename;
+      }
     }
   }
   const url = URL.createObjectURL(blob);

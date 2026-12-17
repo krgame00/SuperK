@@ -386,3 +386,48 @@ describe("Desktop direct export mode (Electron IPC)", () => {
   });
 });
 
+describe("Tauri desktop mode (Phase 3C)", () => {
+  afterEach(() => {
+    delete (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+  });
+
+  it("detects Tauri desktop mode, picks folder, saves directly, and opens in Explorer", async () => {
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "pick_export_directory") return "F:\\MangaOutput";
+      if (cmd === "open_folder_in_explorer") return String(args?.path ?? "");
+      if (cmd === "save_export_file") {
+        return {
+          success: true,
+          savedName: "Episode_01.cbz",
+          fullPath: "F:\\MangaOutput\\Episode_01.cbz",
+        };
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
+    });
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
+
+    expect(isDesktopMode()).toBe(true);
+    expect(isDirectoryPickerSupported()).toBe(true);
+
+    const handle = await pickAndRememberExportDirectory();
+    expect(handle?.path).toBe("F:\\MangaOutput");
+    expect(getRememberedDesktopPath()).toBe("F:\\MangaOutput");
+
+    const saved = await saveBlob(new Blob(["abc"], { type: "application/octet-stream" }), "Episode_01.cbz");
+    expect(saved).toBe("Episode_01.cbz");
+    expect(invoke).toHaveBeenCalledWith(
+      "save_export_file",
+      expect.objectContaining({
+        dirPath: "F:\\MangaOutput",
+        filename: "Episode_01.cbz",
+      }),
+    );
+
+    const opened = await openRememberedDesktopDirectory();
+    expect(opened).toBe("F:\\MangaOutput");
+    expect(invoke).toHaveBeenCalledWith("open_folder_in_explorer", {
+      path: "F:\\MangaOutput",
+    });
+  });
+});
+

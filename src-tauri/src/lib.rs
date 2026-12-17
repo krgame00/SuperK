@@ -1,3 +1,4 @@
+mod filesystem;
 mod secrets;
 mod services;
 
@@ -43,6 +44,7 @@ fn focus_main_window(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(ServiceManager::new())
         .setup(|app| {
             let show_item = MenuItem::with_id(app, "show", "Show SuperK", true, None::<&str>)?;
@@ -107,6 +109,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             desktop_ping,
             desktop_status,
+            filesystem::pick_export_directory,
+            filesystem::open_folder_in_explorer,
+            filesystem::save_export_file,
             secrets::secret_get_api_key,
             secrets::secret_set_api_key,
             secrets::secret_delete_api_key,

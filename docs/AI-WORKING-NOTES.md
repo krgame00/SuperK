@@ -1,5 +1,25 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Tauri v2 Desktop App Phase 3C (Native Folder Picker, Direct Export Save & Open in Explorer) — 2026-12-18
+
+### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - **Rust (`src-tauri/`)**:
+     - Added `tauri-plugin-dialog = "2"` to `src-tauri/Cargo.toml` and `"dialog:default"` to `src-tauri/capabilities/default.json`.
+     - Added `src-tauri/src/filesystem.rs` with 3 IPC commands (`pick_export_directory`, `open_folder_in_explorer`, `save_export_file` with path-traversal sanitization and `name (1).ext` deduplication) + Rust unit tests, registered in `src-tauri/src/lib.rs`.
+   - **TypeScript (`lib/`)**:
+     - Added `pickDesktopExportDirectory`, `openDesktopFolderInExplorer`, and `saveDesktopExportFile` to `lib/desktop/tauriBridge.ts`.
+     - Wired `isDesktopMode()`, `pickAndRememberExportDirectory()`, `openRememberedDesktopDirectory()`, `writeBlobToDirectory()`, and `saveBlob()` in `lib/export/saveLocation.ts` to `tauriBridge` while preserving Web/Electron fallbacks.
+   - **Tests**:
+     - Extended `tests/desktop/tauriBridge.test.ts` and `tests/export/saveLocation.test.ts`.
+
+2) Verification Evidence:
+   - `cargo test --manifest-path src-tauri\Cargo.toml`: compiled cleanly and passed `2 passed; 0 failed` (`sanitizes_traversal_and_invalid_chars`, `resolves_unique_filenames_without_overwriting`).
+   - `npx vitest run tests/desktop/tauriBridge.test.ts tests/export/saveLocation.test.ts`: `2 passed test files, 32 passed tests` (5 + 27).
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors.
+   - `npx eslint --max-warnings=0`: 0 errors, 0 warnings across all 4 modified TS files.
+
 ## Track 2: Story Summary & Cross-Page Memory (`superk:story-context`) — 2026-12-17
 
 ### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`, `principle-sequence-verifiable-units`)

@@ -5,7 +5,10 @@ import {
   getCachedGeminiApiKeySync,
   getStoredGeminiApiKey,
   isTauriDesktop,
+  openDesktopFolderInExplorer,
+  pickDesktopExportDirectory,
   resetTauriBridgeCacheForTests,
+  saveDesktopExportFile,
   setStoredGeminiApiKey,
 } from "@/lib/desktop/tauriBridge";
 
@@ -124,5 +127,49 @@ describe("tauriBridge", () => {
     expect(localStorage.getItem("gemini_api_key")).toBeNull();
     expect(localStorage.getItem("manga_gemini_api_key")).toBeNull();
     expect(getCachedGeminiApiKeySync()).toBe("migrated-key-999");
+  });
+
+  test("picks folder, opens Explorer, and saves export files via Tauri IPC", async () => {
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "pick_export_directory") return "D:\\MangaExports";
+      if (cmd === "open_folder_in_explorer") return String(args?.path ?? "");
+      if (cmd === "save_export_file") {
+        return {
+          success: true,
+          savedName: "ch01 (1).zip",
+          fullPath: `${String(args?.dirPath ?? "")}\\ch01 (1).zip`,
+        };
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
+    });
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
+
+    expect(await pickDesktopExportDirectory()).toBe("D:\\MangaExports");
+    expect(await openDesktopFolderInExplorer("D:\\MangaExports")).toBe("D:\\MangaExports");
+
+    const payload = new Uint8Array([1, 2, 3, 4]).buffer;
+    const saved = await saveDesktopExportFile({
+      dirPath: "D:\\MangaExports",
+      filename: "ch01.zip",
+      buffer: payload,
+    });
+    expect(saved.savedName).toBe("ch01 (1).zip");
+    expect(invoke).toHaveBeenCalledWith("save_export_file", {
+      dirPath: "D:\\MangaExports",
+      filename: "ch01.zip",
+      bytes: [1, 2, 3, 4],
+    });
+  });
+
+  test("returns safe fallbacks for desktop filesystem helpers in Web mode", async () => {
+    expect(await pickDesktopExportDirectory()).toBeNull();
+    expect(await openDesktopFolderInExplorer("D:\\MangaExports")).toBe("");
+    await expect(
+      saveDesktopExportFile({
+        dirPath: "D:\\MangaExports",
+        filename: "ch01.zip",
+        buffer: new Uint8Array([1]).buffer,
+      }),
+    ).rejects.toThrow(/not available/i);
   });
 });
