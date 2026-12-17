@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Tauri v2 Desktop App Phase 2 (Process Supervisor + Splash + Release Bundle, `feat/tauri-desktop`) — 2026-12-17
+
+### Status: VERIFIED WORKING (Release Build + Installers; live double-click smoke pending)
+
+1) Changes & Implementation:
+   - Added `src-tauri/src/services.rs` to supervise Next.js standalone (`127.0.0.1:3000`) and Python `ocr-service` (`127.0.0.1:8765`) with `CREATE_NO_WINDOW` and automatic child-process cleanup on `RunEvent::Exit`.
+   - Added lightweight `src-tauri/splash/index.html` and updated `src-tauri/src/lib.rs` (`desktop_status` IPC), `src-tauri/tauri.conf.json` (`withGlobalTauri: true`, `frontendDist: "./splash"`), and `package.json` (`tauri:dev`, `tauri:build`).
+
+2) Verification Evidence:
+   - `cargo check --manifest-path src-tauri\Cargo.toml`: 0 errors (1.74s).
+   - `npm run tauri:build`: passed (`npm run build` Next.js 16.5.2 + standalone sync + Rust release build, 2m 31s).
+   - Bundle outputs: `superk-desktop.exe` (9,068,032 bytes / ~8.65 MiB), `SuperK_0.1.0_x64_en-US.msi` (3.05 MiB), `SuperK_0.1.0_x64-setup.exe` (1.92 MiB).
+
 ## Tauri v2 Desktop Shell Scaffold (Phase 1, `feat/tauri-desktop`) — 2026-12-17
 
 ### Status: VERIFIED WORKING (Dev Shell)

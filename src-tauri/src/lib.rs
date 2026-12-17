@@ -1,4 +1,8 @@
+mod services;
+
 use serde::Serialize;
+use services::{DesktopServiceStatus, ServiceManager, WEB_URL};
+use tauri::{Manager, RunEvent, Url};
 
 #[derive(Serialize)]
 struct DesktopRuntimeInfo {
@@ -18,10 +22,37 @@ fn desktop_ping() -> DesktopRuntimeInfo {
     }
 }
 
+#[tauri::command]
+fn desktop_status(services: tauri::State<'_, ServiceManager>) -> DesktopServiceStatus {
+    services.status()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![desktop_ping])
-        .run(tauri::generate_context!())
-        .expect("error while running SuperK Desktop (Tauri)");
+    let app = tauri::Builder::default()
+        .manage(ServiceManager::new())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let is_release = !cfg!(debug_assertions);
+            std::thread::spawn(move || {
+                let manager = handle.state::<ServiceManager>();
+                if manager.ensure_started(is_release).is_ok() && is_release {
+                    if let (Some(win), Ok(url)) =
+                        (handle.get_webview_window("main"), Url::parse(WEB_URL))
+                    {
+                        let _ = win.navigate(url);
+                    }
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![desktop_ping, desktop_status])
+        .build(tauri::generate_context!())
+        .expect("error while building SuperK Desktop (Tauri)");
+
+    app.run(|app_handle, event| {
+        if let RunEvent::Exit = event {
+            app_handle.state::<ServiceManager>().shutdown();
+        }
+    });
 }

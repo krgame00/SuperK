@@ -14,7 +14,9 @@
     "test:watch": "vitest --root .",
     "test:e2e": "playwright test -c e2e/playwright.config.mjs",
     "push:verify": "powershell -ExecutionPolicy Bypass -File scripts/push-and-verify.ps1",
-    "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-desktop-shortcut.ps1"
+    "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-desktop-shortcut.ps1",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.10",
