@@ -116,13 +116,22 @@ def _boundary_gradient_error(
 ) -> float:
     if not np.any(support):
         return 0.0
+    support_u8 = support.astype(np.uint8)
+    x, y, bw, bh = cv2.boundingRect(support_u8)
+    if bw == 0 or bh == 0:
+        return 0.0
+    h, w = support.shape[:2]
+    x0, y0 = max(0, x - 2), max(0, y - 2)
+    x1, y1 = min(w, x + bw + 2), min(h, y + bh + 2)
+    sub_support_u8 = support_u8[y0:y1, x0:x1]
+    sub_support = sub_support_u8 > 0
     outer = (
-        cv2.dilate(support.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
-    ) & ~support
+        cv2.dilate(sub_support_u8, np.ones((3, 3), np.uint8)) > 0
+    ) & ~sub_support
     if not np.any(outer):
         return 0.0
-    original_gray = cv2.cvtColor(original, cv2.COLOR_RGB2GRAY)
-    cleaned_gray = cv2.cvtColor(cleaned, cv2.COLOR_RGB2GRAY)
+    original_gray = cv2.cvtColor(original[y0:y1, x0:x1], cv2.COLOR_RGB2GRAY)
+    cleaned_gray = cv2.cvtColor(cleaned[y0:y1, x0:x1], cv2.COLOR_RGB2GRAY)
     original_gradient = cv2.Laplacian(original_gray, cv2.CV_32F)
     cleaned_gradient = cv2.Laplacian(cleaned_gray, cv2.CV_32F)
     return float(

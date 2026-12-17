@@ -1,5 +1,40 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR `Verify` & `Detect` Speed Optimization (`onnxruntime-directml==1.24.4`) — 2026-12-17
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-laziness-protocol`)
+
+1) Root Causes Fixed:
+   - `ocr-service/app/verifier.py` (`_boundary_gradient_error`): Cropped `cv2.dilate`, `cv2.cvtColor`, and `cv2.Laplacian` to the `support` bounding box + 2px padding instead of running on full 1500x1044 images 7–8 times per page.
+   - `ocr-service/app/api_helpers.py` & `ocr-service/scripts/benchmark.py`: Passed `detector.ctd_detector` instead of `HybridTextDetector` into `CompositeResidualProbe`, eliminating redundant full-page CPU PaddleOCR + stroke/tattoo post-processing during `Verify`.
+   - `ocr-service/app/detector_hybrid_stages.py` (`_apply_paddle_evidence`): Split real `PaddleOCR` execution into `det=True, rec=False, cls=False` (`~119ms`) followed by `det=False, rec=True, cls=False` only on boxes not already >=50% covered by CTD, while preserving the `cls=True` fallback path for unit test mocks.
+
+2) Verification Evidence:
+   - `.\.venv\Scripts\ruff.exe check app tests`: `All checks passed!` (0 errors).
+   - `.\.venv\Scripts\python.exe -m pytest -q`: `361 passed, 3 skipped` on full run + `1` flaky timing assertion (`test_in_flight_job_prevents_premature_idle_and_pressure_unload`), which passed `5 passed in 7.53s` when re-running `.\.venv\Scripts\python.exe -m pytest tests\test_model_lifecycle.py -q`.
+   - `.\.venv\Scripts\python.exe scripts\benchmark_speed.py --label after-verify-detect-opt --limit 5` (`ocr-service/benchmark-results/speed_after-verify-detect-opt.json`) vs baseline `speed_before-dml-fp32.json`:
+     - Steady AVG (pages 2–5): `Detect 727.2ms -> 249.8ms (-65.6%) | Refine 241.8ms -> 240.8ms | Clean 844.8ms -> 619.0ms | Verify 699.8ms -> 216.8ms (-69.0%) | Total 2992.8ms -> 1798.2ms (-39.9%)`.
+     - Warmup (`page_01.png`): `Detect 1903ms -> 616ms | Verify 847ms -> 290ms | Total 4492ms -> 2522ms`.
+     - Detected `regions` count remained identical across all 5 pages (`17, 22, 13, 18, 15`).
+
+## OCR `onnxruntime-gpu` (CUDA 12) + Big LaMa ONNX FP16 Experiment — 2026-12-17
+
+### Status: KNOWN REGRESSION (Rolled Back to `onnxruntime-directml==1.24.4`)
+
+1) Baseline (`before-dml-fp32`, `onnxruntime-directml==1.24.4` on 5 golden pages):
+   - CTD & LaMa providers: `['DmlExecutionProvider', 'CPUExecutionProvider']`.
+   - Steady AVG (pages 2–5): `Detect 727ms | Refine 242ms | Clean 845ms | Verify 700ms | Total 2993ms` (`ocr-service/benchmark-results/speed_before-dml-fp32.json`).
+
+2) Observed Failures on `onnxruntime-gpu==1.32.0` (CUDA 12) + `convert_lama_fp16.py`:
+   - Installing `onnx==1.23.2` upgraded `protobuf` from `3.20.3` to `7.37.0`, breaking `paddlepaddle 2.6.2` (`TypeError: Descriptors cannot be created directly`); restored `protobuf==3.20.3`.
+   - `convert_lama_fp16.py` hung >8 minutes inside `onnxconverter_common.float16.convert_float_to_float16` on `anime-manga-big-lama.onnx` (`196.3 MiB`) even with `disable_shape_infer=True`.
+   - `ort_utils.py:_ensure_cuda_path()` originally ran `import torch` before `ort.preload_dlls()`, loading PyTorch `cu130` cuDNN `9.20.0` and causing `CUDNN_STATUS_SUBLIBRARY_VERSION_MISMATCH`. Fixed `_ensure_cuda_path()` to avoid importing `torch` before `ort.preload_dlls()`, after which `CUDAExecutionProvider` initialized cleanly.
+   - However, running `benchmark_speed.py --label after-cuda-fp32 --limit 5` on `onnxruntime-gpu` still stalled >5 minutes because Big LaMa's FFT/DFT ops triggered `396 Memcpy nodes` (GPU<->CPU fallbacks) on `CUDAExecutionProvider`.
+
+3) Rollback & Verification Evidence:
+   - Uninstalled `onnxruntime-gpu` and the 6 `nvidia-*-cu12` packages; reinstalled `onnxruntime-directml==1.24.4` with `protobuf==3.20.3`.
+   - `.\.venv\Scripts\python.exe scripts\benchmark_speed.py --label rollback-dml-fp32 --limit 2`: exited 0 in 15s (`DmlExecutionProvider`, `page_02.png` `Total 2338ms`, `Detect 515ms`, `Clean 609ms`).
+
 ## Tauri v2 Desktop App Phase 3A + 3B (App Icons, System Tray & OS Credential Store, `feat/tauri-desktop`) — 2026-12-17
 
 ### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`)
@@ -19,6 +54,7 @@
    - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0).
    - `npx eslint --max-warnings=0 lib/desktop/tauriBridge.ts hooks/useTranslationPreferences.ts components/cleaning/maskEditor/useMaskEditorAiAudit.ts lib/overlay/qualityReviewActions.ts tests/desktop/tauriBridge.test.ts`: 0 errors, 0 warnings.
    - `npx vitest run tests/desktop/tauriBridge.test.ts tests/translation/qualityReview.test.ts tests/cleaning/MaskEditorAllButtons.test.tsx`: 3 passed test files, 38 passed tests (4.45s).
+   - `npm run tauri:build`: passed (1m 31s total; Rust release compile 51.42s), producing `superk-desktop.exe`, `SuperK_0.1.0_x64_en-US.msi` (2.95 MiB), and `SuperK_0.1.0_x64-setup.exe` (1.95 MiB).
 
 ## Tauri v2 Desktop App Phase 2 (Process Supervisor + Splash + Release Bundle, `feat/tauri-desktop`) — 2026-12-17
 

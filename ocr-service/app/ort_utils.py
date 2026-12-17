@@ -72,22 +72,55 @@ _INFERENCE_LOCK = threading.RLock()
 
 
 def _ensure_cuda_path() -> None:
-    """Add torch's bundled CUDA/cuDNN DLLs (torch/lib) to PATH.
+    """Register bundled CUDA/cuDNN DLL directories (nvidia/*/bin) for ONNX Runtime.
 
-    onnxruntime-gpu needs cublas64_12.dll / cudnn64_9.dll at runtime.
-    CUDA Toolkit's DLLs are often not installed; torch ships them in
-    venv/Lib/site-packages/torch/lib. Without this, session creation
-    with CUDAExecutionProvider fails and we silently fall back to CPU.
+    onnxruntime-gpu (CUDA 12) needs cublas64_12.dll / cudart64_12.dll / cudnn64_9.dll at
+    runtime. We intentionally avoid importing ``torch`` before ``ort.preload_dlls()`` so
+    PyTorch (e.g. cu130) cannot preload a mismatched cuDNN DLL into the process first.
     """
+    added_dirs: list[Path] = []
     try:
-        import torch
+        import sysconfig
 
-        lib_dir = Path(torch.__file__).resolve().parent / "lib"
-        if lib_dir.is_dir():
-            os.environ["PATH"] = str(lib_dir) + os.pathsep + os.environ.get("PATH", "")
-            logger.debug("Added torch/lib to PATH for CUDA DLLs: %s", lib_dir)
-    except Exception as exc:  # torch not installed — nothing to add
-        logger.debug("Could not locate torch/lib for CUDA DLLs: %s", exc)
+        site_dir = Path(sysconfig.get_paths()["purelib"])
+        nvidia_root = site_dir / "nvidia"
+        if nvidia_root.is_dir():
+            for bin_dir in sorted(nvidia_root.glob("*/bin")):
+                if bin_dir.is_dir():
+                    added_dirs.append(bin_dir)
+    except Exception as exc:
+        logger.debug("Could not scan nvidia/*/bin for CUDA DLLs: %s", exc)
+
+    if not added_dirs:
+        try:
+            import importlib.util
+
+            spec = importlib.util.find_spec("torch")
+            if spec and spec.origin:
+                lib_dir = Path(spec.origin).resolve().parent / "lib"
+                if lib_dir.is_dir():
+                    added_dirs.append(lib_dir)
+        except Exception as exc:
+            logger.debug("Could not locate torch/lib for CUDA DLLs: %s", exc)
+
+    if added_dirs:
+        existing_path = os.environ.get("PATH", "")
+        prefix = os.pathsep.join(str(d) for d in added_dirs)
+        os.environ["PATH"] = prefix + os.pathsep + existing_path
+        if hasattr(os, "add_dll_directory"):
+            for d in added_dirs:
+                try:
+                    os.add_dll_directory(str(d))
+                except OSError:
+                    pass
+        logger.debug("Registered CUDA DLL directories: %s", added_dirs)
+
+    preload = getattr(ort, "preload_dlls", None)
+    if callable(preload):
+        try:
+            preload()
+        except Exception as exc:
+            logger.debug("ort.preload_dlls() skipped: %s", exc)
 
 
 _ensure_cuda_path()

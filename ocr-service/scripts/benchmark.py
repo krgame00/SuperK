@@ -62,7 +62,7 @@ def build_pipeline(service_root: Path, cleaner_name: str) -> CleaningPipeline:
                 "anime-lama": lama_large,
                 "aot": aot,
             },
-            residual_probe=CompositeResidualProbe(detector),
+            residual_probe=CompositeResidualProbe(detector.ctd_detector),
         )
 
     detector = TextDetector(model_store)

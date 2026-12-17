@@ -777,4 +777,56 @@ def test_paddle_box_in_uncovered_area_still_gains_evidence() -> None:
     assert res.evidence_regions[1].source == EvidenceSource.PADDLE
 
 
+def test_paddle_split_det_rec_skips_rec_on_covered_boxes() -> None:
+    from app.detector import DetectedBlock, DetectionResult, HybridTextDetector, LetterboxTransform
+    from app.schemas import EvidenceSource, PixelRect
+
+    class SeededCTD:
+        def detect(self, img):
+            h, w = img.shape[:2]
+            probability = np.zeros((h, w), dtype=np.float32)
+            probability[20:40, 20:50] = 0.9
+            return DetectionResult(
+                mask_probability=probability,
+                blocks=[DetectedBlock(rect=PixelRect(x=15, y=15, width=45, height=35), confidence=0.9)],
+                scale=LetterboxTransform(w, h, 1024, 1.0, 0, 0),
+            )
+
+    class SplitPaddle:
+        def __init__(self) -> None:
+            self.text_detector = object()
+            self.text_recognizer = object()
+            self.det_calls = 0
+            self.rec_calls = 0
+
+        def ocr(self, img, det=True, rec=True, cls=True):
+            if det and not rec:
+                self.det_calls += 1
+                assert cls is False
+                # Box 1 overlaps CTD >= 50%; Box 2 is uncovered in the corner.
+                return [[
+                    [[20.0, 20.0], [50.0, 20.0], [50.0, 40.0], [20.0, 40.0]],
+                    [[200.0, 200.0], [240.0, 200.0], [240.0, 220.0], [200.0, 220.0]],
+                ]]
+            if rec and not det:
+                self.rec_calls += 1
+                assert cls is False
+                return [[("HOLD", 0.96)]]
+            raise AssertionError(f"Unexpected ocr call: det={det}, rec={rec}, cls={cls}")
+
+    image = np.full((300, 300, 3), 40, dtype=np.uint8)
+    image[200:220, 200:240, 0] = 210
+    image[200:220, 200:240, 1] = 45
+    image[200:220, 200:240, 2] = 205
+
+    engine = SplitPaddle()
+    res = HybridTextDetector(SeededCTD(), paddle_engine=engine).detect(image)
+
+    assert engine.det_calls == 1
+    assert engine.rec_calls == 1
+    assert res.evidence_regions[0].source == EvidenceSource.BOTH
+    assert any(ev.source == EvidenceSource.PADDLE for ev in res.evidence_regions)
+    assert any(b.rect.x == 194 and b.rect.y == 194 for b in res.blocks)
+
+
 

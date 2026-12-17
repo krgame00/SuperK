@@ -63,3 +63,25 @@ def test_residual_probe_combines_ctd_probability_and_strokes() -> None:
         np.full((16, 16), 255, np.uint8),
     )
     assert np.isclose(score, 0.15)
+
+
+def test_verify_damage_detects_boundary_gradient_error_for_interior_and_border_support() -> None:
+    original = np.full((32, 32, 3), 120, np.uint8)
+    cleaned = original.copy()
+    # Mutate inside support and also add a sharp step just outside at border-touching support.
+    support_interior = np.zeros((32, 32), np.uint8)
+    support_interior[10:20, 10:20] = 255
+    cleaned[10:20, 10:20] = 255
+    report_interior = verify_damage(original, cleaned, support_interior)
+    assert report_interior.damage_score > 0.0
+    assert report_interior.accepted is False
+
+    # Border-touching support at (0, 0)
+    original_border = np.full((32, 32, 3), 100, np.uint8)
+    cleaned_border = original_border.copy()
+    support_border = np.zeros((32, 32), np.uint8)
+    support_border[0:6, 0:6] = 255
+    cleaned_border[0:6, 0:6] = 250
+    report_border = verify_damage(original_border, cleaned_border, support_border)
+    assert report_border.damage_score > 0.0
+    assert report_border.accepted is False

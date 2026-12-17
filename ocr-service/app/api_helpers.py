@@ -192,7 +192,7 @@ def _default_pipeline_factory(settings: Settings) -> Callable[[], Pipeline]:
         return CleaningPipeline(
             detector=detector,
             cleaners=cleaners,
-            residual_probe=CompositeResidualProbe(detector),
+            residual_probe=CompositeResidualProbe(detector.ctd_detector),
         )
 
     return build

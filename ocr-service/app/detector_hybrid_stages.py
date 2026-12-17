@@ -190,6 +190,104 @@ def _stamp_ctd_block_evidence(
             )
 
 
+def _extract_paddle_rec_text_conf(rec_res: object) -> tuple[str, float]:
+    """Unwrap PaddleOCR rec-only output into (text, confidence)."""
+    if not rec_res or not isinstance(rec_res, list):
+        return "", 0.0
+    first = rec_res[0]
+    if isinstance(first, list) and first:
+        first = first[0]
+    if isinstance(first, tuple | list) and len(first) >= 2:
+        try:
+            return str(first[0]), float(first[1])
+        except (TypeError, ValueError):
+            return str(first[0]), 0.0
+    return "", 0.0
+
+
+def _stamp_uncovered_paddle_box(
+    image_rgb: RgbImage,
+    ctd_prob: FloatMask,
+    combined_prob: FloatMask,
+    evidence_regions: list[TextEvidenceRegion],
+    combined_blocks: list[DetectedBlock],
+    pts: np.ndarray,
+    bx1: int,
+    by1: int,
+    bx2: int,
+    by2: int,
+    text: str,
+    conf: float,
+) -> None:
+    """Stamp stroke/glow evidence and append region/block for an uncovered Paddle box."""
+    crop = image_rgb[by1:by2, bx1:bx2]
+    if crop.size > 0:
+        local_prob = ctd_prob[by1:by2, bx1:bx2]
+        seed = _binary_text_seed(local_prob, threshold=0.35)
+        candidate = _extract_strokes_from_crop(crop)
+        crop_gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+        crop_border = np.concatenate(
+            [
+                crop_gray[0, :],
+                crop_gray[-1, :],
+                crop_gray[:, 0],
+                crop_gray[:, -1],
+            ]
+        )
+        paddle_bg_val = float(np.median(crop_border))
+        glow_raw = _extract_glow_and_chromatic(crop, paddle_bg_val)
+        candidate = np.maximum(candidate, glow_raw)
+        if np.count_nonzero(seed) > 0:
+            fused = _fuse_strokes_with_text_seed(candidate, seed, support_radius=3)
+            if np.count_nonzero(fused) > 0:
+                radius = _estimate_candidate_growth_radius(fused)
+                k_size = radius * 2 + 1
+                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_size, k_size))
+                grown = cv2.dilate(fused, kernel, iterations=1)
+                combined_prob[by1:by2, bx1:bx2] = np.maximum(
+                    combined_prob[by1:by2, bx1:bx2],
+                    local_prob,
+                )
+                _overlay_text_evidence(
+                    combined_prob,
+                    by1,
+                    by2,
+                    bx1,
+                    bx2,
+                    grown,
+                    local_prob,
+                )
+        else:
+            filtered = _filter_paddle_only_components(candidate)
+            if np.count_nonzero(filtered) >= 3:
+                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+                grown = cv2.dilate(filtered, kernel, iterations=1)
+                combined_prob[by1:by2, bx1:bx2] = np.maximum(
+                    combined_prob[by1:by2, bx1:bx2],
+                    (grown > 0).astype(np.float32) * 0.95,
+                )
+
+    poly = [(int(p[0]), int(p[1])) for p in pts] if pts is not None and len(pts) > 0 else None
+    if float(conf) >= 0.35:
+        evidence_regions.append(
+            TextEvidenceRegion(
+                id=f"paddle-{len(evidence_regions)}",
+                rect=PixelRect(x=bx1, y=by1, width=bx2 - bx1, height=by2 - by1),
+                polygon=poly,
+                source=EvidenceSource.PADDLE,
+                confidence=float(conf),
+                text_supported=float(conf) >= 0.85 and any(c.isalnum() for c in str(text)),
+            )
+        )
+
+    combined_blocks.append(
+        DetectedBlock(
+            rect=PixelRect(x=bx1, y=by1, width=bx2 - bx1, height=by2 - by1),
+            confidence=float(conf),
+        )
+    )
+
+
 def _apply_paddle_evidence(
     paddle_engine: object,
     image_rgb: RgbImage,
@@ -201,6 +299,56 @@ def _apply_paddle_evidence(
     """Apply conservative PaddleOCR multi-angle text line corroboration and stamping."""
     h, w = image_rgb.shape[:2]
     try:
+        use_split_det_rec = hasattr(paddle_engine, "text_detector") and hasattr(
+            paddle_engine, "text_recognizer"
+        )
+        if use_split_det_rec:
+            det_res = paddle_engine.ocr(image_rgb, det=True, rec=False, cls=False)  # type: ignore[attr-defined]
+            if not (det_res and det_res[0]):
+                return
+            for box in det_res[0]:
+                pts = np.array(box, dtype=np.int32)
+                bx, by, bw, bh = cv2.boundingRect(pts)
+                pad = 6
+                bx1 = max(0, bx - pad)
+                by1 = max(0, by - pad)
+                bx2 = min(w, bx + bw + pad)
+                by2 = min(h, by + bh + pad)
+
+                box_area = max((bx2 - bx1) * (by2 - by1), 1)
+                covered = 0
+                for ev in evidence_regions:
+                    ox1 = max(bx1, ev.rect.x)
+                    oy1 = max(by1, ev.rect.y)
+                    ox2 = min(bx2, ev.rect.x + ev.rect.width)
+                    oy2 = min(by2, ev.rect.y + ev.rect.height)
+                    if ox2 > ox1 and oy2 > oy1:
+                        ev.source = EvidenceSource.BOTH
+                        covered += (ox2 - ox1) * (oy2 - oy1)
+                if covered * 2 >= box_area:
+                    continue
+
+                rec_crop = image_rgb[by1:by2, bx1:bx2]
+                if rec_crop.size == 0:
+                    continue
+                rec_res = paddle_engine.ocr(rec_crop, det=False, rec=True, cls=False)  # type: ignore[attr-defined]
+                _text, conf = _extract_paddle_rec_text_conf(rec_res)
+                _stamp_uncovered_paddle_box(
+                    image_rgb,
+                    ctd_prob,
+                    combined_prob,
+                    evidence_regions,
+                    combined_blocks,
+                    pts,
+                    bx1,
+                    by1,
+                    bx2,
+                    by2,
+                    _text,
+                    conf,
+                )
+            return
+
         paddle_res = paddle_engine.ocr(image_rgb, cls=True)  # type: ignore[attr-defined]
         if not (paddle_res and paddle_res[0]):
             return
@@ -232,71 +380,19 @@ def _apply_paddle_evidence(
             if covered * 2 >= box_area:
                 continue
 
-            crop = image_rgb[by1:by2, bx1:bx2]
-            if crop.size > 0:
-                local_prob = ctd_prob[by1:by2, bx1:bx2]
-                seed = _binary_text_seed(local_prob, threshold=0.35)
-                candidate = _extract_strokes_from_crop(crop)
-                crop_gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
-                crop_border = np.concatenate(
-                    [
-                        crop_gray[0, :],
-                        crop_gray[-1, :],
-                        crop_gray[:, 0],
-                        crop_gray[:, -1],
-                    ]
-                )
-                paddle_bg_val = float(np.median(crop_border))
-                glow_raw = _extract_glow_and_chromatic(crop, paddle_bg_val)
-                candidate = np.maximum(candidate, glow_raw)
-                if np.count_nonzero(seed) > 0:
-                    fused = _fuse_strokes_with_text_seed(candidate, seed, support_radius=3)
-                    if np.count_nonzero(fused) > 0:
-                        radius = _estimate_candidate_growth_radius(fused)
-                        k_size = radius * 2 + 1
-                        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_size, k_size))
-                        grown = cv2.dilate(fused, kernel, iterations=1)
-                        combined_prob[by1:by2, bx1:bx2] = np.maximum(
-                            combined_prob[by1:by2, bx1:bx2],
-                            local_prob,
-                        )
-                        _overlay_text_evidence(
-                            combined_prob,
-                            by1,
-                            by2,
-                            bx1,
-                            bx2,
-                            grown,
-                            local_prob,
-                        )
-                else:
-                    filtered = _filter_paddle_only_components(candidate)
-                    if np.count_nonzero(filtered) >= 3:
-                        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-                        grown = cv2.dilate(filtered, kernel, iterations=1)
-                        combined_prob[by1:by2, bx1:bx2] = np.maximum(
-                            combined_prob[by1:by2, bx1:bx2],
-                            (grown > 0).astype(np.float32) * 0.95,
-                        )
-
-            poly = [(int(p[0]), int(p[1])) for p in pts] if pts is not None and len(pts) > 0 else None
-            if float(conf) >= 0.35:
-                evidence_regions.append(
-                    TextEvidenceRegion(
-                        id=f"paddle-{len(evidence_regions)}",
-                        rect=PixelRect(x=bx1, y=by1, width=bx2 - bx1, height=by2 - by1),
-                        polygon=poly,
-                        source=EvidenceSource.PADDLE,
-                        confidence=float(conf),
-                        text_supported=float(conf) >= 0.85 and any(c.isalnum() for c in str(_text)),
-                    )
-                )
-
-            combined_blocks.append(
-                DetectedBlock(
-                    rect=PixelRect(x=bx1, y=by1, width=bx2 - bx1, height=by2 - by1),
-                    confidence=float(conf),
-                )
+            _stamp_uncovered_paddle_box(
+                image_rgb,
+                ctd_prob,
+                combined_prob,
+                evidence_regions,
+                combined_blocks,
+                pts,
+                bx1,
+                by1,
+                bx2,
+                by2,
+                str(_text),
+                float(conf),
             )
     except Exception:
         LOGGER.debug("PaddleOCR text detection failed", exc_info=True)
