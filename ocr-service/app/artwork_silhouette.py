@@ -200,3 +200,182 @@ def is_connected_artwork_silhouette(
     min_required_reach = max(16, int(round(min(bw, bh) * 0.45)))
 
     return external_connected_dark >= min_required_external and max_reach >= min_required_reach
+
+
+# Thresholds tuned to reject unoutlined white/bright specular highlights on flat
+# light-to-mid pastel artwork (e.g. anime hair shine, eye glints) while keeping
+# white text on dark backgrounds, dark-outlined white lettering, black text, and
+# colored SFX.
+SPECULAR_BRIGHT_THRESHOLD = 235
+SPECULAR_MAX_SIDE = 280
+SPECULAR_MAX_AREA = 50_000
+SPECULAR_MIN_BRIGHT_RATIO = 0.02
+SPECULAR_MAX_BRIGHT_RATIO = 0.55
+SPECULAR_MAX_DARK_RATIO = 0.06
+SPECULAR_MIN_BG_MEDIAN = 135.0
+SPECULAR_MAX_BG_MEDIAN = 230.0
+SPECULAR_MAX_CONTRAST = 115.0
+SPECULAR_MAX_BG_TRIMMED_STD = 28.0
+SPECULAR_RING_DARK_THRESHOLD = 110
+SPECULAR_MAX_RING_DARK_RATIO = 0.12
+SPECULAR_MAX_RING_DROP = 28.0
+
+
+def is_unoutlined_specular_highlight(
+    image_rgb: RgbImage,
+    rect: PixelRect,
+    region_mask: BinaryMask | None = None,
+) -> bool:
+    """Return True when `rect` frames unoutlined white specular highlights on flat pastel art."""
+    if image_rgb.ndim != 3 or image_rgb.shape[2] != 3:
+        return False
+    img_h, img_w = image_rgb.shape[:2]
+    bw, bh = rect.width, rect.height
+    if bw <= 0 or bh <= 0 or max(bw, bh) > SPECULAR_MAX_SIDE or bw * bh > SPECULAR_MAX_AREA:
+        return False
+
+    x1 = max(0, rect.x)
+    y1 = max(0, rect.y)
+    x2 = min(img_w, rect.x + bw)
+    y2 = min(img_h, rect.y + bh)
+    if x2 <= x1 or y2 <= y1:
+        return False
+
+    box_gray = cv2.cvtColor(image_rgb[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+    box_area = int(box_gray.size)
+    if box_area < 64:
+        return False
+
+    if region_mask is not None:
+        local_mask = region_mask[y1:y2, x1:x2] > 0
+        if np.any(local_mask) and float(np.mean(box_gray[local_mask])) < 200.0:
+            return False
+
+    bright = box_gray >= SPECULAR_BRIGHT_THRESHOLD
+    bright_count = int(np.count_nonzero(bright))
+    bright_ratio = float(bright_count) / float(box_area)
+    if not (SPECULAR_MIN_BRIGHT_RATIO <= bright_ratio <= SPECULAR_MAX_BRIGHT_RATIO):
+        return False
+
+    dark_ratio = float(np.count_nonzero(box_gray < DARK_INK_THRESHOLD)) / float(box_area)
+    if dark_ratio > SPECULAR_MAX_DARK_RATIO:
+        return False
+
+    bg = box_gray[~bright]
+    if bg.size < 20:
+        return False
+    p10, p90 = np.percentile(bg, [10, 90])
+    trimmed = bg[(bg >= p10) & (bg <= p90)]
+    bg_med = float(np.median(bg))
+    bg_tstd = float(np.std(trimmed)) if trimmed.size else float(np.std(bg))
+    bright_med = float(np.median(box_gray[bright]))
+
+    if not (SPECULAR_MIN_BG_MEDIAN <= bg_med <= SPECULAR_MAX_BG_MEDIAN):
+        return False
+    if (bright_med - bg_med) > SPECULAR_MAX_CONTRAST:
+        return False
+    if bg_tstd > SPECULAR_MAX_BG_TRIMMED_STD:
+        return False
+
+    ring_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    ring = (cv2.dilate(bright.astype(np.uint8), ring_kernel) > 0) & (~bright)
+    ring_vals = box_gray[ring]
+    if ring_vals.size < 10:
+        return False
+    ring_dark_ratio = float(np.count_nonzero(ring_vals < SPECULAR_RING_DARK_THRESHOLD)) / float(
+        ring_vals.size
+    )
+    ring_p15 = float(np.percentile(ring_vals, 15))
+    return ring_dark_ratio <= SPECULAR_MAX_RING_DARK_RATIO and (bg_med - ring_p15) <= SPECULAR_MAX_RING_DROP
+
+
+# Thresholds for tiny thin curved hair/eyebrow lineart fragments on colored/skin art.
+THIN_LINE_MAX_SIDE = 96
+THIN_LINE_MAX_AREA = 6_400
+THIN_LINE_MAX_DARK_RATIO = 0.08
+THIN_LINE_MAX_STROKE_RADIUS = 2.2
+THIN_LINE_MAX_COMPONENTS = 2
+THIN_LINE_MAX_BG_MEDIAN = 232.0
+THIN_LINE_MIN_SKIN_RATIO = 0.25
+
+
+def is_thin_artwork_linework(
+    image_rgb: RgbImage,
+    rect: PixelRect,
+    region_mask: BinaryMask | None = None,
+) -> bool:
+    """Return True for small boxes framing 1-2 hair-thin dark lines continuing out on art/skin."""
+    del region_mask
+    if image_rgb.ndim != 3 or image_rgb.shape[2] != 3:
+        return False
+    img_h, img_w = image_rgb.shape[:2]
+    bw, bh = rect.width, rect.height
+    if bw <= 0 or bh <= 0 or max(bw, bh) > THIN_LINE_MAX_SIDE or bw * bh > THIN_LINE_MAX_AREA:
+        return False
+
+    x1 = max(0, rect.x)
+    y1 = max(0, rect.y)
+    x2 = min(img_w, rect.x + bw)
+    y2 = min(img_h, rect.y + bh)
+    if x2 <= x1 or y2 <= y1:
+        return False
+
+    crop = image_rgb[y1:y2, x1:x2]
+    box_gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    box_area = int(box_gray.size)
+    if box_area < 64:
+        return False
+
+    box_dark = (box_gray < DARK_INK_THRESHOLD).astype(np.uint8)
+    dark_count = int(np.count_nonzero(box_dark))
+    if dark_count < 8:
+        return False
+    dark_ratio = float(dark_count) / float(box_area)
+    if dark_ratio > THIN_LINE_MAX_DARK_RATIO:
+        return False
+
+    bg = box_gray[box_dark == 0]
+    if bg.size < 20:
+        return False
+    bg_med = float(np.median(bg))
+    crop_ycrcb = cv2.cvtColor(crop, cv2.COLOR_RGB2YCrCb)
+    cr = crop_ycrcb[:, :, 1]
+    cb = crop_ycrcb[:, :, 2]
+    skin_ratio = float(
+        np.count_nonzero((cr >= 135) & (cr <= 170) & (cb >= 85) & (cb <= 125))
+    ) / float(box_area)
+    # Never filter text inside white speech bubbles unless clearly on anime skin.
+    if bg_med >= THIN_LINE_MAX_BG_MEDIAN and skin_ratio < THIN_LINE_MIN_SKIN_RATIO:
+        return False
+
+    dist = cv2.distanceTransform(box_dark, cv2.DIST_L2, 3)
+    if float(dist.max()) > THIN_LINE_MAX_STROKE_RADIUS:
+        return False
+
+    num_cc, _labels, stats, _ = cv2.connectedComponentsWithStats(box_dark, connectivity=8)
+    significant = [
+        idx for idx in range(1, num_cc) if int(stats[idx, cv2.CC_STAT_AREA]) >= 6
+    ]
+    if not significant or len(significant) > THIN_LINE_MAX_COMPONENTS:
+        return False
+
+    # Require the thin linework to touch the box edge (continuing into external hair/eyebrow).
+    border_mask = np.zeros_like(box_dark, dtype=bool)
+    border_mask[0, :] = True
+    border_mask[-1, :] = True
+    border_mask[:, 0] = True
+    border_mask[:, -1] = True
+    return int(np.count_nonzero((box_dark > 0) & border_mask)) >= 2
+
+
+def is_non_text_artwork_region(
+    image_rgb: RgbImage,
+    rect: PixelRect,
+    region_mask: BinaryMask | None = None,
+) -> bool:
+    """Return True when `rect` matches a verified non-text artwork false-positive pattern."""
+    return (
+        is_connected_artwork_silhouette(image_rgb, rect, region_mask)
+        or is_unoutlined_specular_highlight(image_rgb, rect, region_mask)
+        or is_thin_artwork_linework(image_rgb, rect, region_mask)
+    )

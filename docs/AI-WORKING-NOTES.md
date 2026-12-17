@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Non-Text Artwork Filter (`is_non_text_artwork_region`: Specular Highlight + Thin Linework) — 2026-12-18
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `ocr-service/app/artwork_silhouette.py`: Added `is_unoutlined_specular_highlight` (filters pure-white unoutlined hair/skin highlights on smooth pastel backgrounds while preserving white text on dark/outlined backgrounds, dark text on white, and vivid SFX) and `is_thin_artwork_linework` (filters small `<= 96px` boxes containing only 1–2 thin strokes crossing box borders on skin/hair), unified under `is_non_text_artwork_region`.
+   - `ocr-service/app/detector.py` & `ocr-service/app/text_eligibility.py`: Switched both detection and eligibility filtering to `is_non_text_artwork_region`.
+   - `ocr-service/tests/test_artwork_silhouette_filter.py`: Added regression tests for hair highlights, eyebrow/hair linework on skin, and positive text preservation.
+
+2) Verification Evidence:
+   - `.\.venv\Scripts\ruff.exe check app tests`: `All checks passed!` (0 errors).
+   - `.\.venv\Scripts\python.exe -m pytest -q`: `365 passed, 3 skipped` (25.16s, exit code 0).
+
 ## Tauri v2 Desktop Port-3000 Collision Fix (`services.rs` + `lib.rs`) — 2026-12-18
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

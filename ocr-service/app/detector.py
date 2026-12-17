@@ -7,7 +7,7 @@ from typing import Protocol, Self, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from app.artwork_silhouette import is_connected_artwork_silhouette
+from app.artwork_silhouette import is_non_text_artwork_region
 from app.detector_hybrid_stages import (
     _apply_corroborated_skin_tattoos,
     _apply_paddle_evidence,
@@ -297,7 +297,7 @@ class HybridTextDetector:
             local_seed = _binary_text_seed(local_prob, threshold=0.25)
             if not np.any(local_seed):
                 continue
-            if is_connected_artwork_silhouette(image_rgb, b.rect):
+            if is_non_text_artwork_region(image_rgb, b.rect):
                 continue
             filtered_blocks.append(b)
         merged_blocks = filtered_blocks

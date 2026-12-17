@@ -3,7 +3,12 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from app.artwork_silhouette import is_connected_artwork_silhouette
+from app.artwork_silhouette import (
+    is_connected_artwork_silhouette,
+    is_non_text_artwork_region,
+    is_thin_artwork_linework,
+    is_unoutlined_specular_highlight,
+)
 from app.detector import DetectedBlock, DetectionResult, HybridTextDetector, LetterboxTransform
 from app.mask_refiner import MaskRegion
 from app.page_context import PageContext, PageFeatures
@@ -136,3 +141,44 @@ def test_uniform_dark_panel_region_is_not_filtered() -> None:
     img = np.full((240, 240, 3), 40, dtype=np.uint8)
     rect = PixelRect(x=40, y=40, width=48, height=40)
     assert is_connected_artwork_silhouette(img, rect) is False
+
+
+def test_anime_hair_specular_highlights_are_filtered_as_non_text() -> None:
+    img = np.full((200, 240, 3), (198, 191, 186), dtype=np.uint8)
+    # Thin hair outline on left + unoutlined white specular highlight blobs
+    cv2.line(img, (24, 10), (16, 190), (20, 20, 20), 2)
+    cv2.ellipse(img, (85, 95), (28, 12), -8, 0, 360, (255, 255, 255), -1)
+    cv2.ellipse(img, (150, 95), (22, 10), 6, 0, 360, (255, 255, 255), -1)
+    rect = PixelRect(x=20, y=40, width=160, height=110)
+    assert is_unoutlined_specular_highlight(img, rect) is True
+    assert is_non_text_artwork_region(img, rect) is True
+
+
+def test_white_outlined_and_colored_text_are_not_filtered_as_specular_highlight() -> None:
+    # White text with black outline on pastel hair -> must stay
+    outlined = np.full((120, 180, 3), (198, 191, 186), dtype=np.uint8)
+    cv2.putText(outlined, "SFX!", (18, 78), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (20, 20, 20), 8)
+    cv2.putText(outlined, "SFX!", (18, 78), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (255, 255, 255), 3)
+    assert is_unoutlined_specular_highlight(outlined, PixelRect(x=8, y=10, width=160, height=96)) is False
+
+    # White text on dark background -> must stay
+    white_dark = np.full((120, 180, 3), (30, 30, 35), dtype=np.uint8)
+    cv2.putText(white_dark, "HELLO", (12, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (252, 252, 252), 3)
+    assert is_unoutlined_specular_highlight(white_dark, PixelRect(x=8, y=10, width=160, height=96)) is False
+
+    # Red SFX on white bubble -> must stay
+    red_white = np.full((120, 180, 3), (255, 255, 255), dtype=np.uint8)
+    cv2.putText(red_white, "BAM", (20, 78), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (220, 40, 40), 4)
+    assert is_unoutlined_specular_highlight(red_white, PixelRect(x=8, y=10, width=160, height=96)) is False
+
+
+def test_thin_eyebrow_linework_on_skin_is_filtered_while_bubble_text_is_kept() -> None:
+    # Thin dark eyebrow curve on anime skin touching box border -> filtered
+    skin_img = np.full((120, 120, 3), (248, 214, 200), dtype=np.uint8)
+    cv2.line(skin_img, (20, 60), (95, 68), (25, 25, 25), 2)
+    assert is_thin_artwork_linework(skin_img, PixelRect(x=30, y=35, width=55, height=50)) is True
+
+    # Thin single glyph inside a white speech bubble -> must NOT be filtered
+    bubble_img = np.full((120, 120, 3), (255, 255, 255), dtype=np.uint8)
+    cv2.line(bubble_img, (35, 60), (85, 60), (15, 15, 15), 2)
+    assert is_thin_artwork_linework(bubble_img, PixelRect(x=30, y=35, width=55, height=50)) is False

@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from pydantic import BaseModel, Field
 
-from app.artwork_silhouette import is_connected_artwork_silhouette
+from app.artwork_silhouette import is_non_text_artwork_region
 from app.detector import RgbImage
 from app.mask_refiner import BinaryMask, MaskRegion
 from app.page_context import PageContext
@@ -119,7 +119,7 @@ def classify_eligibility(
             features=features,
         )
 
-    if is_connected_artwork_silhouette(image_rgb, region.rect, region_mask):
+    if is_non_text_artwork_region(image_rgb, region.rect, region_mask):
         return EligibilityDecision(
             text_role=TextRole.REVIEW,
             confidence=0.0,
