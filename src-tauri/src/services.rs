@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
-use std::net::{SocketAddr, TcpStream};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -14,11 +15,11 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub const WEB_PORT: u16 = 3000;
 pub const OCR_PORT: u16 = 8765;
-pub const WEB_URL: &str = "http://127.0.0.1:3000";
 
 #[derive(Clone, Serialize)]
 pub struct DesktopServiceStatus {
     pub project_root: Option<String>,
+    pub web_url: String,
     pub web_ready: bool,
     pub ocr_ready: bool,
     pub web_managed: bool,
@@ -28,6 +29,7 @@ pub struct DesktopServiceStatus {
 
 struct ManagedChildren {
     project_root: Option<PathBuf>,
+    web_port: u16,
     web_child: Option<Child>,
     ocr_child: Option<Child>,
     last_error: Option<String>,
@@ -42,6 +44,7 @@ impl ServiceManager {
         Self {
             inner: Mutex::new(ManagedChildren {
                 project_root: resolve_project_root(),
+                web_port: WEB_PORT,
                 web_child: None,
                 ocr_child: None,
                 last_error: None,
@@ -49,11 +52,18 @@ impl ServiceManager {
         }
     }
 
+    pub fn web_url(&self) -> String {
+        let guard = self.inner.lock().expect("ServiceManager mutex poisoned");
+        format!("http://127.0.0.1:{}", guard.web_port)
+    }
+
     pub fn status(&self) -> DesktopServiceStatus {
         let guard = self.inner.lock().expect("ServiceManager mutex poisoned");
+        let web_port = guard.web_port;
         DesktopServiceStatus {
             project_root: guard.project_root.as_ref().map(|p| p.display().to_string()),
-            web_ready: is_port_open(WEB_PORT),
+            web_url: format!("http://127.0.0.1:{web_port}"),
+            web_ready: is_superk_web_ready(web_port),
             ocr_ready: is_port_open(OCR_PORT),
             web_managed: guard.web_child.is_some(),
             ocr_managed: guard.ocr_child.is_some(),
@@ -87,11 +97,28 @@ impl ServiceManager {
             }
         }
 
-        // Start Next.js standalone server in release mode if port 3000 is not already listening.
-        if start_web && !is_port_open(WEB_PORT) {
-            match spawn_web_server(&project_root, &log_dir) {
+        // Start Next.js standalone server in release mode unless SuperK is already serving on WEB_PORT.
+        let mut chosen_port = WEB_PORT;
+        if start_web {
+            if is_superk_web_ready(WEB_PORT) {
+                let mut guard = self.inner.lock().expect("ServiceManager mutex poisoned");
+                guard.web_port = WEB_PORT;
+                self.set_error(None);
+                return Ok(());
+            }
+
+            chosen_port = match find_available_web_port(WEB_PORT) {
+                Ok(port) => port,
+                Err(err) => {
+                    self.set_error(Some(err.clone()));
+                    return Err(err);
+                }
+            };
+
+            match spawn_web_server(&project_root, &log_dir, chosen_port) {
                 Ok(child) => {
                     let mut guard = self.inner.lock().expect("ServiceManager mutex poisoned");
+                    guard.web_port = chosen_port;
                     guard.web_child = Some(child);
                 }
                 Err(err) => {
@@ -104,7 +131,7 @@ impl ServiceManager {
         if start_web {
             let deadline = Instant::now() + Duration::from_secs(30);
             while Instant::now() < deadline {
-                if is_port_open(WEB_PORT) {
+                if is_superk_web_ready(chosen_port) {
                     self.set_error(None);
                     return Ok(());
                 }
@@ -118,7 +145,9 @@ impl ServiceManager {
                 }
                 std::thread::sleep(Duration::from_millis(250));
             }
-            let msg = "SuperK ไม่ตอบสนองบน http://127.0.0.1:3000 ภายใน 30 วินาที".to_string();
+            let msg = format!(
+                "SuperK ไม่ตอบสนองบน http://127.0.0.1:{chosen_port} ภายใน 30 วินาที"
+            );
             self.set_error(Some(msg.clone()));
             return Err(msg);
         }
@@ -202,6 +231,55 @@ pub fn is_port_open(port: u16) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok()
 }
 
+pub fn is_superk_web_ready(port: u16) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(250)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+
+    let req = format!(
+        "GET /manifest.webmanifest HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+
+    let mut buf = [0u8; 2048];
+    let mut total = 0usize;
+    while total < buf.len() {
+        match stream.read(&mut buf[total..]) {
+            Ok(0) => break,
+            Ok(n) => total += n,
+            Err(_) => break,
+        }
+    }
+    if total == 0 {
+        return false;
+    }
+    let response = String::from_utf8_lossy(&buf[..total]);
+    let status_ok = response.starts_with("HTTP/1.1 200") || response.starts_with("HTTP/1.0 200");
+    status_ok && response.contains("SuperK")
+}
+
+fn find_available_web_port(preferred: u16) -> Result<u16, String> {
+    for port in preferred..=preferred.saturating_add(20) {
+        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
+            drop(listener);
+            return Ok(port);
+        }
+    }
+    let listener = TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|e| format!("ไม่สามารถจองพอร์ตว่างสำหรับ SuperK server ได้: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("ไม่สามารถอ่านพอร์ตว่างสำหรับ SuperK server ได้: {e}"))?
+        .port();
+    drop(listener);
+    Ok(port)
+}
+
 fn has_project_markers(dir: &Path) -> bool {
     dir.join(".next").join("standalone").join("server.js").is_file()
         || (dir.join("package.json").is_file() && dir.join("ocr-service").is_dir())
@@ -263,7 +341,7 @@ fn apply_runtime_cache_env(cmd: &mut Command) {
     }
 }
 
-fn spawn_web_server(project_root: &Path, log_dir: &Path) -> Result<Child, String> {
+fn spawn_web_server(project_root: &Path, log_dir: &Path, port: u16) -> Result<Child, String> {
     let server_js = project_root.join(".next").join("standalone").join("server.js");
     if !server_js.is_file() {
         return Err(format!(
@@ -275,7 +353,7 @@ fn spawn_web_server(project_root: &Path, log_dir: &Path) -> Result<Child, String
     let mut cmd = Command::new("node");
     cmd.arg(&server_js)
         .current_dir(project_root)
-        .env("PORT", WEB_PORT.to_string())
+        .env("PORT", port.to_string())
         .env("HOSTNAME", "127.0.0.1")
         .env("SUPERK_PROJECT_ROOT", project_root)
         .stdout(open_log_stdio(&log_dir.join("tauri-web.log")))
@@ -316,4 +394,48 @@ fn spawn_ocr_service(project_root: &Path, log_dir: &Path) -> Option<Child> {
     apply_runtime_cache_env(&mut cmd);
 
     cmd.spawn().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spawn_http_once(response: &'static str) -> (u16, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind test listener");
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut req_buf = [0u8; 512];
+                let _ = stream.read(&mut req_buf);
+                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        (port, handle)
+    }
+
+    #[test]
+    fn identifies_superk_web_server_and_rejects_foreign_404() {
+        let (superk_port, h1) = spawn_http_once(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/manifest+json\r\nConnection: close\r\n\r\n{\"name\":\"SuperK Manga Translator\"}",
+        );
+        let (foreign_port, h2) = spawn_http_once(
+            "HTTP/1.1 404 Not Found\r\nX-Powered-By: Express\r\nConnection: close\r\n\r\n{\"status\":\"error\",\"message\":\"ไม่พบ API เส้นทาง GET /\"}",
+        );
+
+        assert!(is_superk_web_ready(superk_port));
+        assert!(!is_superk_web_ready(foreign_port));
+
+        let _ = h1.join();
+        let _ = h2.join();
+    }
+
+    #[test]
+    fn finds_fallback_port_when_preferred_is_busy() {
+        let busy = TcpListener::bind(("127.0.0.1", 0)).expect("bind busy port");
+        let busy_port = busy.local_addr().unwrap().port();
+        let fallback = find_available_web_port(busy_port).expect("find fallback port");
+        assert_ne!(fallback, busy_port);
+        drop(busy);
+    }
 }

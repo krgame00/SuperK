@@ -1,5 +1,18 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Tauri v2 Desktop Port-3000 Collision Fix (`services.rs` + `lib.rs`) — 2026-12-18
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Root Cause & Fix:
+   - Reproduced `GET http://127.0.0.1:3000/` returning `HTTP/1.1 404 Not Found` (`X-Powered-By: Express`, `{"status":"error","message":"ไม่พบ API เส้นทาง GET /","data":null}`) from an unrelated local Express server (`node index.js` on port `3000`).
+   - `src-tauri/src/services.rs` previously used `is_port_open(3000)` (TCP connect only), causing `SuperK` to skip spawning `.next/standalone/server.js` and navigate WebView to the foreign Express server.
+   - Updated `src-tauri/src/services.rs` with `is_superk_web_ready(port)` (`GET /manifest.webmanifest` HTTP 200 + `"SuperK"` check) and `find_available_web_port(3000)` auto-fallback, and updated `src-tauri/src/lib.rs` to navigate to `manager.web_url()`.
+
+2) Verification Evidence:
+   - `cargo test --manifest-path src-tauri\Cargo.toml`: `4 passed; 0 failed` (`identifies_superk_web_server_and_rejects_foreign_404`, `finds_fallback_port_when_preferred_is_busy`, plus 2 `filesystem::tests`).
+   - `npm run tauri:build`: passed (1m 32s combined with tests), producing updated `superk-desktop.exe`, `SuperK_0.1.0_x64_en-US.msi` (3.11 MiB), and `SuperK_0.1.0_x64-setup.exe` (2.06 MiB).
+
 ## Tauri v2 Desktop App Phase 3C (Native Folder Picker, Direct Export Save & Open in Explorer) — 2026-12-18
 
 ### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`)

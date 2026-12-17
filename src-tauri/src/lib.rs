@@ -3,7 +3,7 @@ mod secrets;
 mod services;
 
 use serde::Serialize;
-use services::{DesktopServiceStatus, ServiceManager, WEB_URL};
+use services::{DesktopServiceStatus, ServiceManager};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -97,8 +97,9 @@ pub fn run() {
             std::thread::spawn(move || {
                 let manager = handle.state::<ServiceManager>();
                 if manager.ensure_started(is_release).is_ok() && is_release {
+                    let web_url = manager.web_url();
                     if let (Some(win), Ok(url)) =
-                        (handle.get_webview_window("main"), Url::parse(WEB_URL))
+                        (handle.get_webview_window("main"), Url::parse(&web_url))
                     {
                         let _ = win.navigate(url);
                     }
