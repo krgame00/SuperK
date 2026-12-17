@@ -5,6 +5,7 @@ import {
   useTranslation,
   type PreparedTranslationPage,
 } from "@/hooks/useTranslation";
+import { updateStoryContextSettings } from "@/lib/storyContextStore";
 
 vi.mock("@/lib/translationOverlay", () => ({
   applyTranslationOverlay: vi.fn(
@@ -205,4 +206,68 @@ test("setParallelPages dynamically adjusts the worker pool limit", async () => {
   expect(preparePageForTranslation).toHaveBeenCalledWith(mockPages[1], 1, expect.anything());
   expect(preparePageForTranslation).toHaveBeenCalledWith(mockPages[2], 2, expect.anything());
   expect(preparePageForTranslation).toHaveBeenCalledWith(mockPages[3], 3, expect.anything());
+});
+
+test("switches batch translation to sequential (concurrency=1) and forwards previous page memory when story context is enabled", async () => {
+  updateStoryContextSettings({
+    enabled: true,
+    windowSize: 2,
+    storySummary: "พระเอกกำลังไล่ตามคนร้ายในตรอก",
+  });
+
+  let activeTranslations = 0;
+  let peakTranslations = 0;
+  let translateCallIndex = 0;
+  const capturedContexts: Array<string | undefined> = [];
+
+  const preparePageForTranslation = vi.fn(async (pageUrl: string) => {
+    return {
+      recognitionUrl: pageUrl,
+      backgroundUrl: pageUrl,
+    } satisfies PreparedTranslationPage;
+  });
+
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.startsWith("blob:")) {
+      return new Response(new Blob(["mock-img"], { type: "image/png" }), {
+        status: 200,
+      });
+    }
+    if (url === "/api/translate") {
+      const callNum = translateCallIndex++;
+      const body = JSON.parse(String(init?.body ?? "{}")) as { context?: string };
+      capturedContexts.push(body.context);
+      activeTranslations++;
+      peakTranslations = Math.max(peakTranslations, activeTranslations);
+      await new Promise((r) => setTimeout(r, 25));
+      activeTranslations--;
+      return Response.json({
+        text: JSON.stringify({
+          bubbles: [{ box: [10, 20, 30, 40], t: `บทสนทนาหน้า-${callNum + 1}` }],
+        }),
+      });
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  });
+
+  const { result } = renderHook(() =>
+    useTranslation({
+      currentPage: 0,
+      pages: mockPages.slice(0, 3),
+      viewMode: "single",
+      preparePageForTranslation,
+      parallelPages: 3,
+    }),
+  );
+
+  await act(async () => {
+    await result.current.handleTranslateAll();
+  });
+
+  expect(peakTranslations).toBe(1);
+  expect(capturedContexts[0]).toContain("พระเอกกำลังไล่ตามคนร้ายในตรอก");
+  expect(capturedContexts[1]).toContain("บทสนทนาหน้า-1");
+  expect(capturedContexts[2]).toContain("บทสนทนาหน้า-1");
+  expect(capturedContexts[2]).toContain("บทสนทนาหน้า-2");
 });

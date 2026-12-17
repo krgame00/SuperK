@@ -12,6 +12,7 @@ import {
 } from "./settings/SettingsTypographySection";
 import { SettingsGlossarySection } from "./settings/SettingsGlossarySection";
 import { SettingsPronounMatrixSection } from "./settings/SettingsPronounMatrixSection";
+import { SettingsStoryContextSection } from "./settings/SettingsStoryContextSection";
 import { SettingsAiModelSection } from "./settings/SettingsAiModelSection";
 import { SettingsSystemAndExportSection } from "./settings/SettingsSystemAndExportSection";
 import { useSettingsForm } from "./settings/useSettingsForm";
@@ -148,6 +149,13 @@ export function SettingsModal({
           <SettingsPronounMatrixSection
             pronounMatrix={pronounMatrix}
             onPronounMatrixChange={onPronounMatrixChange}
+          />
+
+          <SettingsStoryContextSection
+            isOpen={isOpen}
+            userApiKey={userApiKey}
+            modelPreference={modelPreference}
+            targetLang={targetLang}
           />
 
           <SettingsWhitelistAndSfxSection

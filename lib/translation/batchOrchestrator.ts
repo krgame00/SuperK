@@ -5,6 +5,7 @@
 // via the deps object.
 
 import { sendDesktopNotification } from "@/lib/translation/runtimeHelpers";
+import { loadStoryContextState, shouldUseSequentialBatch } from "@/lib/storyContextStore";
 import type { DiagnosticDetail } from "@/lib/translation/diagnostics";
 import { TRANSLATION_ABORT_REASON } from "@/lib/translation/requestError";
 import type {
@@ -199,7 +200,10 @@ export function useBatchTranslationOrchestrator(deps: BatchOrchestratorDeps) {
       // Concurrency stays small — the server round-robins its key pool, so
       // two workers restore throughput when Gemini latency spikes without
       // multiplying rate pressure.
-      const PARALLEL_PAGES = Math.max(1, batchParallelPagesRef.current ?? parallelPages ?? 1);
+      const requestedParallelPages = Math.max(1, batchParallelPagesRef.current ?? parallelPages ?? 1);
+      const PARALLEL_PAGES = shouldUseSequentialBatch(loadStoryContextState())
+        ? 1
+        : requestedParallelPages;
       let nextCursor = 0;
       let quotaAborted = false;
       const busyPages = new Set<number>();

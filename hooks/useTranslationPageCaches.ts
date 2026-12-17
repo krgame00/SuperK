@@ -6,6 +6,7 @@ import { LANGUAGE_POLICY_VERSION } from "@/lib/languagePolicy";
 import { inspectPageOutputEligibility, type PageTargetIdentity } from "@/lib/translation/pageEligibility";
 import type { PageTranslationFailure, PageTranslationSuccess } from "@/lib/translation/types";
 import { TRANSLATED_IMAGE_CACHE_LIMIT } from "@/hooks/useTranslationSessionPersistence";
+import { syncPageMemoryFromBubbles } from "@/lib/storyContextStore";
 
 export interface UseTranslationPageCachesOptions {
   pages: string[];
@@ -42,6 +43,8 @@ export function useTranslationPageCaches({
     });
   }, []);
 
+  const pagesLatestRef = useRef(pages);
+  pagesLatestRef.current = pages;
   const activePageRef = useRef("");
   useEffect(() => {
     if (pages.length > 0) {
@@ -123,6 +126,11 @@ export function useTranslationPageCaches({
       renderedOutputEvidenceRef.current.delete(pageUrl);
       translatedImageCacheRef.current.delete(pageUrl);
       setTranslatedImages(new Map(translatedImageCacheRef.current));
+    }
+    const dirtyPageIndex = pagesLatestRef.current.indexOf(pageUrl);
+    const dirtyBubbles = bubbleCacheRef.current.get(pageUrl);
+    if (dirtyPageIndex >= 0 && dirtyBubbles) {
+      syncPageMemoryFromBubbles(dirtyPageIndex, pageUrl, dirtyBubbles);
     }
     setCacheRevision((rev) => rev + 1);
     onPageDirtiedRef.current?.(pageUrl);

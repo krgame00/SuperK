@@ -13,6 +13,7 @@ import { createPageTargetIdentity, type PageTargetIdentity } from "@/lib/transla
 import { auditBubbleWithPersona } from "@/lib/proofreading/personaGuard";
 import type { PageCleaningResult } from "./useCleaning";
 import { collectPreviousPagesContext } from "@/lib/translation/crossPageContext";
+import { composeTranslationContext } from "@/lib/storyContextStore";
 import {
   waitForImageReady,
   enrichBubblesWithColorProfiles,
@@ -181,11 +182,12 @@ export function useTranslationCropAndRender({
       return;
     }
     const targetLang = jobTargetIdentity.targetId;
-    const pointContext = collectPreviousPagesContext(
+    const basePointContext = collectPreviousPagesContext(
       pagesRef.current,
       currentPage,
       (url) => bubbleCacheRef.current.get(url),
     );
+    const pointContext = composeTranslationContext(basePointContext, currentPage);
     setIsTranslating(true);
     setTranslationResult("กำลังแปลเฉพาะจุดที่เลือก...");
     try {

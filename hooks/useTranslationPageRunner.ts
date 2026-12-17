@@ -18,6 +18,7 @@ import { auditBubbleWithPersona } from "@/lib/proofreading/personaGuard";
 import { classifyTranslationError } from "@/lib/translation/diagnostics";
 import type { PageCleaningResult } from "./useCleaning";
 import { collectPreviousPagesContext } from "@/lib/translation/crossPageContext";
+import { composeTranslationContext } from "@/lib/storyContextStore";
 import type { PageTranslationFailure, PageTranslationSuccess, PreparedTranslationPage } from "@/lib/translation/types";
 import { deduplicateBubbleSFX } from "@/lib/translation/runtimeHelpers";
 import { compressImageForTranslation } from "@/lib/translation/imageCompression";
@@ -140,11 +141,12 @@ export function useTranslationPageRunner({
     }
     try {
       const targetLang = jobTargetIdentity.targetId;
-      const priorContext = collectPreviousPagesContext(
+      const basePriorContext = collectPreviousPagesContext(
         pagesRef.current,
         pageIndex,
         (url) => bubbleCacheRef.current.get(url),
       );
+      const priorContext = composeTranslationContext(basePriorContext, pageIndex);
       const { backgroundUrl, textScope } = preparedPage;
       if (preparedPage.sourceFingerprint) preparedSourceFingerprintsRef.current.set(pageUrl, preparedPage.sourceFingerprint);
       const recognitionUrl = preparedPage.recognitionUrl;

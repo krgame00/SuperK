@@ -3,6 +3,7 @@ import type { TranslatedBubble } from "@/lib/translationOverlay";
 import type { PageTargetIdentity } from "@/lib/translation/pageEligibility";
 import { enrichBubblesWithColorProfiles } from "@/lib/translation/runtimeHelpers";
 import { preserveManualStyleProfiles } from "@/lib/colorMatching/resolveTextStyle";
+import { syncPageMemoryFromBubbles } from "@/lib/storyContextStore";
 
 export interface FinalizeTranslatedBubblesParams {
   bubbles: TranslatedBubble[];
@@ -93,6 +94,7 @@ export async function finalizeTranslatedBubbles(
   );
   onRendered?.();
   bubbleCacheRef.current.set(pageUrl, coloredBubbles);
+  syncPageMemoryFromBubbles(pageIndex, pageUrl, coloredBubbles);
   installReviewRetry();
   autoLearnCandidates(coloredBubbles);
   pageTargetCacheRef.current.set(pageUrl, jobTargetIdentity);

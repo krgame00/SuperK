@@ -1,5 +1,29 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Track 2: Story Summary & Cross-Page Memory (`superk:story-context`) — 2026-12-17
+
+### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`, `principle-sequence-verifiable-units`)
+
+1) Changes & Implementation:
+   - **Phase 1 (Core Store & Budgeting)**:
+     - Added `lib/storyContextStore.ts` (`superk:story-context`, strictly outside `workspaceSettingsStore`) with `storySummary` cap (`600` chars), `windowSize` (`0 | 1 | 2 | 3`, default `2`), `maxLines = 24`, `maxChars = 2400` (oldest-first trim preserving trailing lines of page `N-1`), and prompt composition following priority `Glossary & Pronoun Matrix > Previous Pages Dialogue > Story Summary`.
+     - Added `tests/translation/storyContext.test.ts` (7 unit tests).
+   - **Phase 2 (Translation Pipeline & Auto-Sync)**:
+     - Wired `composeTranslationContext` into `hooks/useTranslationPageRunner.ts` and `hooks/useTranslationCropAndRender.ts`.
+     - Wired sequential batch switch (`shouldUseSequentialBatch(loadStoryContextState()) ? 1 : requestedParallelPages`) into `lib/translation/batchOrchestrator.ts`.
+     - Wired `syncPageMemoryFromBubbles` into `lib/translation/pageRunnerFinalize.ts` and `hooks/useTranslationPageCaches.ts` (`markPageDirty`) so Live Editor, Inspector, `replaceBubbleText`, Undo/Redo, and manual bubbles stay in sync.
+     - Added sequential-batch + context-forwarding test to `tests/translation/useTranslation.batchConcurrency.test.tsx`.
+   - **Phase 3 (Collapsible UI Panel & Text-Only Auto-Summarize API)**:
+     - Added `src/app/api/story-summary/route.ts` (protected by `requireLocalRequest`, text-only Gemini + local OpenAI-compatible support, `clampStorySummary` <= 600 chars).
+     - Added `components/workspace/settings/SettingsStoryContextSection.tsx` and mounted it in `components/workspace/SettingsModal.tsx` right below `SettingsPronounMatrixSection` with toggle, window size selector, summary editor (`x/600`), stored pages/lines badge, user-reviewed Auto-Summarize draft flow, and Clear Page Memory button.
+     - Added `tests/translation/storyContextPanel.test.tsx` (2 component tests).
+
+2) Verification Evidence:
+   - `npx vitest run tests/translation`: `74 passed test files, 713 passed tests` (38.20s, exit code 0).
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors (exit code 0).
+   - `npx eslint --max-warnings=0` on all 12 Track 2 files: 0 errors, 0 warnings (exit code 0).
+   - All 9 non-test source files remain `< 600` lines (`lib/storyContextStore.ts` 468, `hooks/useTranslationPageRunner.ts` 582, `hooks/useTranslationCropAndRender.ts` 470, `hooks/useTranslationPageCaches.ts` 195, `lib/translation/batchOrchestrator.ts` 334, `lib/translation/pageRunnerFinalize.ts` 105, `src/app/api/story-summary/route.ts` 220, `components/workspace/settings/SettingsStoryContextSection.tsx` 295, `components/workspace/SettingsModal.tsx` 230).
+
 ## OCR `Verify` & `Detect` Speed Optimization (`onnxruntime-directml==1.24.4`) — 2026-12-17
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-laziness-protocol`)
