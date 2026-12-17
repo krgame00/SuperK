@@ -57,3 +57,25 @@ def test_apply_feather_blend_smooths_seam():
     # Boundary pixels should be between 100 and 200 (smooth transition)
     edge_val = blended[20, 30, 0]
     assert 100 < edge_val < 200
+
+
+def test_extend_mask_with_stroke_hints_captures_soft_drop_shadow_halo():
+    # Dark grey skirt background with a soft glowing halo around text core
+    img = np.full((120, 140, 3), (65, 65, 65), dtype=np.uint8)
+    # Soft glow/halo layer (blurred brighter band extending ~6px beyond core)
+    halo = np.zeros((120, 140), dtype=np.uint8)
+    cv2.rectangle(halo, (45, 45), (95, 75), 255, -1)
+    halo_blur = cv2.GaussianBlur(halo.astype(np.float32), (17, 17), 5.0) / 255.0
+    img = np.clip(img.astype(np.float32) + halo_blur[..., None] * 60.0, 0, 255).astype(np.uint8)
+
+    # Tight core mask covers only the inner rectangle, missing the soft 6px halo
+    mask = np.zeros((120, 140), dtype=np.uint8)
+    mask[45:75, 45:95] = 255
+
+    extended = extend_mask_with_stroke_hints(img, mask, dilation_px=5)
+
+    # Soft halo pixels ~4px outside the core should now be covered
+    assert extended[41, 70] == 255
+    assert extended[78, 70] == 255
+    # Distant clean background pixels must remain untouched
+    assert extended[10, 10] == 0

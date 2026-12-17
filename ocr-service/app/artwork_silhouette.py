@@ -328,10 +328,32 @@ def is_thin_artwork_linework(
 
     box_dark = (box_gray < DARK_INK_THRESHOLD).astype(np.uint8)
     dark_count = int(np.count_nonzero(box_dark))
-    if dark_count < 8:
+    if dark_count < 4:
         return False
     dark_ratio = float(dark_count) / float(box_area)
-    if dark_ratio > THIN_LINE_MAX_DARK_RATIO:
+
+    # Micro-box (<= 28x28) containing a single 1px diagonal/straight hairline crossing
+    # at least 2 distinct edges (e.g. shirt fold or strand fragment even on white fabric).
+    if max(bw, bh) <= 28 and bw * bh <= 784 and dark_ratio <= 0.18:
+        micro_dist = cv2.distanceTransform(box_dark, cv2.DIST_L2, 3)
+        if float(micro_dist.max()) <= 1.8:
+            n_micro, _m_lbl, m_stats, _ = cv2.connectedComponentsWithStats(box_dark, connectivity=8)
+            micro_comps = [idx for idx in range(1, n_micro) if int(m_stats[idx, cv2.CC_STAT_AREA]) >= 4]
+            if len(micro_comps) == 1:
+                touched_sides = sum(
+                    1
+                    for side in (
+                        np.any(box_dark[0, :] > 0),
+                        np.any(box_dark[-1, :] > 0),
+                        np.any(box_dark[:, 0] > 0),
+                        np.any(box_dark[:, -1] > 0),
+                    )
+                    if side
+                )
+                if touched_sides >= 2:
+                    return True
+
+    if dark_count < 8 or dark_ratio > THIN_LINE_MAX_DARK_RATIO:
         return False
 
     bg = box_gray[box_dark == 0]

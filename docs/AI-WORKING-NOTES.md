@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Soft-Halo / Drop-Shadow Removal & Tiny-Linework Filter — 2026-12-18
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `ocr-service/app/cleaners/stroke_hints.py`: Added `_extract_connected_halo_pixels` to compare colors in a surrounding ring (`halo_radius = max(rad + 3, 8)`) against the outer background ring and include 8-connected soft glow / drop-shadow pixels before Big LaMa inpainting.
+   - `ocr-service/app/mask_refiner.py`: Expanded `outline_candidate` in `complete_glyph_mask` from `4.5px` up to `8.5px` while staying inside `envelope` and respecting `protected_edges`.
+   - `ocr-service/app/artwork_silhouette.py`: Added filtering for tiny boxes (`<= 28x28px`) containing a single thin (`<= 1.8px`) stroke crossing at least 2 box borders (e.g. clothing folds on white shirts).
+   - Extended unit tests in `ocr-service/tests/test_stroke_hints.py` and `ocr-service/tests/test_artwork_silhouette_filter.py`.
+
+2) Verification Evidence:
+   - `.\.venv\Scripts\ruff.exe check app tests`: `All checks passed!` (0 errors).
+   - `.\.venv\Scripts\python.exe -m pytest -q`: `366 passed, 3 skipped` (22.56s, exit code 0).
+
 ## OCR Non-Text Artwork Filter (`is_non_text_artwork_region`: Specular Highlight + Thin Linework) — 2026-12-18
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

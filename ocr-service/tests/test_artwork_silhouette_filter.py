@@ -182,3 +182,8 @@ def test_thin_eyebrow_linework_on_skin_is_filtered_while_bubble_text_is_kept() -
     bubble_img = np.full((120, 120, 3), (255, 255, 255), dtype=np.uint8)
     cv2.line(bubble_img, (35, 60), (85, 60), (15, 15, 15), 2)
     assert is_thin_artwork_linework(bubble_img, PixelRect(x=30, y=35, width=55, height=50)) is False
+
+    # Micro-box (16x16) on a single 1px diagonal shirt-fold hairline -> filtered
+    fold_img = np.full((80, 80, 3), (252, 252, 252), dtype=np.uint8)
+    cv2.line(fold_img, (10, 10), (70, 70), (20, 20, 20), 1)
+    assert is_thin_artwork_linework(fold_img, PixelRect(x=30, y=30, width=16, height=16)) is True
