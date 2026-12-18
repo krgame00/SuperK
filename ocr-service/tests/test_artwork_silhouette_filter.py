@@ -5,6 +5,7 @@ import numpy as np
 
 from app.artwork_silhouette import (
     is_connected_artwork_silhouette,
+    is_low_contrast_flat_artwork,
     is_non_text_artwork_region,
     is_thin_artwork_linework,
     is_unoutlined_specular_highlight,
@@ -187,3 +188,79 @@ def test_thin_eyebrow_linework_on_skin_is_filtered_while_bubble_text_is_kept() -
     fold_img = np.full((80, 80, 3), (252, 252, 252), dtype=np.uint8)
     cv2.line(fold_img, (10, 10), (70, 70), (20, 20, 20), 1)
     assert is_thin_artwork_linework(fold_img, PixelRect(x=30, y=30, width=16, height=16)) is True
+
+    # Anti-aliased broken 1px diagonal shirt-fold hairline (grey beads 120-150 on white) -> filtered
+    aa_fold = np.full((80, 80, 3), (250, 250, 250), dtype=np.uint8)
+    for offset in range(18):
+        if offset % 3 != 1:
+            aa_fold[30 + offset, 30 + offset] = (135, 135, 135)
+    assert is_thin_artwork_linework(aa_fold, PixelRect(x=30, y=30, width=18, height=18)) is True
+
+    # Isolated punctuation dot inside a tiny box (touches 0 edges) -> must NOT be filtered
+    dot_img = np.full((80, 80, 3), (255, 255, 255), dtype=np.uint8)
+    cv2.circle(dot_img, (38, 38), 2, (15, 15, 15), -1)
+    assert is_thin_artwork_linework(dot_img, PixelRect(x=30, y=30, width=16, height=16)) is False
+
+
+def test_left_edge_hair_highlight_with_exterior_white_canvas_is_filtered() -> None:
+    """Case #2: white exterior canvas + black hair contour + interior white hair highlight."""
+    img = np.full((140, 140, 3), (198, 191, 186), dtype=np.uint8)
+    # Exterior white canvas in top-left corner separated by diagonal black hair contour
+    pts = np.array([[0, 0], [55, 0], [20, 100], [0, 100]], dtype=np.int32)
+    cv2.fillPoly(img, [pts], (255, 255, 255))
+    cv2.line(img, (55, 0), (20, 100), (15, 15, 15), 2)
+    # Interior unoutlined white specular hair highlight inside the beige hair
+    cv2.ellipse(img, (68, 56), (16, 10), -12, 0, 360, (255, 255, 255), -1)
+    rect = PixelRect(x=20, y=20, width=80, height=70)
+    assert is_unoutlined_specular_highlight(img, rect) is True
+    assert is_non_text_artwork_region(img, rect) is True
+
+
+def test_low_contrast_flat_hair_strand_is_filtered_while_colored_text_is_kept() -> None:
+    """Case #3: faint anti-aliased hair strand on flat beige hair vs colored text on flat art."""
+    hair = np.full((100, 100, 3), (198, 191, 186), dtype=np.uint8)
+    cv2.line(hair, (66, 10), (62, 90), (138, 132, 128), 1, cv2.LINE_AA)
+    rect = PixelRect(x=30, y=25, width=40, height=50)
+    assert is_low_contrast_flat_artwork(hair, rect) is True
+    assert is_non_text_artwork_region(hair, rect) is True
+
+    # Colored pastel/pink SFX on the same beige background -> must stay
+    colored = np.full((100, 100, 3), (198, 191, 186), dtype=np.uint8)
+    cv2.putText(colored, "A", (38, 66), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (220, 60, 120), 3)
+    assert is_low_contrast_flat_artwork(colored, rect) is False
+
+
+def test_pre_merge_filter_prevents_chin_linework_from_merging_into_title_block() -> None:
+    """Case #4: chin/eyebrow thin linework above a title block is dropped before merging."""
+    img = np.full((260, 300, 3), (255, 255, 255), dtype=np.uint8)
+    # Anime skin chin region above title with thin dark jawline/mouth line
+    cv2.rectangle(img, (70, 20), (210, 95), (248, 214, 200), -1)
+    cv2.line(img, (70, 62), (210, 66), (25, 25, 25), 2)
+    chin_rect = PixelRect(x=105, y=40, width=70, height=48)
+
+    # Bold colored title block 22px below the chin box (within _merge_adjacent_blocks max_gap=40)
+    cv2.putText(img, "TITLE", (55, 165), cv2.FONT_HERSHEY_SIMPLEX, 2.0, (225, 55, 90), 8)
+    title_rect = PixelRect(x=48, y=110, width=204, height=70)
+
+    prob = np.zeros(img.shape[:2], dtype=np.float32)
+    prob[chin_rect.y + 4 : chin_rect.y + chin_rect.height - 4,
+         chin_rect.x + 4 : chin_rect.x + chin_rect.width - 4] = 0.80
+    prob[title_rect.y + 4 : title_rect.y + title_rect.height - 4,
+         title_rect.x + 4 : title_rect.x + title_rect.width - 4] = 0.92
+
+    class _StubCTD:
+        def detect(self, image_rgb: np.ndarray) -> DetectionResult:
+            h, w = image_rgb.shape[:2]
+            return DetectionResult(
+                mask_probability=prob.copy(),
+                blocks=[
+                    DetectedBlock(rect=chin_rect, confidence=0.75),
+                    DetectedBlock(rect=title_rect, confidence=0.94),
+                ],
+                scale=LetterboxTransform(w, h, 1024, min(1024 / w, 1024 / h), 0, 0),
+            )
+
+    hybrid = HybridTextDetector(ctd_detector=_StubCTD(), paddle_engine=None)  # type: ignore[arg-type]
+    result = hybrid.detect(img)
+    assert len(result.blocks) == 1
+    assert result.blocks[0].rect == title_rect

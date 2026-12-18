@@ -277,8 +277,14 @@ class HybridTextDetector:
 
         combined_prob = np.zeros((h, w), dtype=np.float32)
 
+        # Drop obvious non-text artwork fragments (specular highlights, thin hair/chin linework)
+        # before merging so they cannot fuse into nearby title or dialogue blocks.
+        pre_filtered_blocks = [
+            b for b in ctd_res.blocks if not is_non_text_artwork_region(image_rgb, b.rect)
+        ]
+
         # First merge vertically adjacent blocks to prevent inter-line gaps from dropping dialogue lines
-        merged_blocks = _merge_adjacent_blocks(ctd_res.blocks, max_gap=40)
+        merged_blocks = _merge_adjacent_blocks(pre_filtered_blocks, max_gap=40)
 
         recovered_blocks = _recover_uncovered_blocks(image_rgb, ctd_res.mask_probability, merged_blocks)
         if recovered_blocks:

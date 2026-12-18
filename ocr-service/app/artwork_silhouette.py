@@ -211,7 +211,7 @@ SPECULAR_MAX_SIDE = 280
 SPECULAR_MAX_AREA = 50_000
 SPECULAR_MIN_BRIGHT_RATIO = 0.02
 SPECULAR_MAX_BRIGHT_RATIO = 0.55
-SPECULAR_MAX_DARK_RATIO = 0.06
+SPECULAR_MAX_DARK_RATIO = 0.08
 SPECULAR_MIN_BG_MEDIAN = 135.0
 SPECULAR_MAX_BG_MEDIAN = 230.0
 SPECULAR_MAX_CONTRAST = 115.0
@@ -219,6 +219,40 @@ SPECULAR_MAX_BG_TRIMMED_STD = 28.0
 SPECULAR_RING_DARK_THRESHOLD = 110
 SPECULAR_MAX_RING_DARK_RATIO = 0.12
 SPECULAR_MAX_RING_DROP = 28.0
+
+
+def _select_specular_ring_target(bright: np.ndarray) -> np.ndarray:
+    """Exclude border-touching exterior white canvas when interior highlight blobs exist."""
+    bh, bw = bright.shape
+    num_cc, labels, stats, _ = cv2.connectedComponentsWithStats(bright.astype(np.uint8), connectivity=8)
+    if num_cc <= 2:
+        return bright
+
+    interior = np.zeros_like(bright, dtype=bool)
+    non_corner = np.zeros_like(bright, dtype=bool)
+    has_border = False
+    for idx in range(1, num_cc):
+        area = int(stats[idx, cv2.CC_STAT_AREA])
+        if area < 6:
+            continue
+        x = int(stats[idx, cv2.CC_STAT_LEFT])
+        y = int(stats[idx, cv2.CC_STAT_TOP])
+        cw = int(stats[idx, cv2.CC_STAT_WIDTH])
+        ch = int(stats[idx, cv2.CC_STAT_HEIGHT])
+        touches = int(x == 0) + int(y == 0) + int(x + cw >= bw) + int(y + ch >= bh)
+        comp_mask = labels == idx
+        if touches == 0:
+            interior |= comp_mask
+        else:
+            has_border = True
+        if touches < 2:
+            non_corner |= comp_mask
+
+    if has_border and int(np.count_nonzero(interior)) >= 12:
+        return interior
+    if has_border and int(np.count_nonzero(non_corner)) >= 12:
+        return non_corner
+    return bright
 
 
 def is_unoutlined_specular_highlight(
@@ -277,8 +311,9 @@ def is_unoutlined_specular_highlight(
     if bg_tstd > SPECULAR_MAX_BG_TRIMMED_STD:
         return False
 
+    ring_target = _select_specular_ring_target(bright)
     ring_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    ring = (cv2.dilate(bright.astype(np.uint8), ring_kernel) > 0) & (~bright)
+    ring = (cv2.dilate(ring_target.astype(np.uint8), ring_kernel) > 0) & (~bright)
     ring_vals = box_gray[ring]
     if ring_vals.size < 10:
         return False
@@ -328,30 +363,37 @@ def is_thin_artwork_linework(
 
     box_dark = (box_gray < DARK_INK_THRESHOLD).astype(np.uint8)
     dark_count = int(np.count_nonzero(box_dark))
-    if dark_count < 4:
-        return False
     dark_ratio = float(dark_count) / float(box_area)
 
-    # Micro-box (<= 28x28) containing a single 1px diagonal/straight hairline crossing
-    # at least 2 distinct edges (e.g. shirt fold or strand fragment even on white fabric).
-    if max(bw, bh) <= 28 and bw * bh <= 784 and dark_ratio <= 0.18:
-        micro_dist = cv2.distanceTransform(box_dark, cv2.DIST_L2, 3)
-        if float(micro_dist.max()) <= 1.8:
-            n_micro, _m_lbl, m_stats, _ = cv2.connectedComponentsWithStats(box_dark, connectivity=8)
-            micro_comps = [idx for idx in range(1, n_micro) if int(m_stats[idx, cv2.CC_STAT_AREA]) >= 4]
-            if len(micro_comps) == 1:
-                touched_sides = sum(
-                    1
-                    for side in (
-                        np.any(box_dark[0, :] > 0),
-                        np.any(box_dark[-1, :] > 0),
-                        np.any(box_dark[:, 0] > 0),
-                        np.any(box_dark[:, -1] > 0),
+    # Micro-box (<= 32x32) containing a single 1px diagonal/straight hairline crossing
+    # at least 2 distinct edges (e.g. anti-aliased shirt fold or strand fragment on white fabric).
+    if max(bw, bh) <= 32 and bw * bh <= 1024:
+        micro_bg_med = float(np.median(box_gray))
+        micro_ink = (box_gray < 160).astype(np.uint8) if micro_bg_med >= 225.0 else box_dark
+        micro_count = int(np.count_nonzero(micro_ink))
+        micro_ratio = float(micro_count) / float(box_area)
+        if micro_count >= 3 and micro_ratio <= 0.22:
+            ink_rgb = crop[micro_ink > 0]
+            chroma_spread = float(np.median(np.max(ink_rgb, axis=1) - np.min(ink_rgb, axis=1)))
+            micro_dist = cv2.distanceTransform(micro_ink, cv2.DIST_L2, 3)
+            if chroma_spread <= 30.0 and float(micro_dist.max()) <= 1.8:
+                bridge_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+                micro_bridged = cv2.dilate(micro_ink, bridge_kernel)
+                n_micro, _m_lbl, m_stats, _ = cv2.connectedComponentsWithStats(micro_bridged, connectivity=8)
+                micro_comps = [idx for idx in range(1, n_micro) if int(m_stats[idx, cv2.CC_STAT_AREA]) >= 4]
+                if len(micro_comps) == 1:
+                    touched_sides = sum(
+                        1
+                        for side in (
+                            np.any(micro_bridged[0, :] > 0),
+                            np.any(micro_bridged[-1, :] > 0),
+                            np.any(micro_bridged[:, 0] > 0),
+                            np.any(micro_bridged[:, -1] > 0),
+                        )
+                        if side
                     )
-                    if side
-                )
-                if touched_sides >= 2:
-                    return True
+                    if touched_sides >= 2:
+                        return True
 
     if dark_count < 8 or dark_ratio > THIN_LINE_MAX_DARK_RATIO:
         return False
@@ -390,6 +432,68 @@ def is_thin_artwork_linework(
     return int(np.count_nonzero((box_dark > 0) & border_mask)) >= 2
 
 
+# Thresholds for tiny low-contrast anti-aliased hair/shading patches on flat mid-tone artwork.
+FLAT_ART_MAX_SIDE = 80
+FLAT_ART_MAX_AREA = 4_800
+FLAT_ART_MAX_DARK_RATIO = 0.015
+FLAT_ART_MAX_BRIGHT_RATIO = 0.05
+FLAT_ART_MIN_BG_MEDIAN = 110.0
+FLAT_ART_MAX_BG_MEDIAN = 230.0
+FLAT_ART_MAX_TRIMMED_STD = 20.0
+FLAT_ART_MAX_LUMA_SPAN = 70.0
+FLAT_ART_MAX_CHROMA_SPAN = 35.0
+
+
+def is_low_contrast_flat_artwork(
+    image_rgb: RgbImage,
+    rect: PixelRect,
+    region_mask: BinaryMask | None = None,
+) -> bool:
+    """Return True for small boxes on flat mid-tone art with negligible dark, bright, or colored ink."""
+    del region_mask
+    if image_rgb.ndim != 3 or image_rgb.shape[2] != 3:
+        return False
+    img_h, img_w = image_rgb.shape[:2]
+    bw, bh = rect.width, rect.height
+    if bw <= 0 or bh <= 0 or max(bw, bh) > FLAT_ART_MAX_SIDE or bw * bh > FLAT_ART_MAX_AREA:
+        return False
+
+    x1 = max(0, rect.x)
+    y1 = max(0, rect.y)
+    x2 = min(img_w, rect.x + bw)
+    y2 = min(img_h, rect.y + bh)
+    if x2 <= x1 or y2 <= y1:
+        return False
+
+    crop = image_rgb[y1:y2, x1:x2]
+    box_gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    box_area = int(box_gray.size)
+    if box_area < 64:
+        return False
+
+    dark_ratio = float(np.count_nonzero(box_gray < DARK_INK_THRESHOLD)) / float(box_area)
+    if dark_ratio >= FLAT_ART_MAX_DARK_RATIO:
+        return False
+    bright_ratio = float(np.count_nonzero(box_gray >= SPECULAR_BRIGHT_THRESHOLD)) / float(box_area)
+    if bright_ratio >= FLAT_ART_MAX_BRIGHT_RATIO:
+        return False
+
+    p5, p10, p50, p90, p95 = np.percentile(box_gray, [5, 10, 50, 90, 95])
+    if not (FLAT_ART_MIN_BG_MEDIAN <= float(p50) <= FLAT_ART_MAX_BG_MEDIAN):
+        return False
+    if float(p95 - p5) > FLAT_ART_MAX_LUMA_SPAN:
+        return False
+
+    trimmed = box_gray[(box_gray >= p10) & (box_gray <= p90)]
+    bg_tstd = float(np.std(trimmed)) if trimmed.size else float(np.std(box_gray))
+    if bg_tstd > FLAT_ART_MAX_TRIMMED_STD:
+        return False
+
+    channel_spread = np.max(crop, axis=2).astype(np.int16) - np.min(crop, axis=2).astype(np.int16)
+    c_p5, c_p95 = np.percentile(channel_spread, [5, 95])
+    return float(c_p95 - c_p5) <= FLAT_ART_MAX_CHROMA_SPAN
+
+
 def is_non_text_artwork_region(
     image_rgb: RgbImage,
     rect: PixelRect,
@@ -400,4 +504,5 @@ def is_non_text_artwork_region(
         is_connected_artwork_silhouette(image_rgb, rect, region_mask)
         or is_unoutlined_specular_highlight(image_rgb, rect, region_mask)
         or is_thin_artwork_linework(image_rgb, rect, region_mask)
+        or is_low_contrast_flat_artwork(image_rgb, rect, region_mask)
     )

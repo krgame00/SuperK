@@ -158,9 +158,8 @@ def complete_glyph_mask(
         dist_fill = np.linalg.norm(sub_img.astype(float) - fill_median, axis=2)
         dist_bg = np.linalg.norm(sub_img.astype(float) - bg_median, axis=2)
 
-        halo_reach = min(8.5, max(4.5, float(margin) * 0.85))
         fill_candidate = (dist_fill <= max(40.0, float(np.mean(fill_std) * 3.0 + 15.0))) & (dist_to_seed <= 4.0)
-        outline_candidate = (dist_to_seed <= halo_reach) & (dist_bg >= 14.0)
+        outline_candidate = (dist_to_seed <= 4.5) & (dist_bg >= 14.0)
 
         candidate = (sub_seed > 0) | fill_candidate | outline_candidate
         candidate = candidate & sub_valid

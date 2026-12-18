@@ -1,5 +1,22 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR 4-Point False-Positive & Mask-Bleed Refinement — 2026-12-18
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `ocr-service/app/artwork_silhouette.py`:
+     - Added `_select_specular_ring_target` in `is_unoutlined_specular_highlight` to exclude border-touching white margins before computing `ring_dark_ratio`.
+     - Added `is_low_contrast_flat_artwork` to `is_non_text_artwork_region` for small (`<= 80x80px`) boxes on flat mid-tone hair/skin with minimal dark ink (`dark_ratio < 0.015`) and low contrast.
+     - Updated `is_thin_artwork_linework` micro-box (`<= 32x32px`) handling with a softer threshold (`< 160`) on white backgrounds (`bg_med >= 225`) and `dilate(3x3)` to connect anti-aliased 1px diagonal fold lines.
+   - `ocr-service/app/detector.py`: Ran `is_non_text_artwork_region` on raw CTD blocks before `_merge_adjacent_blocks(..., max_gap=40)` so chin/mouth/hair strokes are not merged into title blocks.
+   - `ocr-service/app/mask_refiner.py`: Reverted `outline_candidate` in `complete_glyph_mask` back to `4.5px`, delegating soft-halo extension to `stroke_hints.py` to prevent mask bleed into dark garments.
+   - Extended `ocr-service/tests/test_artwork_silhouette_filter.py` with regression tests for all 4 cases plus positive text preservation.
+
+2) Verification Evidence:
+   - `.\.venv\Scripts\ruff.exe check app tests`: `All checks passed!` (0 errors).
+   - `.\.venv\Scripts\python.exe -m pytest -q`: `369 passed, 3 skipped` (31.20s, exit code 0).
+
 ## OCR Soft-Halo / Drop-Shadow Removal & Tiny-Linework Filter — 2026-12-18
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
