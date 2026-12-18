@@ -159,8 +159,14 @@ export function RemnantReviewPanel({
   const [comparison, setComparison] = useState<RemnantComparisonState>();
   const [wholeComparison, setWholeComparison] = useState<RemnantWholeComparisonState>();
   const [highlightedCandidateId, setHighlightedCandidateId] = useState<string | null>(null);
+  const prevSourceUrlRef = useRef<string | undefined>(sourceUrl);
   useEffect(() => {
     setHighlightedCandidateId(null);
+    if (prevSourceUrlRef.current && sourceUrl && prevSourceUrlRef.current !== sourceUrl) {
+      // Auto-collapse when switching to another page so the panel never blocks the newly opened page.
+      setIsCollapsed(true);
+    }
+    prevSourceUrlRef.current = sourceUrl;
   }, [sourceUrl, cleanUrl]);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const closeComparison = () => { setComparison(undefined); returnFocus.current?.focus(); };
@@ -204,6 +210,7 @@ export function RemnantReviewPanel({
   const openCandidates = inspection.candidates.filter((candidate) => candidate.state !== "human-confirmed-artwork");
   const confirmedCandidates = inspection.candidates.filter((candidate) => candidate.state === "human-confirmed-artwork");
   const severeCandidates = openCandidates.filter(isSevereFinding);
+  const moderateCandidates = openCandidates.filter((candidate) => !isSevereFinding(candidate));
 
   const handleSelectCandidate = (candidate: RemnantCandidate) => {
     setHighlightedCandidateId(candidate.id);
@@ -282,7 +289,7 @@ export function RemnantReviewPanel({
       } ${
         isCollapsed
           ? "w-auto max-w-[280px] border border-primary/50 bg-surface px-3 py-1.5 shadow-sm"
-          : `w-[calc(100%-2rem)] max-w-sm sm:max-w-md md:max-w-[420px] ${maxHeightClass} border border-border bg-surface p-3 text-xs shadow-md`
+          : `w-[min(calc(100%-2rem),340px)] sm:w-[340px] ${maxHeightClass} border border-border bg-surface p-3 text-xs shadow-md`
       }`}
       data-testid="remnant-review-findings"
       data-remnant-side={effectiveSide}
@@ -396,6 +403,28 @@ export function RemnantReviewPanel({
                       </span>
                     )}
                   </p>
+                  {openCandidates.length > 0 && (
+                    <div
+                      data-testid="remnant-severity-summary"
+                      className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-medium"
+                    >
+                      {severeCandidates.length > 0 && (
+                        <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-red-400">
+                          รุนแรงต้องแก้ {severeCandidates.length} จุด
+                        </span>
+                      )}
+                      {moderateCandidates.length > 0 && (
+                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                          ควรตรวจสอบ {moderateCandidates.length} จุด
+                        </span>
+                      )}
+                      {confirmedCandidates.length > 0 && (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-400">
+                          ผ่านแล้ว {confirmedCandidates.length} จุด
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {openCandidates.length > 4 && (
                     <span className="text-[11px] font-normal text-muted">
                       เลื่อนภายในกรอบเพื่อดูรายการที่เหลือ
@@ -513,7 +542,7 @@ export function RemnantReviewPanel({
             tabIndex={0}
             className={`flex ${innerListMaxHeightClass} flex-col gap-2.5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]`}
           >
-            {[...openCandidates, ...confirmedCandidates].map((candidate) => (
+            {[...severeCandidates, ...moderateCandidates, ...confirmedCandidates].map((candidate) => (
               <RemnantCandidateCard
                 key={candidate.id}
                 candidate={candidate}

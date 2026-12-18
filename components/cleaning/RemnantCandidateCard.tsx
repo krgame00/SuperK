@@ -74,20 +74,44 @@ export function RemnantCandidateCard({
       <div className="flex flex-col gap-1 min-w-0">
         <div className="flex items-center justify-between gap-1.5 flex-wrap">
           <span className="font-semibold text-foreground">
-            ตำแหน่ง x{candidate.rect.x} y{candidate.rect.y}
-            <span className="font-normal text-muted ml-1">({candidate.rect.width}×{candidate.rect.height})</span>
+            {confirmed
+              ? "ยืนยันเป็นลายภาพแล้ว"
+              : candidate.detail === "unchanged" || candidate.detail === "full-glyph"
+                ? "จุดรุนแรง · ข้อความต้นฉบับยังหลงเหลือ"
+                : "จุดควรตรวจสอบ · อาจมีรอยข้อความ"}
           </span>
-          <span className="rounded-lg bg-surface px-1.5 py-0.5 text-[10px] font-medium text-foreground border border-border/60">
-            {DETAIL_LABELS[candidate.detail]} · {Math.round(candidate.confidence * 100)}%
+          <span
+            className={`rounded-lg px-1.5 py-0.5 text-[10px] font-semibold border ${
+              confirmed
+                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                : candidate.detail === "unchanged" || candidate.detail === "full-glyph"
+                  ? "bg-red-500/15 text-red-400 border-red-500/30"
+                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+            }`}
+          >
+            {DETAIL_LABELS[candidate.detail]}
           </span>
         </div>
         <div className="text-[11px] text-muted leading-tight">
-          <div>{STATE_LABELS[candidate.state]}</div>
-          <div className="mt-0.5 text-[10px] text-muted/80">
-            ความมืดต้นฉบับ/หลังคลีน {candidate.evidence.meanLumaOriginal}/{candidate.evidence.meanLumaClean}
-            {" · "}หมึกที่ยังเหลือ {candidate.evidence.survivingInkPixels} พิกเซล
-          </div>
+          <div>{STATE_LABELS[candidate.state]} — กดที่การ์ดเพื่อไฮไลต์ตำแหน่งบนภาพ</div>
         </div>
+        <details
+          data-testid={`remnant-tech-details-${candidate.id}`}
+          onClick={(event) => event.stopPropagation()}
+          className="mt-0.5 rounded-lg border border-border/50 bg-surface/50 px-2 py-1 text-[10px] text-muted"
+        >
+          <summary className="cursor-pointer select-none font-medium text-muted hover:text-foreground">
+            รายละเอียดเทคนิคและพิกัดพิกเซล
+          </summary>
+          <div className="mt-1 space-y-0.5 font-mono text-[10px] text-muted/90">
+            <div>
+              ตำแหน่ง x{candidate.rect.x} y{candidate.rect.y} ({candidate.rect.width}×{candidate.rect.height}) · ความมั่นใจ {Math.round(candidate.confidence * 100)}%
+            </div>
+            <div>
+              ความมืดต้นฉบับ/หลังคลีน {candidate.evidence.meanLumaOriginal}/{candidate.evidence.meanLumaClean} · หมึกที่ยังเหลือ {candidate.evidence.survivingInkPixels} พิกเซล
+            </div>
+          </div>
+        </details>
       </div>
 
       {sourceUrl && cleanUrl && dimensions?.width && dimensions?.height && (() => {

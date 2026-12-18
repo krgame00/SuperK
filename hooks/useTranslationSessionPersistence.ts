@@ -77,7 +77,10 @@ export function useTranslationSessionPersistence({
   const saveRevisionRef = useRef(0);
   const lastSavedRevisionRef = useRef(0);
   const isSavingRef = useRef(false);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const isPositionOnlyPendingRef = useRef(false);
+  const prevContentSignatureRef = useRef<string | null>(null);
+  const prevCurrentPageRef = useRef<number>(currentPage);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "position_saved" | "error">("idle");
   const saveStatusRef = useRef(saveStatus);
   saveStatusRef.current = saveStatus;
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,24 +111,30 @@ export function useTranslationSessionPersistence({
     pageReaderImageUrlsRef.current = pageReaderImageUrls;
   }, [pageReaderImageUrls]);
 
-  const performSaveRef = useRef<(targetRevision: number) => Promise<boolean>>(
+  const performSaveRef = useRef<(targetRevision: number, options?: { positionOnly?: boolean }) => Promise<boolean>>(
     async () => false,
   );
 
-  const performSave = useCallback(async (targetRevision: number): Promise<boolean> => {
+  const performSave = useCallback(async (targetRevision: number, options?: { positionOnly?: boolean }): Promise<boolean> => {
     const currentPages = pagesRef.current;
     if (currentPages.length === 0) return false;
+    const positionOnly = Boolean(options?.positionOnly);
     if (isSavingRef.current) {
       // A newer state change arrived mid-save — don't drop it, reschedule.
       pendingSaveRevisionRef.current = Math.max(
         pendingSaveRevisionRef.current ?? 0,
         targetRevision,
       );
+      if (!positionOnly) {
+        isPositionOnlyPendingRef.current = false;
+      }
       return false;
     }
 
     isSavingRef.current = true;
-    setSaveStatus("saving");
+    if (!positionOnly) {
+      setSaveStatus("saving");
+    }
     setSaveError(null);
 
     // Ensure all current pages have an initial revision
@@ -195,10 +204,12 @@ export function useTranslationSessionPersistence({
 
       lastSavedRevisionRef.current = targetRevision;
       if (!hasPendingEdits && saveRevisionRef.current === targetRevision) {
-        setSaveStatus("saved");
+        setSaveStatus(positionOnly ? "position_saved" : "saved");
         setSaveError(null);
-        void pushRollingProjectBackup();
-      } else {
+        if (!positionOnly) {
+          void pushRollingProjectBackup();
+        }
+      } else if (!positionOnly) {
         // Newer revision or in-flight edits arrived; remain saving until debounced catchup fires
         setSaveStatus("saving");
       }
@@ -238,18 +249,39 @@ export function useTranslationSessionPersistence({
       debounceTimerRef.current = null;
     }
     if (pages.length === 0) {
+      prevContentSignatureRef.current = null;
+      prevCurrentPageRef.current = currentPage;
+      isPositionOnlyPendingRef.current = false;
       setSaveStatus("idle");
       setSaveError(null);
       return;
     }
 
+    const contentSignature = `${pages.length}|${cacheRevision}|${sourceSelectionKey}`;
+    const pageChanged = prevCurrentPageRef.current !== currentPage;
+    const contentChanged =
+      initialSavePendingRef.current ||
+      prevContentSignatureRef.current === null ||
+      prevContentSignatureRef.current !== contentSignature ||
+      !pageChanged;
+
+    prevContentSignatureRef.current = contentSignature;
+    prevCurrentPageRef.current = currentPage;
+
+    // Read-only page flip: persist only current page position quietly without flashing "กำลังบันทึก...".
+    const positionOnly = pageChanged && !contentChanged;
+    isPositionOnlyPendingRef.current = positionOnly;
+
     saveRevisionRef.current += 1;
     const currentRevision = saveRevisionRef.current;
-    setSaveStatus("saving");
+    if (!positionOnly) {
+      setSaveStatus("saving");
+    }
 
     const timer = setTimeout(() => {
       debounceTimerRef.current = null;
-      void performSave(currentRevision);
+      isPositionOnlyPendingRef.current = false;
+      void performSave(currentRevision, { positionOnly });
     }, 1000);
     debounceTimerRef.current = timer;
 
@@ -268,6 +300,9 @@ export function useTranslationSessionPersistence({
 
     const hasUnsavedWork = () => {
       if (pagesRef.current.length === 0) return false;
+      if (isPositionOnlyPendingRef.current && saveStatusRef.current !== "saving" && saveStatusRef.current !== "error") {
+        return false;
+      }
       return (
         debounceTimerRef.current !== null ||
         isSavingRef.current ||

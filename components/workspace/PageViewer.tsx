@@ -240,10 +240,11 @@ export function PageViewer({
       if (viewLayout === "scroll") {
         const el = document.getElementById(`spage-${currentPage}`);
         el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      } else {
+      } else if (zoom.scale > zoom.fitScale + 0.05) {
+        // Only pan/focus when already zoomed in; keep full page visible when in fit-to-page view.
         const cx = rect.x + rect.width / 2;
         const cy = rect.y + rect.height / 2;
-        zoom.zoomTo(Math.max(zoom.scale, 1.1), { x: cx, y: cy });
+        zoom.zoomTo(zoom.scale, { x: cx, y: cy });
       }
 
       if (timer) clearTimeout(timer);
@@ -313,8 +314,15 @@ export function PageViewer({
 
   return (
     <div
-      className={`relative w-full flex-1 h-full min-h-0 overflow-hidden ${
+      data-remnant-dock-reserve={remnantPanelState.open ? remnantPanelState.side : "none"}
+      className={`relative w-full flex-1 h-full min-h-0 overflow-hidden transition-[padding] duration-150 ${
         viewLayout === "scroll" ? "flex flex-col items-stretch justify-start" : "flex justify-center items-center"
+      } ${
+        remnantPanelState.open
+          ? remnantPanelState.side === "right"
+            ? "lg:pr-[356px]"
+            : "lg:pl-[356px]"
+          : ""
       }`}
     >
       {viewLayout === "scroll" ? (
@@ -416,7 +424,7 @@ export function PageViewer({
               aria-label={`หน้าที่แล้ว (หน้า ${currentPage} จาก ${pages.length})`}
               className={`absolute top-1/2 -translate-y-1/2 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-border/80 bg-background/80 text-foreground/90 shadow-xl backdrop-blur-md transition-all duration-150 hover:bg-surface hover:text-white hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background z-50 ${
                 remnantPanelState.open && remnantPanelState.side === "left"
-                  ? "left-3 2xl:left-[28rem]"
+                  ? "left-3 lg:left-[22.5rem] 2xl:left-[28rem]"
                   : isFocusMode
                     ? "left-3 sm:left-6"
                     : "left-3 sm:left-6 lg:left-20"
@@ -531,7 +539,7 @@ export function PageViewer({
                 hasInspectorOpen
                   ? "hidden 2xl:flex right-3 2xl:right-[22rem]"
                   : remnantPanelState.open && remnantPanelState.side === "right"
-                    ? "flex right-3 2xl:right-[28rem]"
+                    ? "flex right-3 lg:right-[22.5rem] 2xl:right-[28rem]"
                     : "flex right-3 sm:right-6"
               }`}
               title="Next Page (Right Arrow)"

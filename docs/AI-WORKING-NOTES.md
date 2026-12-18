@@ -1,5 +1,29 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Workspace QA Suite: Duplicate Image Detection, Per-Page Readiness Status & Non-Blocking Review UX — 2026-12-19
+
+### Status: VERIFIED WORKING (3 separate commits, 0 TS errors, 0 ESLint warnings, additive-only storage)
+
+1) **ข้อ 1: Duplicate Image Detection (`a67f417`)**
+   - `lib/workspace/duplicateImageDetector.ts`: Added SHA-256 / FNV-1a fallback blob hashing (`computeBlobImageHash`), duplicate grouping (`findDuplicatePageGroups`), wording drift detection (`detectDuplicateTranslationDrift`), and peer bubble cloning (`cloneBubblesForPeer`).
+   - `lib/workspace/workspaceFileImport.ts`: Computes `imageHash` on every imported page (image, ZIP/CBZ, PDF).
+   - `lib/export/types.ts`, `lib/storage/projectStore{Db,Read,Write,Migrations}.ts`, `lib/projectStore.ts`: Persisted additive optional fields (`imageHash`, `duplicatePolicy`, `duplicateOfPageId`) without changing IndexedDB/localStorage keys or schema version.
+   - `hooks/useDuplicatePageManager.ts`, `components/workspace/DuplicatePagesModal.tsx`, `components/workspace/PageFilmstrip.tsx`, `components/workspace/WorkspaceBottomStripHost.tsx`, `lib/workspace/buildWorkspaceLayoutProps.ts`, `hooks/useWorkspaceController.ts`: Immediate duplicate badge on thumbnail strip, warning modal with 3 user-controlled options (`ใช้คำแปลเดิมร่วมกัน` / `แยกแปลอิสระ` / `ลบหน้าที่ซ้ำออก`), shared-policy sync & drift alert, never auto-deletes or auto-merges.
+   - Verification: `npm run typecheck` (0 errors), `npx eslint --max-warnings=0` on all 15 files (0 errors, 0 warnings), Vitest **9 files / 68 passed** (`duplicateImageDetector.test.tsx`, `PageFilmstrip.test.tsx`, `PageFilmstripFocus.test.tsx`, `WorkspaceBottomStripHost.test.tsx`, `useWorkspaceController.test.tsx`, `projectStore*.test.ts`).
+
+2) **ข้อ 2: Per-Page Readiness Status & Export Blocking (`bb9b30d`)**
+   - `lib/workspace/pageReadiness.ts`: Derived 4-level per-page status (`untranslated` ยังไม่แปล / `translated_uncleaned` แปลแล้วแต่ยังไม่คลีน / `cleaned_pending_review` คลีนแล้วรอตรวจ / `ready` พร้อมส่งออก) strictly from real page data (`bubbleCache`, `cleaningResultsByPage`, severe remnant findings, translation failures, review flags).
+   - `components/workspace/BookReadinessSummaryModal.tsx` + `PageFilmstrip.tsx`: Per-page color+icon readiness badges on every thumbnail and whole-book readiness summary modal with per-status counts and click-to-jump.
+   - `lib/export/reviewGate.ts`, `lib/export/exportReviewCollector.ts`, `components/workspace/WorkspaceExportReviewModal.tsx`: Blocked/warned `"พร้อมคำแปล"` export for untranslated pages and unresolved severe remnants with human-readable Thai reasons (e.g. `"หน้า 41 ยังไม่มีคำแปล"`, `"หน้า 5 ยังมีข้อความต้นฉบับหลงเหลือระดับรุนแรง 1 จุด"`).
+   - Verification: `npm run typecheck` (0 errors), `npx eslint --max-warnings=0` on all 10 files (0 errors, 0 warnings), Vitest **9 files / 67 passed** (`pageReadiness.test.tsx`, `reviewGate.test.ts`, `reviewGate.g04.test.ts`, `workspaceExportEligibility.test.tsx`, `PageFilmstrip*.test.tsx`, `WorkspaceBottomStripHost.test.tsx`, `useWorkspaceController.test.tsx`, `useExportOrchestrator.test.tsx`).
+
+3) **ข้อ 3: Non-Blocking QA Panel, Filmstrip Delete Zone & Read-Only Page Flip Status**
+   - `components/cleaning/RemnantReviewPanel.tsx` & `RemnantCandidateCard.tsx`: Auto-collapses when switching pages (`sourceUrl` change), compacts width to `340px`, groups and orders findings by severity first (`รุนแรงต้องแก้` → `ควรตรวจสอบ` → `ผ่านแล้ว`), and collapses technical/pixel coordinates inside `<details>`.
+   - `components/workspace/PageViewer.tsx`: Reserves non-overlapping side space (`lg:pr-[356px]` / `lg:pl-[356px]`) and shifts Prev/Next arrows at `lg:` + `2xl:` when the QA panel is open; keeps full page visible when highlighting a clicked candidate.
+   - `components/workspace/PageFilmstrip.tsx`: Moved the per-page delete button into a dedicated non-overlapping row outside the thumbnail click/drag button.
+   - `lib/translation/types.ts`, `hooks/useTranslationSessionPersistence.ts`, `components/workspace/header/types.ts`, `components/workspace/header/HeaderSaveStatus.tsx`: Read-only page flips no longer trigger `"กำลังบันทึก..."`; quietly persist view position and display `"จำตำแหน่งหน้าแล้ว"`.
+   - Verification: `npm run typecheck` (0 errors), `npx eslint --max-warnings=0` on all 9 files (0 errors, 0 warnings), Vitest **9 files / 54 passed** (`nonBlockingReviewUx.test.tsx`, `RemnantReviewPanel.test.tsx`, `RemnantReviewPanel.docking.test.tsx`, `pageViewer.test.tsx`, `PageFilmstrip*.test.tsx`, `useTranslationSessionPersistence.unloadGuard.test.tsx`, `useTranslation.monotonicAutosave.test.tsx`, `useTranslation.canvasMutationExport.test.tsx`).
+
 ## OCR 4-Point False-Positive & Mask-Bleed Refinement — 2026-12-18
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

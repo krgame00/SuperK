@@ -3,7 +3,7 @@ import type { CleaningMode } from "@/lib/cleaning/types";
 import type { DiagnosticDetail } from "@/lib/translation/diagnostics";
 import type { TranslationReview } from "@/lib/translation/qualityReview";
 
-export type SaveStatus = "idle" | "saving" | "saved" | "error";
+export type SaveStatus = "idle" | "saving" | "saved" | "position_saved" | "error";
 export type TranslationWorkflowPhase = "cleaning" | "translating";
 
 export interface BatchPageFailure {

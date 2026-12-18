@@ -34,6 +34,16 @@ export function HeaderSaveStatus({
                 <span className="hidden xl:inline">บันทึกแล้ว</span>
               </span>
             )}
+            {saveStatus === "position_saved" && (
+              <span
+                data-testid="save-status-position-only"
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] text-muted font-medium bg-surface/50 border border-border/50 rounded-full select-none"
+                title="จำเฉพาะตำแหน่งหน้าปัจจุบัน (ยังไม่มีการแก้ข้อมูล)"
+              >
+                <Check className="w-3 h-3 text-muted" />
+                <span className="hidden xl:inline">จำตำแหน่งหน้าแล้ว</span>
+              </span>
+            )}
             {saveStatus === "error" && (
               <div
                 className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] text-amber-500 dark:text-amber-400 font-medium bg-amber-500/10 border border-amber-500/30 rounded-full shadow-xs"

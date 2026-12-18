@@ -207,14 +207,14 @@ export function PageFilmstrip({
         id="page-filmstrip"
         ref={thumbnailContainerRef}
         onWheel={handleThumbnailWheel}
-        className="flex h-20 w-full max-w-full min-w-0 touch-pan-x items-center gap-3 overflow-x-auto overscroll-x-contain px-4 sm:h-22 [scrollbar-width:thin]"
+        className="flex h-24 w-full max-w-full min-w-0 touch-pan-x items-center gap-3 overflow-x-auto overscroll-x-contain px-4 sm:h-28 [scrollbar-width:thin]"
       >
         {pages.map((page, i) => {
           const isSelected = i === currentPage;
           return (
             <div
               key={i}
-              className={`group relative flex-shrink-0 ${
+              className={`group relative flex flex-col items-center gap-1 flex-shrink-0 ${
                 dragOverIndex === i && dragIndex !== i
                   ? dragPosition === "left"
                     ? "before:absolute before:-left-1.5 before:inset-y-1 before:z-20 before:w-0.5 before:rounded-full before:bg-primary"
@@ -394,33 +394,23 @@ export function PageFilmstrip({
                 </span>
               </button>
 
-              {/* Remove Page Button */}
-              <button
-                type="button"
-                aria-label={`ลบหน้า ${i + 1}: ${page.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDeletePage(i);
-                }}
-                className="absolute -top-1.5 -right-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-background bg-red-600 text-white opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none shadow-sm"
-                title="Remove image"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
+              {/* Dedicated non-overlapping delete zone below the thumbnail click/drag area */}
+              <div className="flex h-4 w-full items-center justify-center">
+                <button
+                  type="button"
+                  data-testid={`page-delete-btn-${i}`}
+                  aria-label={`ลบหน้า ${i + 1}: ${page.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeletePage(i);
+                  }}
+                  className="inline-flex h-4 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium text-muted opacity-0 transition-opacity duration-150 hover:bg-red-600/20 hover:text-red-400 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400 motion-reduce:transition-none cursor-pointer"
+                  title={`ลบหน้า ${i + 1}`}
                 >
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
+                  <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />
+                  <span>ลบ</span>
+                </button>
+              </div>
             </div>
           );
         })}

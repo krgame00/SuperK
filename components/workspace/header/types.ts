@@ -5,6 +5,7 @@ import type { PageExportSource } from "@/lib/export/pageSource";
 import type { WorkspacePrimaryActionState } from "@/lib/workspacePrimaryAction";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
+import type { SaveStatus } from "@/lib/translation/types";
 
 export interface WorkspaceHeaderHostProps {
   isFocusMode: boolean;
@@ -16,7 +17,7 @@ export interface WorkspaceHeaderHostProps {
   }>;
   currentPage: number;
   currentPageUrl?: string;
-  saveStatus: "idle" | "saving" | "saved" | "error";
+  saveStatus: SaveStatus;
   saveError?: string | null;
   onRetrySaveSession: () => void | Promise<void>;
 
