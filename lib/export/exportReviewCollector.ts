@@ -67,6 +67,7 @@ export function collectExportReviewPagesData({
     confirmedMissingTranslations,
     {
       allowUnreviewedExport,
+      requireTranslationForTranslatedExport: true,
       targetIdentities: pageTargetCache,
       sourceRevisions: new Map(snapshotPages.map((page) => [page.url, getPageSourceRevision?.(page.url)])),
       backgroundInspections: new Map(

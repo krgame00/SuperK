@@ -27,6 +27,12 @@ export interface PageReviewInfo {
   backgroundBlocked: boolean;
   /** True when at least one blocker above exists: page confirmation can never clear these. */
   hasHardBlockers: boolean;
+  /** True when export mode is "translated" ("พร้อมคำแปล") but the page has zero active translated bubbles. */
+  hasNoTranslation?: boolean;
+  /** Number of unresolved high-severity original-text remnants still on the cleaned background. */
+  severeRemnantCount?: number;
+  /** Human-readable Thai reasons explaining why this page is blocked or needs review. */
+  humanReadableReasons?: string[];
 }
 
 function missingRegions(cleaning?: PageCleaningResult | null, bubbles?: TranslatedBubble[] | null): number[][] {
@@ -174,6 +180,8 @@ export interface PageEligibilityGateOptions {
   sourceRevisions?: Map<string, string | undefined>;
   /** Background-remnant inspection per page URL, produced by the R01 evidence pipeline. */
   backgroundInspections?: Map<string, BackgroundInspectionResult>;
+  /** When true, pages in "translated" export mode with zero active translated bubbles are flagged with a human-readable Thai reason. */
+  requireTranslationForTranslatedExport?: boolean;
 }
 
 /**
@@ -209,10 +217,28 @@ export function getUnconfirmedPages(
     const cleaning = cleaningResultsByPage.get(page.url);
     const bubbles = source === "translated" ? bubblesByPage.get(page.url) : undefined;
 
+    const activeTranslatedCount = (bubbles ?? []).filter(
+      (bubble) =>
+        !bubble.deleted &&
+        (bubble.t || bubble.translated || bubble.translated_text || "").trim().length > 0,
+    ).length;
+    const hasNoTranslation =
+      Boolean(options?.requireTranslationForTranslatedExport) &&
+      source === "translated" &&
+      activeTranslatedCount === 0;
+    const bgInspection = options?.backgroundInspections?.get(page.url);
+    const severeRemnantCount = bgInspection
+      ? bgInspection.candidates.filter(
+          (candidate) =>
+            candidate.state === "suspected-remnant" ||
+            candidate.state === "unchanged-candidate",
+        ).length + (bgInspection.truncated ? 1 : 0)
+      : 0;
+
     const blockers = getPageOutputBlockers(
       bubbles,
       options?.targetIdentities?.get(page.url),
-      options?.backgroundInspections?.get(page.url),
+      bgInspection,
       options?.sourceRevisions?.get(page.url),
     );
     blockers.backgroundBlocked ||= !cleaning?.cleanUrl;
@@ -225,12 +251,48 @@ export function getUnconfirmedPages(
     const signature = source === "translated" ? missingTranslationSignature(cleaning, bubbles) : "clean";
     const hasSemanticReview = (bubbles ?? []).some(needsQualityReview);
 
-    if (hasHardBlockers || hasUncertainCleaning || hasUncertainTranslation || missing.length > 0) {
+    if (
+      hasHardBlockers ||
+      hasUncertainCleaning ||
+      hasUncertainTranslation ||
+      missing.length > 0 ||
+      hasNoTranslation
+    ) {
       // Hard blockers can never be confirmed away; the signature-bound
       // confirmation only covers omissions and low-confidence warnings.
       const isConfirmed = !hasHardBlockers && confirmedPages.has(page.url) && ((missing.length === 0 && !hasSemanticReview) ||
         confirmedMissingTranslations?.get(page.url) === signature);
       if (!isConfirmed) {
+        const pageNumber = idx + 1;
+        const humanReadableReasons: string[] = [];
+        if (hasNoTranslation) {
+          humanReadableReasons.push(`หน้า ${pageNumber} ยังไม่มีคำแปล`);
+        }
+        if (severeRemnantCount > 0) {
+          humanReadableReasons.push(
+            `หน้า ${pageNumber} ยังมีข้อความต้นฉบับหลงเหลือระดับรุนแรง ${severeRemnantCount} จุด`,
+          );
+        } else if (blockers.backgroundBlocked && !cleaning?.cleanUrl) {
+          humanReadableReasons.push(`หน้า ${pageNumber} ยังไม่ได้คลีนภาพ`);
+        } else if (blockers.backgroundBlocked) {
+          humanReadableReasons.push(`หน้า ${pageNumber} พบร่องรอยข้อความต้นฉบับที่ต้องตรวจในพื้นหลัง`);
+        }
+        if (blockers.scriptIssueCount > 0) {
+          humanReadableReasons.push(
+            `หน้า ${pageNumber} มีตัวอักษรภาษาอื่นปน ${blockers.scriptIssueCount} จุด`,
+          );
+        }
+        if (missing.length > 0 && !hasNoTranslation) {
+          humanReadableReasons.push(
+            `หน้า ${pageNumber} ยังไม่มีคำแปล ${missing.length} บริเวณ`,
+          );
+        }
+        if (hasUncertainCleaning) {
+          humanReadableReasons.push(`หน้า ${pageNumber} มีจุดคลีนที่ควรตรวจสอบ`);
+        }
+        if (hasUncertainTranslation) {
+          humanReadableReasons.push(`หน้า ${pageNumber} มีคำแปลที่ควรตรวจสอบ`);
+        }
         unconfirmed.push({
           pageIndex: idx,
           pageUrl: page.url,
@@ -245,6 +307,9 @@ export function getUnconfirmedPages(
           targetUnconfirmed: blockers.targetUnconfirmed,
           backgroundBlocked: blockers.backgroundBlocked,
           hasHardBlockers,
+          hasNoTranslation,
+          severeRemnantCount,
+          humanReadableReasons,
         });
       }
     }

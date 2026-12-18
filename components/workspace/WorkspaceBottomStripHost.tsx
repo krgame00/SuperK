@@ -3,6 +3,7 @@
 import { type ChangeEvent, type ReactElement } from "react";
 import { PageFilmstrip } from "@/components/workspace/PageFilmstrip";
 import { DuplicatePagesModal } from "@/components/workspace/DuplicatePagesModal";
+import { BookReadinessSummaryModal } from "@/components/workspace/BookReadinessSummaryModal";
 import { RemnantReviewPanel } from "@/components/cleaning/RemnantReviewPanel";
 import type {
   PageTranslationFailure,
@@ -19,6 +20,7 @@ import type {
   DuplicatePageGroup,
   PageDuplicateInfo,
 } from "@/lib/workspace/duplicateImageDetector";
+import type { BookReadinessSummary } from "@/lib/workspace/pageReadiness";
 
 export interface WorkspaceBottomStripHostProps {
   // PageFilmstrip props
@@ -72,6 +74,11 @@ export interface WorkspaceBottomStripHostProps {
   onShareDuplicateTranslation?: (canonicalIndex: number, duplicateIndex: number) => void;
   onSeparateDuplicateTranslation?: (duplicateIndex: number) => void;
   onDeleteDuplicatePage?: (duplicateIndex: number) => void;
+  // Per-page readiness summary props
+  readinessSummary?: BookReadinessSummary;
+  isReadinessModalOpen?: boolean;
+  onOpenReadinessModal?: () => void;
+  onCloseReadinessModal?: () => void;
 }
 
 export function WorkspaceBottomStripHost({
@@ -111,6 +118,10 @@ export function WorkspaceBottomStripHost({
   onShareDuplicateTranslation,
   onSeparateDuplicateTranslation,
   onDeleteDuplicatePage,
+  readinessSummary,
+  isReadinessModalOpen,
+  onOpenReadinessModal,
+  onCloseReadinessModal,
 }: WorkspaceBottomStripHostProps): ReactElement {
   const activePage = pages[currentPage];
 
@@ -132,7 +143,18 @@ export function WorkspaceBottomStripHost({
         pageTranslationSuccesses={pageTranslationSuccesses}
         duplicateInfoByIndex={duplicateInfoByIndex}
         onOpenDuplicateModal={onOpenDuplicateModal}
+        readinessSummary={readinessSummary}
+        onOpenReadinessModal={onOpenReadinessModal}
       />
+
+      {readinessSummary && onCloseReadinessModal && (
+        <BookReadinessSummaryModal
+          isOpen={Boolean(isReadinessModalOpen)}
+          summary={readinessSummary}
+          onClose={onCloseReadinessModal}
+          onJumpToPage={onSelectPage}
+        />
+      )}
 
       {duplicateGroups && duplicateInfoByIndex && onCloseDuplicateModal && onShareDuplicateTranslation && onSeparateDuplicateTranslation && onDeleteDuplicatePage && (
         <DuplicatePagesModal

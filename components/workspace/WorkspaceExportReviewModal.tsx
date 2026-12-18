@@ -86,6 +86,22 @@ export function WorkspaceExportReviewModal({
                   ({p.pageName})
                 </span>
                 <div className="flex flex-wrap items-center gap-1">
+                  {p.hasNoTranslation && (
+                    <span
+                      data-testid={`export-no-translation-${p.pageIndex}`}
+                      className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-medium"
+                    >
+                      หน้า {p.pageIndex + 1} ยังไม่มีคำแปล
+                    </span>
+                  )}
+                  {(p.severeRemnantCount ?? 0) > 0 && (
+                    <span
+                      data-testid={`export-severe-remnant-${p.pageIndex}`}
+                      className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-medium"
+                    >
+                      ข้อความต้นฉบับหลงเหลือระดับรุนแรง {p.severeRemnantCount} จุด
+                    </span>
+                  )}
                   {p.scriptIssueCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-medium">
                       ตัวอักษรภาษาอื่นปน {p.scriptIssueCount} จุด (ยืนยันผ่านไม่ได้)
@@ -101,12 +117,14 @@ export function WorkspaceExportReviewModal({
                       ยังไม่ยืนยันภาษาของหน้า
                     </span>
                   )}
-                  {p.backgroundBlocked && (
+                  {p.backgroundBlocked && !(p.severeRemnantCount ?? 0) && (
                     <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-medium">
-                      พบร่องรอยต้องตรวจในภาพพื้นหลัง
+                      {cleaningResultsByPage.get(p.pageUrl)?.cleanUrl
+                        ? "พบร่องรอยต้องตรวจในภาพพื้นหลัง"
+                        : `หน้า ${p.pageIndex + 1} ยังไม่ได้คลีนภาพ`}
                     </span>
                   )}
-                  {p.missingTranslationCount > 0 && (
+                  {p.missingTranslationCount > 0 && !p.hasNoTranslation && (
                     <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-500 text-[10px] font-medium">
                       ยังไม่มีคำแปล {p.missingTranslationCount} บริเวณ
                     </span>

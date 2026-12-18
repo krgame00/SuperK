@@ -14,6 +14,7 @@ import type { useTranslationWorkspaceCoordinator } from "@/hooks/useTranslationW
 import type { useWorkspaceCanvasCallbacks } from "@/hooks/useWorkspaceCanvasCallbacks";
 import type { useWorkspaceRemnantActions } from "@/hooks/useWorkspaceRemnantActions";
 import type { useDuplicatePageManager } from "@/hooks/useDuplicatePageManager";
+import type { BookReadinessSummary } from "@/lib/workspace/pageReadiness";
 import { resolveTextSizePointsForPage } from "@/lib/workspace/workspaceCanvasActions";
 import { doesPageRequireReview } from "@/lib/export/reviewGate";
 import { AUTO_MODEL_PREFERENCE } from "@/lib/translation/modelPreference";
@@ -278,6 +279,10 @@ export interface BuildWorkspaceBottomStripPropsInput {
   textActions: WorkspaceTextActionsState;
   remnantActions: WorkspaceRemnantActionsState;
   duplicateManager?: WorkspaceDuplicateManagerState;
+  readinessSummary?: BookReadinessSummary;
+  isReadinessModalOpen?: boolean;
+  onOpenReadinessModal?: () => void;
+  onCloseReadinessModal?: () => void;
   isInspectorOpen: boolean;
 }
 
@@ -290,6 +295,10 @@ export function buildWorkspaceBottomStripProps({
   textActions,
   remnantActions,
   duplicateManager,
+  readinessSummary,
+  isReadinessModalOpen,
+  onOpenReadinessModal,
+  onCloseReadinessModal,
   isInspectorOpen,
 }: BuildWorkspaceBottomStripPropsInput): WorkspaceBottomStripHostProps {
   const currentPageUrl = textActions.currentPageUrl;
@@ -317,6 +326,10 @@ export function buildWorkspaceBottomStripProps({
     onShareDuplicateTranslation: duplicateManager?.handleShareTranslation,
     onSeparateDuplicateTranslation: duplicateManager?.handleSeparateTranslation,
     onDeleteDuplicatePage: duplicateManager?.handleDeleteDuplicatePage,
+    readinessSummary,
+    isReadinessModalOpen,
+    onOpenReadinessModal,
+    onCloseReadinessModal,
     currentCleaningResult: cleaning.currentCleaningResult,
     currentPageUrl,
     canConfirmHumanInspection: activePage

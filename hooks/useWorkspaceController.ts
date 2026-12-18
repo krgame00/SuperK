@@ -22,6 +22,7 @@ import { useTranslationWorkspaceCoordinator } from "@/hooks/useTranslationWorksp
 import { useWorkspaceShortcuts } from "@/hooks/useWorkspaceShortcuts";
 import { useWorkspaceRemnantActions } from "@/hooks/useWorkspaceRemnantActions";
 import { useDuplicatePageManager } from "@/hooks/useDuplicatePageManager";
+import { computeBookReadinessSummary } from "@/lib/workspace/pageReadiness";
 import { modelPreferenceToString } from "@/lib/translation/modelPreference";
 import { useWorkspaceCanvasCallbacks } from "@/hooks/useWorkspaceCanvasCallbacks";
 import {
@@ -281,6 +282,31 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     onDeletePage: doc.handleDeletePage,
   });
 
+  const [isReadinessModalOpen, setIsReadinessModalOpen] = useState(false);
+  const readinessSummary = useMemo(() => {
+    void translation.translationCacheRevision;
+    void cleaning.cleaningCacheRevision;
+    return computeBookReadinessSummary({
+      pages: doc.pages,
+      bubbleCache: translation.bubbleCacheRef?.current ?? new Map(),
+      cleaningResultsByPage: cleaning.cleaningResultsByPage,
+      confirmedPages: doc.confirmedPages,
+      pageTranslationFailures: translation.pageTranslationFailures,
+      getRemnantInspection: (pageUrl) =>
+        cleaning.getCurrentRemnantReview?.(
+          pageUrl,
+          cleaning.getExpectedRemnantEvidence(pageUrl),
+        )?.inspection,
+    });
+  }, [
+    doc.pages,
+    doc.confirmedPages,
+    translation.bubbleCacheRef,
+    translation.translationCacheRevision,
+    translation.pageTranslationFailures,
+    cleaning,
+  ]);
+
   const effectiveFailureGroups = useMemo(
     () =>
       resolveEffectiveFailureGroups(
@@ -331,6 +357,10 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     textActions,
     remnantActions,
     duplicateManager,
+    readinessSummary,
+    isReadinessModalOpen,
+    onOpenReadinessModal: () => setIsReadinessModalOpen(true),
+    onCloseReadinessModal: () => setIsReadinessModalOpen(false),
     isInspectorOpen,
   });
 

@@ -8,13 +8,17 @@ import {
   type ReactElement,
   type WheelEvent,
 } from "react";
-import { Check, ChevronDown, ChevronUp, Copy, Trash2, Upload } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, ChevronUp, Circle, ClipboardCheck, Copy, Sparkles, Trash2, Upload } from "lucide-react";
 import { generateThumbnail } from "@/lib/thumbnail";
 import type {
   PageTranslationFailure,
   PageTranslationSuccess,
 } from "@/hooks/useTranslation";
 import type { PageDuplicateInfo } from "@/lib/workspace/duplicateImageDetector";
+import {
+  PAGE_READINESS_META,
+  type BookReadinessSummary,
+} from "@/lib/workspace/pageReadiness";
 
 export interface WorkspacePageItem {
   url: string;
@@ -36,6 +40,8 @@ export interface PageFilmstripProps {
   pageTranslationSuccesses?: Record<string, PageTranslationSuccess>;
   duplicateInfoByIndex?: Record<number, PageDuplicateInfo>;
   onOpenDuplicateModal?: () => void;
+  readinessSummary?: BookReadinessSummary;
+  onOpenReadinessModal?: () => void;
 }
 
 export function PageFilmstrip({
@@ -53,6 +59,8 @@ export function PageFilmstrip({
   pageTranslationSuccesses,
   duplicateInfoByIndex,
   onOpenDuplicateModal,
+  readinessSummary,
+  onOpenReadinessModal,
 }: PageFilmstripProps): ReactElement | null {
   const thumbnailContainerRef = useRef<HTMLDivElement>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -139,6 +147,24 @@ export function PageFilmstrip({
           <span className="text-[11px] font-medium text-muted">
             หน้า {currentPage + 1} / {pages.length}
           </span>
+          {readinessSummary && readinessSummary.totalPages > 0 && (
+            <button
+              type="button"
+              data-testid="filmstrip-readiness-summary"
+              onClick={onOpenReadinessModal}
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                readinessSummary.counts.ready === readinessSummary.totalPages
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                  : "border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25"
+              }`}
+              title={`พร้อมส่งออก ${readinessSummary.counts.ready}/${readinessSummary.totalPages} หน้า · กดดูสรุปทั้งเล่ม`}
+            >
+              <ClipboardCheck className="h-3 w-3" aria-hidden="true" />
+              <span>
+                พร้อม {readinessSummary.counts.ready}/{readinessSummary.totalPages}
+              </span>
+            </button>
+          )}
           {duplicateInfoByIndex && Object.keys(duplicateInfoByIndex).length > 0 && (
             <button
               type="button"
@@ -293,10 +319,29 @@ export function PageFilmstrip({
                   </span>
                 )}
 
-                {/* Translated Badge (per-page status, checklist P2-3). Sits
-                    top-left normally; moves top-right on the selected page
-                    where the selection check already occupies top-left. */}
-                {pageTranslationSuccesses?.[page.url] &&
+                {/* Per-page Readiness Status Badge (4-level derived status) */}
+                {readinessSummary?.byIndex[i] && !pageTranslationFailures?.[page.url] && (() => {
+                  const readiness = readinessSummary.byIndex[i];
+                  const meta = PAGE_READINESS_META[readiness.status];
+                  return (
+                    <span
+                      data-testid={`page-readiness-badge-${i}`}
+                      data-readiness-status={readiness.status}
+                      className={`absolute top-1 ${isSelected ? "right-1" : "left-1"} flex h-4 w-4 items-center justify-center rounded-full shadow-xs ${meta.badgeClassName}`}
+                      title={`${readiness.label} — ${readiness.pendingSummary}`}
+                      aria-label={`หน้า ${i + 1}: ${readiness.label}`}
+                    >
+                      {readiness.status === "ready" && <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden="true" />}
+                      {readiness.status === "cleaned_pending_review" && <AlertCircle className="h-2.5 w-2.5 stroke-[2.5]" aria-hidden="true" />}
+                      {readiness.status === "translated_uncleaned" && <Sparkles className="h-2.5 w-2.5 stroke-[2.5]" aria-hidden="true" />}
+                      {readiness.status === "untranslated" && <Circle className="h-2 w-2 stroke-[2.5]" aria-hidden="true" />}
+                    </span>
+                  );
+                })()}
+
+                {/* Translated Badge (per-page status, checklist P2-3). Kept when readinessSummary is not passed. */}
+                {!readinessSummary &&
+                  pageTranslationSuccesses?.[page.url] &&
                   !pageTranslationFailures?.[page.url] && (
                     <span
                       data-testid={`page-translated-badge-${i}`}
