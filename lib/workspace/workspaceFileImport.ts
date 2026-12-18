@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { blobToDataUrl } from "@/lib/projectStore";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
+import { computeBlobImageHash } from "@/lib/workspace/duplicateImageDetector";
 import type { WorkspaceExportPage } from "@/lib/export/types";
 
 export interface ImportedWorkspacePage {
@@ -8,6 +9,7 @@ export interface ImportedWorkspacePage {
   url: string;
   name: string;
   originUrl?: string;
+  imageHash?: string;
 }
 
 export interface ImportWorkspaceFilesOptions {
@@ -158,6 +160,7 @@ export async function importWorkspaceFiles({
                   : "image/jpeg";
           const rawBlob = await zipFile.async("blob");
           const blob = new Blob([rawBlob], { type: mimeType });
+          const imageHash = await computeBlobImageHash(blob);
           const pageId = `page_zip_${Date.now()}_${fileIdx}_${zIdx}`;
           pageBlobStore.set(pageId, blob, mimeType);
           const durableUrl =
@@ -167,6 +170,7 @@ export async function importWorkspaceFiles({
             id: pageId,
             url: durableUrl,
             name: zipFile.name,
+            imageHash,
           });
         }
       } catch (e) {
@@ -207,6 +211,7 @@ export async function importWorkspaceFiles({
             canvas.toBlob((b) => resolve(b), "image/jpeg", 0.95);
           });
           if (!blob) continue;
+          const imageHash = await computeBlobImageHash(blob);
           const pageId = `page_pdf_${Date.now()}_${fileIdx}_${i}`;
           pageBlobStore.set(pageId, blob, "image/jpeg");
           const durableUrl =
@@ -216,6 +221,7 @@ export async function importWorkspaceFiles({
             id: pageId,
             url: durableUrl,
             name: `${file.name.replace(".pdf", "")}_page${i}.jpg`,
+            imageHash,
           });
         }
       } catch (e) {
@@ -243,12 +249,13 @@ export async function importWorkspaceFiles({
         file.type === resolvedMime
           ? file
           : new Blob([file], { type: resolvedMime });
+      const imageHash = await computeBlobImageHash(typedBlob);
       const pageId = `page_img_${Date.now()}_${fileIdx}`;
       pageBlobStore.set(pageId, typedBlob, resolvedMime);
       const durableUrl =
         pageBlobStore.getOrCreateObjectUrl(pageId) ??
         (await blobToDataUrl(typedBlob));
-      newPages.push({ id: pageId, url: durableUrl, name: file.name });
+      newPages.push({ id: pageId, url: durableUrl, name: file.name, imageHash });
     }
   }
 

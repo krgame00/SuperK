@@ -30,6 +30,9 @@ export interface PortableProjectBundle {
     readerImageUrl?: string;
     exportSource?: PageExportSource;
     sourceFingerprint?: string;
+    imageHash?: string;
+    duplicatePolicy?: "shared" | "independent";
+    duplicateOfPageId?: string;
   }>;
   bubbleCache: [string, TranslatedBubble[]][];
   pageTargetCache: [string, PageTargetIdentity][];

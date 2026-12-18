@@ -55,7 +55,19 @@ export interface StoredSourceAsset {
 export interface SessionData {
   id: string;
   schemaVersion?: number;
-  pages: { id?: string; url: string; name: string; originUrl?: string; readerImageUrl?: string; exportSource?: PageExportSource; sourceAssetId?: string; sourceFingerprint?: string }[];
+  pages: {
+    id?: string;
+    url: string;
+    name: string;
+    originUrl?: string;
+    readerImageUrl?: string;
+    exportSource?: PageExportSource;
+    sourceAssetId?: string;
+    sourceFingerprint?: string;
+    imageHash?: string;
+    duplicatePolicy?: "shared" | "independent";
+    duplicateOfPageId?: string;
+  }[];
   currentPage: number;
   bubbleCache: [string, TranslatedBubble[]][];
   /** Keys are stable page IDs, restored to current source URLs on load. */

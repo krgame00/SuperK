@@ -26,6 +26,9 @@ export interface ProjectSessionPage {
   exportSource?: PageExportSource;
   unrecoverableSource?: boolean;
   sourceFingerprint?: string;
+  imageHash?: string;
+  duplicatePolicy?: "shared" | "independent";
+  duplicateOfPageId?: string;
 }
 
 export interface LoadedProjectSession {
@@ -112,6 +115,9 @@ export const loadProjectSession = async (): Promise<LoadedProjectSession | null>
         exportSource: normalizePageExportSource(page.exportSource),
         unrecoverableSource,
         sourceFingerprint: page.sourceFingerprint,
+        imageHash: page.imageHash,
+        duplicatePolicy: page.duplicatePolicy,
+        duplicateOfPageId: page.duplicateOfPageId,
       });
       pageUrlById.set(id, url);
     }

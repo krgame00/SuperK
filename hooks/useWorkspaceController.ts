@@ -21,6 +21,7 @@ import { useWorkspaceTextActions } from "@/hooks/useWorkspaceTextActions";
 import { useTranslationWorkspaceCoordinator } from "@/hooks/useTranslationWorkspaceCoordinator";
 import { useWorkspaceShortcuts } from "@/hooks/useWorkspaceShortcuts";
 import { useWorkspaceRemnantActions } from "@/hooks/useWorkspaceRemnantActions";
+import { useDuplicatePageManager } from "@/hooks/useDuplicatePageManager";
 import { modelPreferenceToString } from "@/lib/translation/modelPreference";
 import { useWorkspaceCanvasCallbacks } from "@/hooks/useWorkspaceCanvasCallbacks";
 import {
@@ -266,6 +267,20 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     unconfirmArtworkCandidate: cleaning.unconfirmArtworkCandidate,
   });
 
+  const duplicateManager = useDuplicatePageManager({
+    pages: doc.pages,
+    setPages: doc.setPages,
+    currentPage: doc.currentPage,
+    bubbleCacheRef: translation.bubbleCacheRef,
+    translationCacheRevision: translation.translationCacheRevision,
+    setActiveBubbles: translation.setActiveBubbles,
+    onPageBubblesSynced: (targetUrl) => {
+      translation.markPageDirty(targetUrl);
+      dirtyExportPagesRef.current.add(targetUrl);
+    },
+    onDeletePage: doc.handleDeletePage,
+  });
+
   const effectiveFailureGroups = useMemo(
     () =>
       resolveEffectiveFailureGroups(
@@ -315,6 +330,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     translation,
     textActions,
     remnantActions,
+    duplicateManager,
     isInspectorOpen,
   });
 

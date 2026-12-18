@@ -22,7 +22,7 @@ import { CURRENT_SESSION_SCHEMA_VERSION } from "./projectStoreMigrations";
 
 export const saveProjectSession = async (
   data: {
-    pages: { id?: string; url: string; name: string; originUrl?: string; readerImageUrl?: string; exportSource?: PageExportSource; sourceFingerprint?: string }[];
+    pages: { id?: string; url: string; name: string; originUrl?: string; readerImageUrl?: string; exportSource?: PageExportSource; sourceFingerprint?: string; imageHash?: string; duplicatePolicy?: "shared" | "independent"; duplicateOfPageId?: string }[];
     currentPage: number;
     bubbleCache: Map<string, TranslatedBubble[]>;
     pageTargetCache?: Map<string, PageTargetIdentity>;
@@ -95,6 +95,9 @@ export const saveProjectSession = async (
           readerImageUrl: page.readerImageUrl,
           exportSource: normalizePageExportSource(page.exportSource),
           sourceFingerprint: page.sourceFingerprint,
+          imageHash: page.imageHash,
+          duplicatePolicy: page.duplicatePolicy,
+          duplicateOfPageId: page.duplicateOfPageId,
           sourceAssetId,
         });
       } else {

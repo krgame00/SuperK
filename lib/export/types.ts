@@ -11,4 +11,7 @@ export type WorkspaceExportPage = {
   exportSource?: PageExportSource;
   exportExcluded?: boolean;
   sourceFingerprint?: string;
+  imageHash?: string;
+  duplicatePolicy?: "shared" | "independent";
+  duplicateOfPageId?: string;
 };

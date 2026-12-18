@@ -88,6 +88,9 @@ export const exportPortableProjectBundle = async (): Promise<PortableProjectBund
       readerImageUrl: page.readerImageUrl,
       exportSource: page.exportSource,
       sourceFingerprint: page.sourceFingerprint,
+      imageHash: page.imageHash,
+      duplicatePolicy: page.duplicatePolicy,
+      duplicateOfPageId: page.duplicateOfPageId,
     });
   }
 

@@ -13,6 +13,7 @@ import type { useWorkspaceTextActions } from "@/hooks/useWorkspaceTextActions";
 import type { useTranslationWorkspaceCoordinator } from "@/hooks/useTranslationWorkspaceCoordinator";
 import type { useWorkspaceCanvasCallbacks } from "@/hooks/useWorkspaceCanvasCallbacks";
 import type { useWorkspaceRemnantActions } from "@/hooks/useWorkspaceRemnantActions";
+import type { useDuplicatePageManager } from "@/hooks/useDuplicatePageManager";
 import { resolveTextSizePointsForPage } from "@/lib/workspace/workspaceCanvasActions";
 import { doesPageRequireReview } from "@/lib/export/reviewGate";
 import { AUTO_MODEL_PREFERENCE } from "@/lib/translation/modelPreference";
@@ -28,6 +29,7 @@ export type WorkspaceTextActionsState = ReturnType<typeof useWorkspaceTextAction
 export type WorkspaceCoordinatorState = ReturnType<typeof useTranslationWorkspaceCoordinator>;
 export type WorkspaceCanvasCallbacksState = ReturnType<typeof useWorkspaceCanvasCallbacks>;
 export type WorkspaceRemnantActionsState = ReturnType<typeof useWorkspaceRemnantActions>;
+export type WorkspaceDuplicateManagerState = ReturnType<typeof useDuplicatePageManager>;
 
 export interface BuildWorkspaceHeaderPropsInput {
   doc: WorkspaceDocumentState;
@@ -275,6 +277,7 @@ export interface BuildWorkspaceBottomStripPropsInput {
   translation: WorkspaceTranslationState;
   textActions: WorkspaceTextActionsState;
   remnantActions: WorkspaceRemnantActionsState;
+  duplicateManager?: WorkspaceDuplicateManagerState;
   isInspectorOpen: boolean;
 }
 
@@ -286,6 +289,7 @@ export function buildWorkspaceBottomStripProps({
   translation,
   textActions,
   remnantActions,
+  duplicateManager,
   isInspectorOpen,
 }: BuildWorkspaceBottomStripPropsInput): WorkspaceBottomStripHostProps {
   const currentPageUrl = textActions.currentPageUrl;
@@ -305,6 +309,14 @@ export function buildWorkspaceBottomStripProps({
     pageTranslationFailures: translation.pageTranslationFailures,
     pageTranslationSuccesses: translation.pageTranslationSuccesses,
     onTranslateCurrentPage: () => void translation.handleTranslate(),
+    duplicateGroups: duplicateManager?.duplicateGroups,
+    duplicateInfoByIndex: duplicateManager?.duplicateInfoByIndex,
+    isDuplicateModalOpen: duplicateManager?.isDuplicateModalOpen,
+    onOpenDuplicateModal: duplicateManager?.openDuplicateModal,
+    onCloseDuplicateModal: duplicateManager?.closeDuplicateModal,
+    onShareDuplicateTranslation: duplicateManager?.handleShareTranslation,
+    onSeparateDuplicateTranslation: duplicateManager?.handleSeparateTranslation,
+    onDeleteDuplicatePage: duplicateManager?.handleDeleteDuplicatePage,
     currentCleaningResult: cleaning.currentCleaningResult,
     currentPageUrl,
     canConfirmHumanInspection: activePage

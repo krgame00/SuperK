@@ -8,12 +8,13 @@ import {
   type ReactElement,
   type WheelEvent,
 } from "react";
-import { Check, ChevronDown, ChevronUp, Trash2, Upload } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, Trash2, Upload } from "lucide-react";
 import { generateThumbnail } from "@/lib/thumbnail";
 import type {
   PageTranslationFailure,
   PageTranslationSuccess,
 } from "@/hooks/useTranslation";
+import type { PageDuplicateInfo } from "@/lib/workspace/duplicateImageDetector";
 
 export interface WorkspacePageItem {
   url: string;
@@ -33,6 +34,8 @@ export interface PageFilmstripProps {
   isFocusMode?: boolean;
   pageTranslationFailures?: Record<string, PageTranslationFailure>;
   pageTranslationSuccesses?: Record<string, PageTranslationSuccess>;
+  duplicateInfoByIndex?: Record<number, PageDuplicateInfo>;
+  onOpenDuplicateModal?: () => void;
 }
 
 export function PageFilmstrip({
@@ -48,6 +51,8 @@ export function PageFilmstrip({
   isFocusMode = false,
   pageTranslationFailures,
   pageTranslationSuccesses,
+  duplicateInfoByIndex,
+  onOpenDuplicateModal,
 }: PageFilmstripProps): ReactElement | null {
   const thumbnailContainerRef = useRef<HTMLDivElement>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -130,9 +135,25 @@ export function PageFilmstrip({
       }`}
     >
       <div className="flex h-9 w-full shrink-0 items-center justify-between border-b border-border/50 px-3 sm:px-4">
-        <span className="text-[11px] font-medium text-muted">
-          หน้า {currentPage + 1} / {pages.length}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-medium text-muted">
+            หน้า {currentPage + 1} / {pages.length}
+          </span>
+          {duplicateInfoByIndex && Object.keys(duplicateInfoByIndex).length > 0 && (
+            <button
+              type="button"
+              data-testid="filmstrip-duplicate-summary"
+              onClick={onOpenDuplicateModal}
+              className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/25"
+              title="พบภาพซ้ำในเล่ม — กดเพื่อจัดการ"
+            >
+              <Copy className="h-3 w-3" aria-hidden="true" />
+              <span>
+                ภาพซ้ำ {Object.values(duplicateInfoByIndex).filter((d) => !d.isCanonical).length} หน้า
+              </span>
+            </button>
+          )}
+        </div>
         <button
           type="button"
           aria-expanded={!isCollapsed}
@@ -296,6 +317,23 @@ export function PageFilmstrip({
                     aria-label={`การแปลหน้า ${i + 1} ล้มเหลว`}
                   >
                     !
+                  </span>
+                )}
+
+                {/* Duplicate Image Badge (visible immediately on thumbnail strip) */}
+                {duplicateInfoByIndex?.[i] && (
+                  <span
+                    data-testid={`page-duplicate-badge-${i}`}
+                    className={`absolute bottom-5 left-0.5 flex items-center gap-0.5 rounded px-1 py-0.25 text-[9px] font-bold shadow-xs ${duplicateInfoByIndex[i].hasTranslationDrift ? "bg-red-600 text-white" : "bg-amber-500 text-black"}`}
+                    title={
+                      duplicateInfoByIndex[i].hasTranslationDrift
+                        ? `ภาพซ้ำกับหน้า ${duplicateInfoByIndex[i].peerPageNumbers.join(", ")} (คำแปลเริ่มต่างกัน)`
+                        : `ภาพซ้ำกับหน้า ${duplicateInfoByIndex[i].peerPageNumbers.join(", ")}${duplicateInfoByIndex[i].policy === "shared" ? " · ใช้คำแปลร่วมกัน" : duplicateInfoByIndex[i].policy === "independent" ? " · แยกแปลอิสระ" : ""}`
+                    }
+                    aria-label={`หน้า ${i + 1} ภาพซ้ำกับหน้า ${duplicateInfoByIndex[i].peerPageNumbers.join(", ")}`}
+                  >
+                    <Copy className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span>ซ้ำ</span>
                   </span>
                 )}
 

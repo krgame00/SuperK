@@ -2,6 +2,7 @@
 
 import { type ChangeEvent, type ReactElement } from "react";
 import { PageFilmstrip } from "@/components/workspace/PageFilmstrip";
+import { DuplicatePagesModal } from "@/components/workspace/DuplicatePagesModal";
 import { RemnantReviewPanel } from "@/components/cleaning/RemnantReviewPanel";
 import type {
   PageTranslationFailure,
@@ -14,6 +15,10 @@ import type {
   BackgroundInspectionResult,
   RemnantCandidate,
 } from "@/lib/cleaning/backgroundRemnantInspection";
+import type {
+  DuplicatePageGroup,
+  PageDuplicateInfo,
+} from "@/lib/workspace/duplicateImageDetector";
 
 export interface WorkspaceBottomStripHostProps {
   // PageFilmstrip props
@@ -58,6 +63,15 @@ export interface WorkspaceBottomStripHostProps {
   pageTranslationFailures?: Record<string, PageTranslationFailure>;
   pageTranslationSuccesses?: Record<string, PageTranslationSuccess>;
   onTranslateCurrentPage?: () => void;
+  // Duplicate page detection & resolution props
+  duplicateGroups?: DuplicatePageGroup[];
+  duplicateInfoByIndex?: Record<number, PageDuplicateInfo>;
+  isDuplicateModalOpen?: boolean;
+  onOpenDuplicateModal?: () => void;
+  onCloseDuplicateModal?: () => void;
+  onShareDuplicateTranslation?: (canonicalIndex: number, duplicateIndex: number) => void;
+  onSeparateDuplicateTranslation?: (duplicateIndex: number) => void;
+  onDeleteDuplicatePage?: (duplicateIndex: number) => void;
 }
 
 export function WorkspaceBottomStripHost({
@@ -89,6 +103,14 @@ export function WorkspaceBottomStripHost({
   pageTranslationFailures,
   pageTranslationSuccesses,
   onTranslateCurrentPage,
+  duplicateGroups,
+  duplicateInfoByIndex,
+  isDuplicateModalOpen,
+  onOpenDuplicateModal,
+  onCloseDuplicateModal,
+  onShareDuplicateTranslation,
+  onSeparateDuplicateTranslation,
+  onDeleteDuplicatePage,
 }: WorkspaceBottomStripHostProps): ReactElement {
   const activePage = pages[currentPage];
 
@@ -108,7 +130,22 @@ export function WorkspaceBottomStripHost({
         isFocusMode={isFocusMode}
         pageTranslationFailures={pageTranslationFailures}
         pageTranslationSuccesses={pageTranslationSuccesses}
+        duplicateInfoByIndex={duplicateInfoByIndex}
+        onOpenDuplicateModal={onOpenDuplicateModal}
       />
+
+      {duplicateGroups && duplicateInfoByIndex && onCloseDuplicateModal && onShareDuplicateTranslation && onSeparateDuplicateTranslation && onDeleteDuplicatePage && (
+        <DuplicatePagesModal
+          isOpen={Boolean(isDuplicateModalOpen)}
+          groups={duplicateGroups}
+          duplicateInfoByIndex={duplicateInfoByIndex}
+          onClose={onCloseDuplicateModal}
+          onJumpToPage={onSelectPage}
+          onShareTranslation={onShareDuplicateTranslation}
+          onSeparateTranslation={onSeparateDuplicateTranslation}
+          onDeleteDuplicatePage={onDeleteDuplicatePage}
+        />
+      )}
 
       <RemnantReviewPanel
         sourceUrl={activePage?.url}
