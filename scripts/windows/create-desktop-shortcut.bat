@@ -1,6 +1,8 @@
 @echo off
 chcp 65001 > nul
-cd /d "%~dp0"
+:: Resolve project root (two levels up from scripts\windows\)
+for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
+cd /d "%ROOT_DIR%"
 title SuperK Manga Translator - Create Desktop Shortcut
 
 echo =====================================================================
@@ -8,7 +10,7 @@ echo          SuperK - สร้างชอร์ตคัตบนหน้า
 echo =====================================================================
 echo.
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\create-desktop-shortcut.ps1" -ProjectRoot "%~dp0."
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT_DIR%\scripts\create-desktop-shortcut.ps1" -ProjectRoot "%ROOT_DIR%"
 if errorlevel 1 (
     echo.
     echo [ERROR] ไม่สามารถสร้าง Desktop Shortcut ได้ กรุณาตรวจสอบสิทธิ์ของระบบ

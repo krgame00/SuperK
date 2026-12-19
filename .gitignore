@@ -19,7 +19,7 @@
 
 # production
 /build
-/dist/desktop/
+/dist/
 /.desktop-stage/
 /.desktop-runtime/
 /.superk-runtime/
@@ -123,6 +123,8 @@ desktop.ini
 Thumbs.db
 
 .agents/
+.vscode/
+skills-lock.json
 
 # OCR Golden Dataset raw manga pages & generated previews (keep baseline.json tracked)
 ocr-service/tests/golden/*.png

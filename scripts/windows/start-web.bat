@@ -2,8 +2,9 @@
 chcp 65001 > nul
 setlocal enabledelayedexpansion
 
-:: Change directory to current script folder
-cd /d "%~dp0"
+:: Resolve project root (two levels up from scripts\windows\)
+for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
+cd /d "%ROOT_DIR%"
 
 title SuperK Manga Translator - Launcher
 
@@ -22,9 +23,9 @@ if %errorlevel% neq 0 (
 )
 
 :: 2. Check Python Virtual Environment for OCR Service
-set "UVICORN_EXE=%~dp0ocr-service\venv\Scripts\uvicorn.exe"
+set "UVICORN_EXE=%ROOT_DIR%\ocr-service\venv\Scripts\uvicorn.exe"
 if not exist "%UVICORN_EXE%" (
-    set "UVICORN_EXE=%~dp0ocr-service\.venv\Scripts\uvicorn.exe"
+    set "UVICORN_EXE=%ROOT_DIR%\ocr-service\.venv\Scripts\uvicorn.exe"
 )
 
 if not exist "%UVICORN_EXE%" (
@@ -53,11 +54,11 @@ if exist "F:\" (
 
 :: 4. Start Backend OCR & Cleaner Service (Port 8765)
 echo [1/2] กำลังเปิด Backend OCR Service (Port 8765)...
-start /min "SuperK - Backend OCR Cleaner (:8765)" cmd /k "chcp 65001 > nul && title SuperK - Backend OCR Cleaner (:8765) && cd /d ""%~dp0ocr-service"" && ""%UVICORN_EXE%"" app.api:app --host 127.0.0.1 --port 8765"
+start /min "SuperK - Backend OCR Cleaner (:8765)" cmd /k "chcp 65001 > nul && title SuperK - Backend OCR Cleaner (:8765) && cd /d ""%ROOT_DIR%\ocr-service"" && ""%UVICORN_EXE%"" app.api:app --host 127.0.0.1 --port 8765"
 
 :: 5. Start Frontend Web App (Port 3000)
 echo [2/2] กำลังเปิด Frontend Next.js (Port 3000)...
-start /min "SuperK - Frontend Web (:3000)" cmd /k "chcp 65001 > nul && title SuperK - Frontend Web (:3000) && cd /d ""%~dp0"" && npm run dev"
+start /min "SuperK - Frontend Web (:3000)" cmd /k "chcp 65001 > nul && title SuperK - Frontend Web (:3000) && cd /d ""%ROOT_DIR%"" && npm run dev"
 
 :: 6. Wait for servers to initialize
 echo.
@@ -101,5 +102,5 @@ goto MENU
 :STOP_ALL
 echo.
 echo กำลังปิดการทำงานของระบบ SuperK...
-call "%~dp0stop.bat"
+call "%ROOT_DIR%\stop.bat"
 exit /b 0
