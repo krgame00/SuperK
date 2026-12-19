@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Micro-Fold, Hair-Highlight & Skin/Chin Component Filter — 2026-12-19
+
+### Status: VERIFIED WORKING (local Windows `.venv` CPython 3.12, per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `ocr-service/app/artwork_silhouette.py`:
+     - `is_thin_artwork_linework`: Lowered `box_area` floor from `64` to `16` for micro-boxes (`<= 40px`) with adaptive `ink_thresh` and `max_micro_ratio = 0.42` to catch ~7x7px fold/edge boxes.
+     - `is_low_contrast_flat_artwork`: Tuned `FLAT_ART_MAX_DARK_RATIO` (`0.015 -> 0.03`) and `FLAT_ART_MAX_BRIGHT_RATIO` (`0.05 -> 0.18`) with a 5x5 ring check around bright pixels to preserve white outlined text, and computed percentiles on non-highlight background pixels.
+     - Added `is_non_text_mask_component` to filter mask components landing on smooth light skin/chin/hair (`dark_ratio < 0.10`, `p75 <= 55`, `bg_med >= 165`, `skin_ratio >= 0.30`).
+   - `ocr-service/app/mask_refiner.py`: Passed `image_rgb` into `_refine_seed_mask` and skipped components flagged by `is_non_text_mask_component`.
+   - `ocr-service/tests/test_artwork_silhouette_filter.py`: Added `test_tiny_7x7_fold_box_and_hair_corner_highlight_and_chin_blob_are_filtered` plus positive guard for colored `"T"` text on light skin.
+
+2) Verification Evidence:
+   - `.\.venv\Scripts\ruff.exe check app tests`: `All checks passed!` (0 errors).
+   - `.\.venv\Scripts\python.exe -m pytest -q`: `373 passed, 3 skipped` (23.46s, exit code 0).
+
 ## Residual Probe Outside-Mask Dilution Fix — 2026-12-19
 
 ### Status: VERIFIED WORKING (local Windows + sandbox, base 9d7b257)

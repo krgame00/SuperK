@@ -7,6 +7,7 @@ from app.artwork_silhouette import (
     is_connected_artwork_silhouette,
     is_low_contrast_flat_artwork,
     is_non_text_artwork_region,
+    is_non_text_mask_component,
     is_thin_artwork_linework,
     is_unoutlined_specular_highlight,
 )
@@ -264,3 +265,33 @@ def test_pre_merge_filter_prevents_chin_linework_from_merging_into_title_block()
     result = hybrid.detect(img)
     assert len(result.blocks) == 1
     assert result.blocks[0].rect == title_rect
+
+
+def test_tiny_7x7_fold_box_and_hair_corner_highlight_and_chin_blob_are_filtered() -> None:
+    # 7x7 micro-box (area 49 < 64) on anti-aliased 1px diagonal shirt-fold line -> filtered
+    tiny_fold = np.full((60, 60, 3), (250, 250, 250), dtype=np.uint8)
+    for offset in range(7):
+        tiny_fold[20 + offset, 20 + offset] = (130, 130, 130)
+    assert is_thin_artwork_linework(tiny_fold, PixelRect(x=20, y=20, width=7, height=7)) is True
+
+    # Flat beige hair with tiny unoutlined white highlight in top-left corner + faint hair strand -> filtered
+    hair = np.full((100, 100, 3), (198, 191, 186), dtype=np.uint8)
+    cv2.circle(hair, (33, 28), 6, (255, 255, 255), -1)
+    cv2.line(hair, (64, 25), (60, 75), (130, 125, 120), 1, cv2.LINE_AA)
+    assert is_low_contrast_flat_artwork(hair, PixelRect(x=30, y=25, width=40, height=50)) is True
+
+    # Chin/mouth pale skin blob inside a mask component -> filtered; bold red title letter -> kept
+    face = np.full((140, 180, 3), (255, 240, 232), dtype=np.uint8)
+    cv2.ellipse(face, (70, 50), (14, 5), 0, 0, 360, (225, 165, 160), -1)
+    cv2.line(face, (30, 78), (70, 92), (30, 30, 30), 1)
+    chin_rect = PixelRect(x=40, y=42, width=60, height=48)
+    chin_mask = np.zeros((48, 60), dtype=np.uint8)
+    cv2.ellipse(chin_mask, (30, 24), (24, 18), 0, 0, 360, 255, -1)
+    assert is_non_text_mask_component(face, chin_rect, chin_mask) is True
+
+    # Bold saturated red letter on the same pale skin -> must NOT be filtered
+    title = np.full((140, 180, 3), (255, 240, 232), dtype=np.uint8)
+    cv2.putText(title, "T", (52, 82), cv2.FONT_HERSHEY_SIMPLEX, 1.8, (235, 55, 85), 8)
+    t_rect = PixelRect(x=46, y=38, width=48, height=52)
+    t_mask = ((title[38:90, 46:94, 0] < 245) & (title[38:90, 46:94, 1] < 120)).astype(np.uint8) * 255
+    assert is_non_text_mask_component(title, t_rect, t_mask) is False

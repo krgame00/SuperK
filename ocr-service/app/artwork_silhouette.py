@@ -358,21 +358,26 @@ def is_thin_artwork_linework(
     crop = image_rgb[y1:y2, x1:x2]
     box_gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
     box_area = int(box_gray.size)
-    if box_area < 64:
+    if box_area < 16:
         return False
 
     box_dark = (box_gray < DARK_INK_THRESHOLD).astype(np.uint8)
     dark_count = int(np.count_nonzero(box_dark))
     dark_ratio = float(dark_count) / float(box_area)
 
-    # Micro-box (<= 32x32) containing a single 1px diagonal/straight hairline crossing
-    # at least 2 distinct edges (e.g. anti-aliased shirt fold or strand fragment on white fabric).
-    if max(bw, bh) <= 32 and bw * bh <= 1024:
+    # Micro-box (<= 40x40, down to 4x4) containing a single 1px diagonal/straight hairline crossing
+    # edges (e.g. anti-aliased shirt fold on white fabric or hair strand on flat beige hair).
+    if max(bw, bh) <= 40 and bw * bh <= 1400:
         micro_bg_med = float(np.median(box_gray))
-        micro_ink = (box_gray < 160).astype(np.uint8) if micro_bg_med >= 225.0 else box_dark
+        if micro_bg_med >= 150.0:
+            ink_thresh = min(160, max(DARK_INK_THRESHOLD, int(micro_bg_med - 45.0)))
+            micro_ink = (box_gray < ink_thresh).astype(np.uint8)
+        else:
+            micro_ink = box_dark
         micro_count = int(np.count_nonzero(micro_ink))
         micro_ratio = float(micro_count) / float(box_area)
-        if micro_count >= 3 and micro_ratio <= 0.22:
+        max_micro_ratio = 0.42 if max(bw, bh) <= 14 else 0.24
+        if micro_count >= 3 and micro_ratio <= max_micro_ratio:
             ink_rgb = crop[micro_ink > 0]
             chroma_spread = float(np.median(np.max(ink_rgb, axis=1) - np.min(ink_rgb, axis=1)))
             micro_dist = cv2.distanceTransform(micro_ink, cv2.DIST_L2, 3)
@@ -395,7 +400,7 @@ def is_thin_artwork_linework(
                     if touched_sides >= 2:
                         return True
 
-    if dark_count < 8 or dark_ratio > THIN_LINE_MAX_DARK_RATIO:
+    if box_area < 64 or dark_count < 8 or dark_ratio > THIN_LINE_MAX_DARK_RATIO:
         return False
 
     bg = box_gray[box_dark == 0]
@@ -435,8 +440,8 @@ def is_thin_artwork_linework(
 # Thresholds for tiny low-contrast anti-aliased hair/shading patches on flat mid-tone artwork.
 FLAT_ART_MAX_SIDE = 80
 FLAT_ART_MAX_AREA = 4_800
-FLAT_ART_MAX_DARK_RATIO = 0.015
-FLAT_ART_MAX_BRIGHT_RATIO = 0.05
+FLAT_ART_MAX_DARK_RATIO = 0.03
+FLAT_ART_MAX_BRIGHT_RATIO = 0.18
 FLAT_ART_MIN_BG_MEDIAN = 110.0
 FLAT_ART_MAX_BG_MEDIAN = 230.0
 FLAT_ART_MAX_TRIMMED_STD = 20.0
@@ -449,7 +454,7 @@ def is_low_contrast_flat_artwork(
     rect: PixelRect,
     region_mask: BinaryMask | None = None,
 ) -> bool:
-    """Return True for small boxes on flat mid-tone art with negligible dark, bright, or colored ink."""
+    """Return True for small boxes on flat mid-tone art with negligible dark, outlined, or colored ink."""
     del region_mask
     if image_rgb.ndim != 3 or image_rgb.shape[2] != 3:
         return False
@@ -474,24 +479,109 @@ def is_low_contrast_flat_artwork(
     dark_ratio = float(np.count_nonzero(box_gray < DARK_INK_THRESHOLD)) / float(box_area)
     if dark_ratio >= FLAT_ART_MAX_DARK_RATIO:
         return False
-    bright_ratio = float(np.count_nonzero(box_gray >= SPECULAR_BRIGHT_THRESHOLD)) / float(box_area)
-    if bright_ratio >= FLAT_ART_MAX_BRIGHT_RATIO:
+
+    bright = box_gray >= SPECULAR_BRIGHT_THRESHOLD
+    bright_count = int(np.count_nonzero(bright))
+    bright_ratio = float(bright_count) / float(box_area)
+    if bright_ratio > FLAT_ART_MAX_BRIGHT_RATIO:
         return False
 
-    p5, p10, p50, p90, p95 = np.percentile(box_gray, [5, 10, 50, 90, 95])
+    if bright_count > 0:
+        ring_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        ring = (cv2.dilate(bright.astype(np.uint8), ring_kernel) > 0) & (~bright)
+        ring_vals = box_gray[ring]
+        if ring_vals.size >= 4:
+            ring_dark_ratio = float(np.count_nonzero(ring_vals < SPECULAR_RING_DARK_THRESHOLD)) / float(
+                ring_vals.size
+            )
+            if ring_dark_ratio > SPECULAR_MAX_RING_DARK_RATIO:
+                return False
+
+    bg = box_gray[~bright]
+    if bg.size < 20:
+        return False
+    p5, p10, p50, p90, p95 = np.percentile(bg, [5, 10, 50, 90, 95])
     if not (FLAT_ART_MIN_BG_MEDIAN <= float(p50) <= FLAT_ART_MAX_BG_MEDIAN):
         return False
     if float(p95 - p5) > FLAT_ART_MAX_LUMA_SPAN:
         return False
 
-    trimmed = box_gray[(box_gray >= p10) & (box_gray <= p90)]
-    bg_tstd = float(np.std(trimmed)) if trimmed.size else float(np.std(box_gray))
+    trimmed = bg[(bg >= p10) & (bg <= p90)]
+    bg_tstd = float(np.std(trimmed)) if trimmed.size else float(np.std(bg))
     if bg_tstd > FLAT_ART_MAX_TRIMMED_STD:
         return False
 
     channel_spread = np.max(crop, axis=2).astype(np.int16) - np.min(crop, axis=2).astype(np.int16)
     c_p5, c_p95 = np.percentile(channel_spread, [5, 95])
     return float(c_p95 - c_p5) <= FLAT_ART_MAX_CHROMA_SPAN
+
+
+def is_non_text_mask_component(
+    image_rgb: RgbImage,
+    rect: PixelRect,
+    comp_mask: BinaryMask,
+) -> bool:
+    """Return True when a refined mask component sits on plain skin/chin/hair art with no real text ink."""
+    if image_rgb.ndim != 3 or image_rgb.shape[2] != 3:
+        return False
+    if is_non_text_artwork_region(image_rgb, rect):
+        return True
+
+    bw, bh = rect.width, rect.height
+    if bw <= 0 or bh <= 0 or max(bw, bh) > 260 or bw * bh > 36_000:
+        return False
+
+    img_h, img_w = image_rgb.shape[:2]
+    pad = 8
+    x1 = max(0, rect.x - pad)
+    y1 = max(0, rect.y - pad)
+    x2 = min(img_w, rect.x + bw + pad)
+    y2 = min(img_h, rect.y + bh + pad)
+    if x2 <= x1 or y2 <= y1:
+        return False
+
+    crop = image_rgb[y1:y2, x1:x2]
+    if comp_mask.shape == (img_h, img_w):
+        local_mask = comp_mask[y1:y2, x1:x2] > 0
+    else:
+        local_mask = np.zeros((y2 - y1, x2 - x1), dtype=bool)
+        ox = rect.x - x1
+        oy = rect.y - y1
+        mh, mw = comp_mask.shape[:2]
+        local_mask[oy : oy + mh, ox : ox + mw] = comp_mask > 0
+    comp_count = int(np.count_nonzero(local_mask))
+    if comp_count < 24:
+        return False
+
+    crop_gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    comp_gray = crop_gray[local_mask]
+    dark_ratio = float(np.count_nonzero(comp_gray < DARK_INK_THRESHOLD)) / float(comp_count)
+    if dark_ratio >= 0.10:
+        return False
+
+    comp_rgb = crop[local_mask]
+    comp_spread = np.max(comp_rgb, axis=1).astype(np.int16) - np.min(comp_rgb, axis=1).astype(np.int16)
+    if float(np.percentile(comp_spread, 75)) > 55.0:
+        return False
+
+    bg_vals = crop_gray[~local_mask]
+    if bg_vals.size < 20:
+        return False
+    bg_med = float(np.median(bg_vals))
+    comp_med = float(np.median(comp_gray))
+    if bg_med < 165.0 or abs(comp_med - bg_med) > 45.0:
+        return False
+
+    crop_ycrcb = cv2.cvtColor(crop, cv2.COLOR_RGB2YCrCb)
+    cr = crop_ycrcb[:, :, 1]
+    cb = crop_ycrcb[:, :, 2]
+    r_ch = crop[:, :, 0].astype(np.int16)
+    g_ch = crop[:, :, 1].astype(np.int16)
+    b_ch = crop[:, :, 2].astype(np.int16)
+    pale_skin = (crop_gray >= 200) & (r_ch > g_ch) & (g_ch >= b_ch) & ((r_ch - b_ch) >= 5) & ((r_ch - b_ch) <= 60)
+    skin_pixels = ((cr >= 131) & (cr <= 170) & (cb >= 85) & (cb <= 128)) | pale_skin
+    skin_ratio = float(np.count_nonzero(skin_pixels)) / float(crop_gray.size)
+    return skin_ratio >= 0.30
 
 
 def is_non_text_artwork_region(

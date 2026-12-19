@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from app.artwork_silhouette import is_non_text_mask_component
 from app.detector import DetectionResult, RgbImage
 from app.mask_refiner_rescue import (
     ADAPTIVE_FLOOR,
@@ -201,6 +202,7 @@ def _refine_seed_mask(
     protected_edges: BinaryMask,
     minimum_component_area: int | None = None,
     envelope: BinaryMask | None = None,
+    image_rgb: RgbImage | None = None,
 ) -> RefinedMask:
     if seed.shape != protected_edges.shape:
         raise ValueError("seed and protected_edges must have the same shape")
@@ -239,12 +241,19 @@ def _refine_seed_mask(
         grown = constrained_dilate(component, sub_protected, dilation_radius)
         grown[sub_protected > 0] = 0
         grown = np.maximum(grown, component)
-        combined[y1:y2, x1:x2] = np.maximum(combined[y1:y2, x1:x2], grown)
         points = cv2.findNonZero(grown)
         if points is None:
             continue
         rx, ry, rw, rh = cv2.boundingRect(points)
-        rects[component_id] = PixelRect(x=x1 + rx, y=y1 + ry, width=rw, height=rh)
+        comp_rect = PixelRect(x=x1 + rx, y=y1 + ry, width=rw, height=rh)
+        if image_rgb is not None and is_non_text_mask_component(
+            image_rgb,
+            comp_rect,
+            grown[ry : ry + rh, rx : rx + rw],
+        ):
+            continue
+        combined[y1:y2, x1:x2] = np.maximum(combined[y1:y2, x1:x2], grown)
+        rects[component_id] = comp_rect
         radii[component_id] = radius
 
     regions = _group_component_rects(rects, radii, seed_bin.shape)
@@ -355,6 +364,7 @@ def refine_mask(
         protected_edges,
         minimum_component_area=active.minimum_component_area,
         envelope=envelope,
+        image_rgb=image_rgb,
     )
     if detection.evidence_regions:
         trusted = np.zeros_like(refined.mask)
