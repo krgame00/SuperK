@@ -94,6 +94,22 @@ class CompositeResidualProbe:
         stroke_score = min(1.0, stroke_components / expected_components)
 
         base_score = 0.75 * ctd_score + 0.25 * stroke_score
+
+        # Residual evidence OUTSIDE the source mask (e.g. a white-on-dark SFX
+        # glyph the detector only partially caught) must not be diluted by
+        # averaging over a large clean mask: score it on its own coverage of
+        # the valid zone. 1% of the zone covered by high-probability strokes
+        # outside the mask saturates the term, so the 0.18 acceptance
+        # threshold flags at 0.18% coverage. The denominator floor is
+        # 48 / 0.18 so a tiny crop needs more than 48 outside pixels to
+        # flag, not a handful (a plain 48px denominator would flag at 9px).
+        outside = (binary > 0) & (src_m == 0)
+        outside_px = int(np.count_nonzero(outside))
+        if outside_px:
+            valid_px = int(np.count_nonzero(valid_zone))
+            outside_score = min(1.0, outside_px / max(48.0 / 0.18, 0.01 * valid_px))
+            base_score = max(base_score, outside_score)
+
         if ocr_probe is None:
             residual_score = float(np.clip(base_score, 0, 1))
         else:

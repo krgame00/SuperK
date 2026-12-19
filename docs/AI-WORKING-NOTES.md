@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Residual Probe Outside-Mask Dilution Fix — 2026-12-19
+
+### Status: VERIFIED WORKING (local Windows + sandbox, base 9d7b257)
+
+1) Changes & Implementation:
+   - `ocr-service/app/residual_probe.py` (`CompositeResidualProbe.score_envelope`): residual evidence outside the source mask (e.g. white-on-dark SFX the detector only partially caught) was diluted by averaging CTD probability over the whole source mask, so a large clean bubble pushed a real residual glyph below the 0.18 acceptance threshold and no residual mask was emitted. Added an outside-mask coverage term: high-probability (>= 0.40) pixels in the valid zone outside the source mask, scored against 1% of the valid zone (denominator floor 48/0.18, so a tiny crop needs more than 48 outside pixels to cross the 0.18 threshold; corrected after Gemini web second-opinion review, which noted a plain 48px denominator would flag at 9px), combined with `max()` so clean pages are unaffected.
+   - `ocr-service/tests/test_residual_probe.py`: regression test reproducing the dilution (score 0.026 before, > 0.18 with residual mask after) plus a clean-mask guard test and a tiny-crop floor test (20 outside px accepted, 60px flags).
+
+2) Verification Evidence:
+   - Local Windows `.\.venv\Scripts\ruff.exe check app tests`: `All checks passed!` (0 errors).
+   - Local Windows `.\.venv\Scripts\python.exe -m pytest -q`: `373 passed, 3 skipped` (27.13s, exit code 0).
+   - Full backend suite `pytest tests -q -m "not model"` (sandbox): 371 passed, 1 skipped, 3 deselected (v2 floor fix).
+   - `ruff check app/residual_probe.py tests/test_residual_probe.py`: all checks passed.
+   - Real-page check (14 Japanese preview pages, 5 series, white-mask clean simulation, full-page envelope): pages flagged above 0.18 went 1/14 -> 5/14. The newly flagged pages are the ones with visible residual SFX/title glyphs (doscult_p1 0.076 -> 0.318, sukikatte_p2 0.073 -> 1.0, sukikatte_p3 0.042 -> 0.831, ateuma_p8 0.017 -> 0.184); clean dialogue pages stayed near zero (areteia_p8 0.001). White-mask simulation is an upper bound: it destroys artwork inside the mask, so real LaMa cleans should flag less. Note the earlier public test used the raw CTD detector; the production HybridTextDetector already recovers most SFX blocks (95 -> 169 blocks on the same 14 pages), so this fix targets the verification blind spot, not detection.
+
+
 ## Workspace QA Suite: Duplicate Image Detection, Per-Page Readiness Status & Non-Blocking Review UX — 2026-12-19
 
 ### Status: VERIFIED WORKING (3 separate commits, 0 TS errors, 0 ESLint warnings, additive-only storage)
