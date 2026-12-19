@@ -1076,7 +1076,7 @@ test("selected missing clean asset fails visibly without saving or translated fa
   await renderRestoredWorkspace();
   fireEvent.click(screen.getAllByRole("button", { name: "ส่งออก" })[0]);
   fireEvent.click(await screen.findByRole("menuitem", { name: "รูปภาพหน้านี้" }));
-  await screen.findByText("พบร่องรอยต้องตรวจในภาพพื้นหลัง");
+  await screen.findByText("หน้า 1 ยังไม่ได้คลีนภาพ");
   expect(screen.getByRole("button", { name: "ยืนยันทุกหน้าและดำเนินการ Export" })).toBeDisabled();
   expect(saveBlob).not.toHaveBeenCalled();
   expect(downloadTranslatedImage).not.toHaveBeenCalled();
