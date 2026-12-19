@@ -381,6 +381,8 @@ def _preserve(
 def _intersects(left: BinaryMask, right: BinaryMask) -> bool:
     if left.shape != right.shape:
         raise ValueError("eligibility and protection masks must have the same shape")
+    if left.dtype == np.uint8 and right.dtype == np.uint8:
+        return cv2.countNonZero(cv2.min(left, right)) > 0
     return bool(np.any((left > 0) & (right > 0)))
 
 

@@ -1,5 +1,27 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## OCR Round 2 Speed Optimization (`verify_damage`, `peel_solid_symbols`, `_intersects`) & Adaptive ROI Benchmark — 2026-12-19
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Adaptive ROI v2 Benchmark (`SUPERK_ENABLE_ADAPTIVE_ROI_V2=1` vs `legacy-full-page`):
+   - Benchmarked on golden pages `page_01..page_05` with `onnxruntime-directml==1.24.4`:
+     - `legacy-full-page`: AVG steady `1,770ms` (`page_04`: 2 LaMa calls, `1,180ms` clean).
+     - `SUPERK_ENABLE_ADAPTIVE_ROI_V2=1`: AVG steady `2,203ms` (`page_04`: 7 LaMa ROI calls, `2,561ms` clean).
+   - Decision: Kept `legacy-full-page` as the default; do NOT enable Adaptive ROI v2 by default on DirectML.
+
+2) Pixel-Exact CPU Optimizations Applied:
+   - `ocr-service/app/verifier.py` (`verify_damage`): Replaced full-frame NumPy `np.any(original != cleaned, axis=2) & ~support` with OpenCV SIMD (`cv2.absdiff`, `cv2.bitwise_or`, `cv2.compare`, `cv2.bitwise_and`, `cv2.countNonZero`).
+   - `ocr-service/app/solid_symbols.py` (`peel_solid_symbols`): Cropped `cv2.connectedComponentsWithStats` to the `cv2.boundingRect` of `region_mask`.
+   - `ocr-service/app/text_eligibility.py` (`_intersects`): Used `cv2.countNonZero(cv2.min(left, right)) > 0` for `uint8` masks.
+
+3) Verification Evidence:
+   - `.\.venv\Scripts\ruff.exe check app tests`: `All checks passed!` (0 errors).
+   - `.\.venv\Scripts\python.exe -m pytest -q`: `373 passed, 3 skipped` (25.83s, exit code 0).
+   - `benchmark_speed.py --label after-round2-cpu-opt --limit 5`:
+     - Steady AVG (pages 2–5): `Detect 231ms | Refine 233ms | Clean 676ms | Verify 136ms | Total 1,629ms` (`Verify` `-37.3%` vs Round 1 `217ms`, `-80.6%` vs baseline `700ms`; `Total` `-45.6%` vs baseline `2,993ms`).
+     - Warmup (`page_01.png`): `2,271ms` (down from `2,522ms` Round 1 / `4,492ms` baseline).
+
 ## Tauri Desktop `restart_ocr` Hardening, Next.js 16 `proxy.ts` Migration & Release Rebuild — 2026-12-19
 
 ### Status: VERIFIED WORKING (`95d5c14`, per principles: `principle-fix-root-causes`, `principle-prove-it-works`)

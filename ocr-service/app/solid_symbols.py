@@ -53,8 +53,18 @@ def peel_solid_symbols(
     ``keep_mask`` (rescue-recovered ink) are never treated as symbols, because
     a rescued low-coverage region can legitimately fill its whole zone.
     """
-    ink = (region_mask > 0).astype(np.uint8)
-    symbols = np.zeros_like(ink)
+    mask_u8 = (
+        region_mask
+        if region_mask.dtype == np.uint8
+        else region_mask.astype(np.uint8)
+    )
+    bx, by, bw, bh = cv2.boundingRect(mask_u8)
+    if bw == 0 or bh == 0:
+        empty = np.zeros_like(region_mask, dtype=np.uint8)
+        return empty, empty.copy()
+
+    ink = (mask_u8[by : by + bh, bx : bx + bw] > 0).astype(np.uint8)
+    symbols_crop = np.zeros_like(ink)
     ink_total = int(np.count_nonzero(ink))
     max_symbol_area = ink_total * SOLID_SYMBOL_MAX_REGION_SHARE
     count, labels, stats, _centroids = cv2.connectedComponentsWithStats(
@@ -75,9 +85,14 @@ def peel_solid_symbols(
         hole_ratio = _enclosed_hole_pixels(component) / float(box_w * box_h)
         if hole_ratio > SOLID_SYMBOL_MAX_HOLE_RATIO:
             continue
-        symbols[labels == index] = 255
+        symbols_crop[labels == index] = 255
     if keep_mask is not None:
-        symbols[(keep_mask > 0)] = 0
-    text = ink.copy()
-    text[symbols > 0] = 0
-    return (text * 255).astype(np.uint8), symbols.astype(np.uint8)
+        keep_crop = keep_mask[by : by + bh, bx : bx + bw]
+        symbols_crop[keep_crop > 0] = 0
+    text_crop = ink.copy()
+    text_crop[symbols_crop > 0] = 0
+    full_text = np.zeros_like(region_mask, dtype=np.uint8)
+    full_symbols = np.zeros_like(region_mask, dtype=np.uint8)
+    full_text[by : by + bh, bx : bx + bw] = (text_crop * 255).astype(np.uint8)
+    full_symbols[by : by + bh, bx : bx + bw] = symbols_crop.astype(np.uint8)
+    return full_text, full_symbols

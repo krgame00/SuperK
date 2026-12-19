@@ -30,12 +30,23 @@ def verify_damage(
     support_mask: BinaryMask,
 ) -> VerificationReport:
     support = support_mask > 0
-    changed = np.any(original != cleaned, axis=2)
-    outside_changed = changed & ~support
-    outside_ratio = float(np.mean(outside_changed))
+    support_u8 = (
+        support_mask
+        if support_mask.dtype == np.uint8
+        else support_mask.astype(np.uint8)
+    )
+    diff = cv2.absdiff(original, cleaned)
+    changed_u8 = cv2.bitwise_or(
+        cv2.bitwise_or(diff[:, :, 0], diff[:, :, 1]),
+        diff[:, :, 2],
+    )
+    inv_support = cv2.compare(support_u8, 0, cv2.CMP_EQ)
+    outside_u8 = cv2.bitwise_and(changed_u8, inv_support)
+    outside_count = cv2.countNonZero(outside_u8)
+    outside_ratio = float(outside_count) / max(outside_u8.size, 1)
     boundary_error = _boundary_gradient_error(original, cleaned, support)
     damage_score = outside_ratio + boundary_error
-    accepted = not np.any(outside_changed) and boundary_error <= 0.25
+    accepted = outside_count == 0 and boundary_error <= 0.25
     return VerificationReport(
         residual_score=0,
         damage_score=damage_score,
