@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Tauri Desktop `restart_ocr` Hardening, Next.js 16 `proxy.ts` Migration & Release Rebuild — 2026-12-19
+
+### Status: VERIFIED WORKING (`95d5c14`, per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - `src-tauri/src/services.rs`: Updated `restart_ocr()` to safely terminate stale SuperK `ocr-service` listeners on port `8765` (matching `app.api:app` and `uvicorn|ocr-service`), wait up to 3s for port release, and return an explicit error if an unrelated process occupies port `8765` instead of silently returning `Ok(())`. Added `matches_only_superk_ocr_commandlines` unit test.
+   - `src/proxy.ts` (replacing deprecated `src/middleware.ts`) & `tests/server/cloudModeSecurity.test.ts`: Migrated to Next.js 16 `proxy` file convention, removing the build-time deprecation warning.
+
+2) Verification Evidence:
+   - `npx vitest run tests/server/cloudModeSecurity.test.ts`: `5 passed` (1.94s).
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors.
+   - `npx eslint --max-warnings=0 src/proxy.ts tests/server/cloudModeSecurity.test.ts`: 0 errors, 0 warnings.
+   - `cargo test --manifest-path src-tauri\Cargo.toml`: `5 passed; 0 failed` (including `matches_only_superk_ocr_commandlines`).
+   - `npm run tauri:build`: passed with 0 Next.js `middleware` deprecation warnings and 0 Rust warnings (2m 4s), producing fresh `superk-desktop.exe`, `SuperK_0.1.0_x64_en-US.msi` (3.11 MiB), and `SuperK_0.1.0_x64-setup.exe` (2.06 MiB) including the Workspace QA Suite.
+
 ## Repository Cleanup & Docs Organization — 2026-12-19
 
 ### Status: VERIFIED WORKING (`chore(repo): clean up tracked artifacts and organize root and docs`)
