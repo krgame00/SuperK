@@ -1,40 +1,32 @@
 # ⚡ SuperK Manga Translator
 
-ระบบเว็บแอปพลิเคชันสำหรับ **แปลและคลีนมังงะอัตโนมัติ** ผสานพลัง **Local AI Inpainting (ลบตัวหนังสือบนเครื่อง 100% ฟรีและปลอดภัย)** ร่วมกับ **Multi-Model AI Translation (แปลภาษาไทยสละสลวยเป็นธรรมชาติ)** พร้อมเครื่องมือจัดเรียงข้อความ (Smart Typesetter) คลังฟอนต์มังงะไทย 16 แบบ และสตูดิโอปรับแต่งบอลลูนระดับมืออาชีพ
+สตูดิโอ **แปลและคลีนมังงะอัตโนมัติแบบ Local-First** ผสานพลัง **Local AI Inpainting (ลบตัวหนังสือบนเครื่อง 100% ฟรีและปลอดภัย)** ร่วมกับ **Multi-Model AI Translation (แปลภาษาไทยสละสลวยด้วย Gemini)**, **Smart Typesetter**, **Workspace QA Suite**, **Chrome Extension** และ **Desktop App (Tauri v2)**
+
+![SuperK Studio Workspace](docs/assets/workspace-canvas-normal-mode.png)
 
 ---
 
 ## 🌟 จุดเด่นของโปรเจกต์ (Key Features)
 
-- 🧹 **Local-First AI Inpainting & Instant Artwork Restore (ลบเนียนกริบ + กู้ภาพเดิมทันที):**
-  - ตรวจจับข้อความมังงะอัตโนมัติด้วย **Comic Text Detector (CTD)**
-  - ลบตัวอักษรและซ่อมแซมพื้นหลังด้วยโมเดล **LaMa Large (Anime Big LaMa)** ลบได้ทั้งบอลลูนขาว ลายฉากหลังซับซ้อน ลายเส้นผม และเสื้อผ้าบนเครื่องของคุณเอง 100%
-  - **Mask Editor & Instant Local Restore:** พ่นแก้จุดคลีนเฉพาะส่วน หรือกด **`กู้ภาพเดิมทั้งจุด` / `กู้เฉพาะส่วน` / `ล้างกรอบนี้`** เพื่อกู้คืนลายเส้นต้นฉบับกลับมาได้ทันทีระดับพิกเซล (ทำงานได้ทันทีแม้เซิร์ฟเวอร์คลีนปิดอยู่)
-- 🔤 **Thai Manga Font Pack (16 ฟอนต์ไทยคัดพิเศษ) & Custom Font Upload:**
-  - มาพร้อมฟอนต์มังงะและคอมิกภาษาไทยในตัว **16 แบบ** แบ่งตามอารมณ์การใช้งาน 4 หมวดหมู่:
-    - 🎨 **แนวมังงะ / ลายมือ:** `Itim`, `Mali`, `Sriracha`, `Charm`, `Pattaya`
-    - 💬 **แนวบทพูดอ่านง่าย / โมเดิร์น:** `Mitr`, `Kodchasan`, `Kanit`, `Prompt`, `Bai Jamjuree`, `IBM Plex Sans Thai`
-    - ⚡ **แนวแอ็กชัน / ไซไฟ / เสียงเอฟเฟกต์ (SFX):** `Chakra Petch`, `K2D`, `Chonburi`
-    - 📖 **แนวบรรยาย / ทางการ:** `Sarabun`, `Pridi`
-  - **Searchable & Categorized Font Picker:** ตัวเลือกฟอนต์ดีไซน์เดียวกับตัวเลือกโมเดล AI ค้นหาด้วยชื่อฟอนต์หรือสไตล์ภาษาไทย (เช่น *โชเน็น*, *ลายมือ*, *แอ็กชัน*) กรองตามหมวดหมู่ และแสดงตัวอย่างหน้าตาฟอนต์จริงในทุกแถวทันที
-  - **อัปโหลดฟอนต์ของคุณเอง (`.ttf`, `.otf`, `.woff`, `.woff2`):** เพิ่มฟอนต์ไทยยอดฮิตจากคอมพิวเตอร์ของคุณ (เช่นตระกูล *Layiji*, *FC*, *SOV*) บันทึกถาวรลง IndexedDB ในเบราว์เซอร์ และเรนเดอร์ลงทั้งหน้าแคนวาสสดรวมถึงไฟล์ส่งออก `PDF` / `ZIP` / `CBZ` / `PNG`
-- 📐 **Smart Balanced Manga Typesetter (`จัดระเบียบ` v4 & โหมด `ขยายตัวใหญ่พิเศษ XL`):**
-  - จัดวางข้อความภาษาไทยคำนวณตามทรงวงรีของบับเบิล (Oval Chord Geometry) และตัดคำตามขอบเขตคำภาษาไทยโดยไม่ฉีกคำกลางปล้อง
-  - ปุ่ม **`จัดระเบียบ`** (เฉพาะหน้านี้ / ทุกหน้า) และโหมด **`ขยายตัวใหญ่พิเศษ (XL)`** ขยายขนาดตัวอักษรให้อ่านง่ายเต็มตา พร้อมระบบป้องกันกรอบข้อความชนกันและปรับสมดุลขนาดฟอนต์ในกลุ่มบอลลูนติดกัน (Cluster Font Harmony)
-- 🌗 **High-Contrast B&W Readability (`ขาว-ดำ / ดำ-ขาว`) & Smart Color Matcher 2.0:**
-  - สลับโหมดสีข้อความ **`ดำ-ขาว` / `ขาว-ดำ` / `ออโต้ ขาว-ดำ` / `ดำล้วน`** ได้ในคลิกเดียวทั้งรายกล่องและทั้งเล่ม ช่วยให้อ่านข้อความที่วางทับเส้นผมดำหรือสกรีนโทนสีเทาได้คมชัด พร้อมคงความคลาสสิกของตัวอักษรดำล้วนไร้ขอบบนบอลลูนสีขาวสะอาด
-  - ระบบดูดสีตัวอักษรและขอบเส้นอัตโนมัติสำหรับหน้าสีและมังฮวา/เว็บตูน
-- 🌐 **Multi-Model AI Translation Hub & Auto-Repair:**
-  - รองรับตระกูลโมเดล Google Gemini ล่าสุด (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3-flash`, `gemini-2.5-flash`) พร้อมตัวเลือกโมเดลแบบค้นหาได้
-  - ระบบ **Multi-API Key Pool (สูงสุด 10 คีย์)** สลับคีย์และโมเดลสำรองอัตโนมัติเมื่อชนขีดจำกัดโควต้า (`429 Rate Limit`)
-  - ระบบ **ตรวจคุณภาพและซ่อมคำแปลทั้งเล่ม (`Quality Review & Repair`)** ตรวจจับอักษรภาษาต้นฉบับที่หลุดปนมาในคำแปลไทยและซ่อมแซมให้อัตโนมัติ พร้อมระบบ Undo/Redo และคลังคำศัพท์เฉพาะ (**Glossary**)
-- 🛠️ **Full Editing Studio & Flexible Dockable Toolbar:**
-  - สลับดูภาพได้ทันที: **Original (ต้นฉบับ)**, **Clean (ภาพคลีน)**, **Translated (ภาพแปลเสร็จ)** และโหมดเทียบภาพ **Before / After**
-  - คลิกที่กล่องข้อความเพื่อใช้ปุ่มควบคุม 4 จุด (`↔` ปรับความกว้าง, `⤡` ย่อ-ขยาย, `⟳` หมุนองศา, `✥` ย้ายตำแหน่ง) และแถบเครื่องมือด่วน 5 ปุ่ม (`แก้ไขข้อความ`, `A-`, `A+`, `ขาว-ดำ`, `ลบกล่องข้อความ`)
-  - แถบเครื่องมือหลักเลือกยึดไว้ด้านบน (`Top`) หรือด้านล่าง (`Bottom`) เหนือแถบฟิล์มสตริป (`PageFilmstrip`) และกดย่อเป็นเม็ดแคปซูล (`Mini-Pill` หรือปุ่มลัด `B`) เพื่อเปิดพื้นที่อ่านเต็มจอ
-- 📦 **All-in-One Format & Chrome Extension Support:**
-  - รองรับการนำเข้าและส่งออกไฟล์รูปภาพ (`PNG`, `JPG`, `WEBP`) และไฟล์รวมเล่ม (`ZIP`, `CBZ`, `PDF`)
-  - รองรับการเชื่อมต่อกับ **SuperK Chrome Extension** เพื่อส่งหน้ามังงะจากเบราว์เซอร์เข้ามาคลีน/แปลและซิงก์คำแปลกลับไปแสดงผล
+- 🧹 **Local-First AI Inpainting & Precision Artwork Protection:**
+  - ตรวจจับข้อความมังงะอัตโนมัติด้วย **Comic Text Detector (CTD)** พร้อมตัวกรองแยกงานศิลปะออกจากข้อความ (ลดจุดหลอกบนเส้นผม เส้นพับเสื้อ ไฮไลต์ และผิวสีอ่อน)
+  - ลบตัวอักษรและซ่อมฉากหลังด้วย **Anime Big LaMa (ONNX Runtime — DirectML / CPU)** บนเครื่องของคุณเอง 100%
+  - **Mask Editor & Instant Local Restore:** พ่นแก้จุดคลีนเฉพาะส่วน หรือกด **`กู้ภาพเดิมทั้งจุด` / `กู้เฉพาะส่วน` / `ล้างกรอบนี้`** เพื่อคืนลายเส้นต้นฉบับระดับพิกเซลทันทีแม้เซิร์ฟเวอร์คลีนปิดอยู่
+- 🛡️ **Workspace QA Suite (ตรวจงานทั้งเล่มก่อนส่งออก):**
+  - **ตรวจภาพซ้ำตอนนำเข้า:** คำนวณลายนิ้วมือภาพทุกหน้า เตือนทันทีเมื่อพบหน้าซ้ำ พร้อมตัวเลือก *ใช้คำแปลเดิมร่วมกัน* (ซิงก์คำแปลอัตโนมัติ) / *แยกแปลอิสระ* / *ลบหน้าซ้ำ*
+  - **สถานะความสมบูรณ์รายหน้า 4 ระดับ:** คำนวณจากข้อมูลจริง (*ยังไม่แปล / แปลแล้วแต่ยังไม่คลีน / คลีนแล้วรอตรวจ / พร้อมส่งออก*) แสดงบนแถบภาพตัวอย่าง พร้อมหน้าสรุปทั้งเล่มและระบบบล็อกการส่งออกโหมด *"พร้อมคำแปล"* เมื่อยังมีหน้าที่ยังไม่แปลหรือค้างจุดหลงเหลือระดับรุนแรง
+  - **พาเนลตรวจงานไม่บังภาพ:** พาเนลตรวจข้อความต้นฉบับหลงเหลือจัดวางข้างภาพแบบไม่ทับตัวละครและปุ่มเปลี่ยนหน้า คลิกไฮไลต์ตำแหน่งบนภาพได้ทันที
+- 🧠 **Cross-Page Memory, Story Summary & Auto-Suggest Glossary:**
+  - จดจำบริบทข้ามหน้าและสรุปเนื้อเรื่องทั้งตอน พร้อมเสนอชื่อตัวละคร คำศัพท์เฉพาะ และสรรพนามลง **Glossary** อัตโนมัติเพื่อให้การแปลสม่ำเสมอทั้งเล่ม
+  - รองรับ **Multi-API Key Pool (สูงสุด 10 คีย์)** สลับคีย์และโมเดลสำรองอัตโนมัติเมื่อชน `429 Rate Limit` และระบบตรวจซ่อมคำแปลทั้งเล่ม (`Quality Review & Repair`)
+- 🔤 **Thai Manga Font Pack (16 ฟอนต์ไทยคัดพิเศษ) & Smart Typesetter:**
+  - มาพร้อมฟอนต์มังงะไทย 16 แบบ แบ่ง 4 หมวด (*ลายมือ*, *บทพูดโมเดิร์น*, *แอ็กชัน/SFX*, *บรรยาย*) และรองรับอัปโหลดฟอนต์เอง (`.ttf`, `.otf`, `.woff`, `.woff2`)
+  - จัดวางข้อความตามทรงวงรีของบับเบิล (Oval Chord Geometry), โหมด **`ขยายตัวใหญ่พิเศษ (XL)`**, และโหมด **`ขาว-ดำ / ดำ-ขาว / ดำล้วน`** (ADR 0016)
+- 🖥️ **Multi-Platform (Web App, Tauri v2 Desktop, Cloud Mode & Chrome Extension):**
+  - **Desktop App (Tauri v2):** แอปเดสก์ท็อปพร้อม Process Supervisor, System Tray, OS Credential Store, Native Folder Picker และการบันทึกไฟล์ส่งออกลงโฟลเดอร์โดยตรง
+  - **Web App & Cloud Mode:** ใช้งานได้ทั้งแบบ Local (`http://127.0.0.1:3000`) และ Cloud Mode ([superk-mu.vercel.app](https://superk-mu.vercel.app))
+  - **SuperK Chrome Extension:** ส่งหน้ามังงะจากเบราว์เซอร์เข้ามาคลีน/แปลและซิงก์คำแปลกลับไปแสดงผล
+  - รองรับการนำเข้าและส่งออก `PNG`, `JPG`, `WEBP`, `ZIP`, `CBZ` และ `PDF`
 
 ---
 
@@ -44,187 +36,138 @@
 | :--- | :--- | :--- |
 | **ระบบปฏิบัติการ** | Windows 10/11 (64-bit), Linux, macOS | Windows 11 (64-bit) |
 | **Node.js** | v20.x หรือ v22.x LTS | **Node.js v22 LTS** |
-| **Python** | Python 3.10 หรือ 3.11 (64-bit) | **Python 3.11.x (64-bit)** |
+| **Python** | Python 3.11 หรือ 3.12 (64-bit) | **Python 3.12 (via `uv` หรือ `venv`)** |
 | **RAM** | 8 GB | **16 GB ขึ้นไป** |
-| **พื้นที่ว่างบนดิสก์** | ~3 GB (สำหรับ Dependencies และโมเดล AI) | SSD ความเร็วสูง |
-| **การ์ดจอ (GPU)** | ไม่จำเป็น (ทำงานบน CPU ได้ 100%) | NVIDIA / AMD / Intel GPU (รองรับ DirectML / CUDA) |
-| **API Key สำหรับการแปล** | Google Gemini API Key (ฟรี) | คีย์จาก [Google AI Studio](https://aistudio.google.com/) |
+| **พื้นที่ว่างบนดิสก์** | ~3 GB (Dependencies + โมเดล AI) | SSD |
+| **การ์ดจอ (GPU)** | ไม่จำเป็น (รัน CPU ได้ 100%) | NVIDIA / AMD / Intel GPU (DirectML / CUDA) |
+| **API Key สำหรับการแปล** | Google Gemini API Key | คีย์จาก [Google AI Studio](https://aistudio.google.com/) |
 
 ---
 
-## 🚀 ขั้นตอนการติดตั้งอย่างละเอียด (Step-by-Step Installation)
+## 🚀 การติดตั้ง (Installation)
 
-### ขั้นตอนที่ 1: ดาวน์โหลด Source Code (Clone Repository)
-
-เปิด **PowerShell** หรือ **Terminal** แล้วรันคำสั่ง:
-
+### 1. โคลนโปรเจกต์
 ```powershell
 git clone https://github.com/krgame00/SuperK.git
 cd SuperK
 ```
 
----
+### 2. ติดตั้ง Backend (`ocr-service`)
+```powershell
+cd ocr-service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.in
+```
+> *หมายเหตุสำหรับ Windows GPU (DirectML):* แนะนำใช้ `onnxruntime-directml==1.24.4` และ `protobuf==3.20.3` หรือหากรันบน CPU ล้วนสามารถติดตั้ง PyTorch CPU ได้ด้วย `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`
 
-### ขั้นตอนที่ 2: ติดตั้งและตั้งค่า Backend (Python Inpainting Service)
+ดาวน์โหลดโมเดล AI (Comic Text Detector + Anime Big LaMa) ลงใน `ocr-service/models/`:
+```powershell
+python scripts/install_models.py --all
+cd ..
+```
 
-Service นี้ทำหน้าที่ตรวจจับตัวหนังสือและลบภาพด้วยโมเดล AI บนเครื่องของคุณ
-
-1. **เข้าโฟลเดอร์ `ocr-service` และสร้าง Virtual Environment:**
-   ```powershell
-   cd ocr-service
-   py -3.11 -m venv venv
-   ```
-
-2. **เปิดใช้งาน venv และติดตั้ง Dependencies:**
-   ```powershell
-   .\venv\Scripts\Activate.ps1
-   python -m pip install --upgrade pip
-   pip install -r requirements.in
-   ```
-   > *หมายเหตุ:* หากต้องการรันผ่าน CPU ให้ติดตั้ง PyTorch รุ่น CPU น้ำหนักเบาด้วยคำสั่ง:
-   > ```powershell
-   > pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-   > ```
-
-3. **ดาวน์โหลดโมเดล AI (Detection + LaMa Large Inpainting):**
-   รันคำสั่งดาวน์โหลดโมเดลทั้งหมดลงในโฟลเดอร์ `ocr-service/models/` โดยอัตโนมัติ:
-   ```powershell
-   python scripts/install_models.py --all
-   ```
-   *(ระบบจะดาวน์โหลดโมเดล Comic Text Detector และ LaMa Large พร้อมตรวจสอบความถูกต้องของ SHA-256 Checksum)*
-
-4. **กลับมาที่โฟลเดอร์หลักของโปรเจกต์:**
-   ```powershell
-   cd ..
-   ```
+### 3. ติดตั้ง Frontend (Next.js)
+```powershell
+npm install
+```
+สร้างไฟล์ `.env.local` ที่ root (หรือกรอกคีย์ผ่านหน้า **ตั้งค่า (Settings)** ในแอปได้โดยตรง):
+```env
+GEMINI_API_KEY=AIzaSyYourGeminiApiKeyHere
+```
+> 💡 ใส่หลายคีย์คั่นด้วย `,` หรือใส่แยกช่องใน Settings (สูงสุด 10 คีย์) เพื่อเปิด Auto-Key Rotation
 
 ---
 
-### ขั้นตอนที่ 3: ติดตั้งและตั้งค่า Frontend (Next.js Web Interface)
+## 🎯 วิธีเปิดใช้งาน (How to Run)
 
-1. **ติดตั้ง Node Packages:**
-   ```powershell
-   npm install
-   ```
+### วิธีที่ 1: เปิดคลิกเดียวบน Windows (แนะนำ)
+ดับเบิลคลิก **`SuperK-Launcher.vbs`** หรือ **`start.bat`** ที่โฟลเดอร์หลัก:
+- ระบบจะเปิดทั้ง **Backend OCR & Cleaner (`:8765`)** และ **Frontend (`:3000`)** พร้อม **Watchdog** คอยกู้คืนบริการอัตโนมัติ
+- ปิดระบบทั้งหมดได้จากปุ่ม **Shutdown** ใน Settings หรือดับเบิลคลิก **`stop.bat`**
+- *(ทางเลือกเสริม)* รัน Production แบบไม่เปิด Watchdog ผ่าน **`start-prod.bat`** หรือสร้างทางลัดบนหน้าจอด้วย `npm run shortcut` (หรือ `scripts/windows/create-desktop-shortcut.bat`)
 
-2. **ตั้งค่า Gemini API Key สำหรับการแปลภาษา:**
-   สร้างไฟล์ชื่อ `.env.local` ในโฟลเดอร์หลักของโปรเจกต์ (หรือใส่ผ่านหน้าเมนู **ตั้งค่า (Settings)** บนหน้าเว็บได้โดยตรง):
-   ```env
-   GEMINI_API_KEY=AIzaSyYourGeminiApiKeyHere
-   ```
-   > 💡 **Tip:** สามารถใส่หลายคีย์คั่นด้วยเครื่องหมายจุลภาค (`,`) หรือใส่แยกช่องในหน้า Settings (สูงสุด 10 คีย์) เพื่อเปิดระบบ Auto-Key Rotation:
-   > `GEMINI_API_KEY=AIzaSyKey1...,AIzaSyKey2...,AIzaSyKey3...`
+### วิธีที่ 2: รันโหมดพัฒนา (Dev Mode)
+```powershell
+# หน้าต่างที่ 1 — Backend OCR Service (:8765)
+.\ocr-service\run.ps1
 
----
+# หน้าต่างที่ 2 — Frontend Next.js (:3000)
+npm run dev
+```
 
-## 🎯 วิธีเปิดใช้งานระบบ (How to Run)
-
-### วิธีที่ 1: เปิดใช้งานคลิกเดียวบน Windows (แนะนำ)
-ดับเบิลคลิกไฟล์ **`start.bat`** ในโฟลเดอร์หลักของโปรเจกต์:
-- สคริปต์ `start.bat` จะเปิด production pipeline พร้อม watchdog คอยเฝ้าระวังและกู้คืนบริการให้อัตโนมัติ จึงไม่ต้องเปิดคำสั่งอื่นเพิ่มเติม
-- สคริปต์จะเปิดทั้ง **Backend OCR & Cleaner Service (`:8765`)** และ **Frontend Web Server (`:3000`)** พร้อมเปิดเบราว์เซอร์เข้าสู่ [http://localhost:3000](http://localhost:3000) ให้อัตโนมัติ
-- เมื่อใช้งานเสร็จ สามารถกดปุ่ม **"ปิดระบบ SuperK ทั้งหมด (Shutdown)"** ในหน้าตั้งค่า (Settings) หรือดับเบิลคลิกไฟล์ **`stop.bat`**
-- *(ทางเลือกเสริม)* หากต้องการรันระบบ Production แบบไม่เปิด watchdog (เช่น สำหรับทดสอบเฉพาะกิจ) สามารถรันผ่าน **`start-prod.bat`** ได้
-
-### วิธีที่ 2: รันแยก 2 หน้าต่าง Terminal (สำหรับนักพัฒนา)
-
-1. **หน้าต่างที่ 1 — รัน Backend OCR & Cleaner Service (`http://127.0.0.1:8765`):**
-   ```powershell
-   .\ocr-service\run.ps1
-   ```
-2. **หน้าต่างที่ 2 — รัน Frontend Web App (`http://localhost:3000`):**
-   ```powershell
-   npm run dev
-   ```
+### วิธีที่ 3: Desktop App (Tauri v2)
+```powershell
+npm run tauri:dev      # รันโหมดพัฒนา
+npm run tauri:build    # บิลด์ตัวติดตั้ง Desktop
+```
 
 ---
 
-## 📖 คู่มือการใช้งานเบื้องต้น (Usage Guide)
-
-1. **เปิดเบราว์เซอร์:** เข้าไปที่ [http://localhost:3000](http://localhost:3000)
-2. **นำเข้ามังงะ (Import):**
-   - ลากไฟล์ภาพ (`PNG`, `JPG`, `WEBP`) หรือไฟล์รวมเล่ม (`ZIP`, `CBZ`, `PDF`) มาวางลงบนหน้าต่างเว็บ
-3. **การคลีนลบตัวหนังสือ (Clean):**
-   - กดปุ่ม **"คลีนหน้านี้"** หรือ **"คลีนทั้งเล่ม"**
-   - หากมีจุดที่อยากปรับแก้ กด **"แก้ไขจุดคลีน"** เพื่อระบายลบเพิ่ม (`Paint`) หรือกด **`กู้ภาพเดิมทั้งจุด` / `กู้เฉพาะส่วน`** เพื่อคืนค่าภาพต้นฉบับ
-4. **การแปลภาษา (Translate):**
-   - กดปุ่ม **"แปลหน้านี้"** หรือ **"แปลทั้งเล่ม"**
-   - ระบบจะตรวจจับข้อความ สกัดสไตล์สี และวางคำแปลภาษาไทยลงบนภาพแบบเรียลไทม์
-5. **การจัดระเบียบและปรับแต่งข้อความ (Typesetting & Manual Tuning):**
-   - กดปุ่ม **`จัดระเบียบ`** (หรือลูกศรข้างปุ่มเพื่อเลือก **`ขยายตัวใหญ่พิเศษ (หน้านี้ / ทุกหน้า)`**) เพื่อให้ระบบขยายกรอบและปรับขนาดฟอนต์ให้อ่านง่ายเต็มตาโดยไม่ชนกัน
-   - กดปุ่ม **`ขาว-ดำ`** บนแถบเครื่องมือหรือบนกล่องข้อความเพื่อสลับสีตัวอักษร/ขอบเส้นให้อ่านชัดบนทุกพื้นหลัง
-   - **คลิกที่กล่องข้อความ:** ลากจุด `↔` ด้านข้างเพื่อปรับความกว้างและตัดบรรทัดใหม่แบบสดๆ, จุด `⤡` เพื่อย่อ-ขยายขนาด, จุด `⟳` เพื่อหมุนองศา หรือจุด `✥` เพื่อย้ายตำแหน่ง
-   - เปิดเมนู **ตั้งค่า (Settings)** เพื่อเลือกฟอนต์จาก **16 ฟอนต์มังงะไทย** ค้นหาตามสไตล์ หรือกด **`อัปโหลดฟอนต์ (.ttf/.otf)`** เพื่อใช้ฟอนต์ของคุณเอง
-6. **การส่งออกผลงาน (Export):**
-   - เลือกรูปแบบไฟล์ (`PDF`, `ZIP`, `CBZ`, หรือ `PNG`) แล้วกดส่งออก ระบบจะเรนเดอร์ฟอนต์และตำแหน่งที่คุณจัดไว้ลงในไฟล์ผลลัพธ์อย่างแม่นยำ
-
----
-
-## 🏗️ สถาปัตยกรรมเทคโนโลยี (Tech Stack Architecture)
+## 🏗️ สถาปัตยกรรมระบบ (Architecture)
 
 ```mermaid
 graph TD
-    User([ผู้ใช้งาน]) -->|Web Browser| Frontend[Next.js 16 + React 19 Workspace]
+    User([ผู้ใช้งาน]) -->|Web / Tauri v2 Desktop| Frontend[Next.js 16 + React 19 Workspace]
     Frontend -->|ภาพมังงะ| BackendProxy[/api/clean Proxy Route/]
     BackendProxy -->|HTTP POST :8765| FastAPIService[FastAPI OCR & Cleaner Service]
-    
+
     subgraph "Local AI Engine (:8765)"
         FastAPIService --> Detector[Comic Text Detector - CTD ONNX]
         FastAPIService --> Inpainter[AnimeLaMa ONNX Runtime - DirectML / CPU]
-        Detector -->|พิกัดข้อความ + Mask| Inpainter
+        Detector -->|พิกัดข้อความ + Artwork Filter + Mask| Inpainter
     end
 
-    Frontend -->|OCR Regions + Image| TranslateRoute[/api/translate Route/]
-    
+    Frontend -->|OCR Regions + Story Context| TranslateRoute[/api/translate Route/]
+
     subgraph "Translation & Quality Cloud"
-        TranslateRoute --> GeminiAPI[Google Gemini 3.5 / 3.8 / 3.7 / 3.6 Flash]
+        TranslateRoute --> GeminiAPI[Google Gemini API]
         ReviewRoute[/api/translation-review/] --> GeminiAPI
     end
 
-    GeminiAPI -->|คำแปลภาษาไทย JSON| Frontend
-    Inpainter -->|ภาพคลีนไร้รอยต่อ| Frontend
-    Frontend -->|Smart Typesetter + Custom Font Canvas Overlay| User
+    GeminiAPI -->|คำแปลภาษาไทย + Glossary Suggestions| Frontend
+    Inpainter -->|ภาพคลีน + Residual Probe QA| Frontend
+    Frontend -->|Smart Typesetter + Custom Font Overlay| User
 ```
+
+### โครงสร้างโฟลเดอร์หลัก
+- `src/`, `components/`, `hooks/`, `lib/` — Next.js 16 Workspace, Typesetter, QA Suite และ Translation Pipeline
+- `ocr-service/` — Python FastAPI OCR, Artwork Silhouette Filter, Mask Refiner และ LaMa Inpainting
+- `src-tauri/` — Tauri v2 Desktop Shell (Rust Process Supervisor, Tray, Native Export)
+- `chrome-extension/` — ส่วนขยาย Chrome สำหรับดึงภาพและซิงก์คำแปลจากเบราว์เซอร์
+- `scripts/` — สคริปต์บิลด์, Watchdog และสคริปต์เสริมสำหรับ Windows (`scripts/windows/`)
+- `docs/` — เอกสารออกแบบและคู่มือ (`DESIGN.md`, `PRODUCT.md`, `DEPLOY-VERCEL-MODAL.md`, `AI-WORKING-NOTES.md`)
 
 ---
 
-## 🧪 การรันชุดทดสอบ (Running Test Suites)
-
-ตรวจสอบความถูกต้องของระบบทั้งฝั่ง Frontend และ Backend ได้ด้วยคำสั่ง:
+## 🧪 ชุดทดสอบ (Test Suites)
 
 ```powershell
-# ตรวจสอบความถูกต้องและรันเทสต์ฝั่ง Backend (220+ tests)
+# Backend OCR Service (370+ tests)
 cd ocr-service
-.\venv\Scripts\ruff check app scripts tests
-.\venv\Scripts\pytest tests -v
+.\.venv\Scripts\ruff check app scripts tests
+.\.venv\Scripts\pytest tests -q
 cd ..
 
-# ตรวจสอบ Type, Lint และรันเทสต์ฝั่ง Frontend (1,700+ tests)
+# Frontend Typecheck, Lint, Unit Tests (2,600+ tests) & E2E
 npx tsc --noEmit
 npm run lint
 npm test
+npm run test:e2e
 ```
 
 ---
 
-## ❓ ปัญหาที่พบบ่อยและการแก้ไข (Troubleshooting)
+## ❓ ปัญหาที่พบบ่อย (Troubleshooting)
 
-### 1. หน้าเว็บแจ้งเตือนว่าเชื่อมต่อ Local Cleaning Service ไม่ได้
-- ตรวจสอบว่ารัน `start.bat` หรือ `.\ocr-service\run.ps1` ไว้แล้ว และพอร์ต `8765` เปิดทำงานอยู่
-- สำหรับการกู้คืนภาพต้นฉบับ (`กู้ภาพเดิมทั้งจุด` / `กู้เฉพาะส่วน`) ระบบมี Local Pixel Fallback ที่ทำงานได้ทันทีแม้เซิร์ฟเวอร์คลีนออฟไลน์
-
-### 2. เกิดข้อผิดพลาด 429 Quota Exceeded ขณะแปลภาษา
-- เปิดเมนู **ตั้งค่า (Settings)** บนหน้าเว็บ แล้วเพิ่ม Gemini API Key สำรองลงในช่องคีย์ (รองรับสูงสุด 10 คีย์) และตั้งค่าโมเดลเป็น `Auto` เพื่อให้ระบบสลับคีย์และโมเดลให้อัตโนมัติ
-
-### 3. บน Windows รันสคริปต์ PowerShell ไม่ได้ ติด ExecutionPolicy
-- เปิด PowerShell ด้วยสิทธิ์ Administrator แล้วรันคำสั่ง:
-  ```powershell
-  Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-  ```
+1. **เชื่อมต่อ Local Cleaning Service ไม่ได้:** ตรวจสอบว่ารัน `SuperK-Launcher.vbs` / `start.bat` หรือ `.\ocr-service\run.ps1` แล้ว และพอร์ต `8765` เปิดทำงานอยู่ (ฟังก์ชัน `กู้ภาพเดิมทั้งจุด` / `กู้เฉพาะส่วน` ทำงานได้ทันทีแม้เซิร์ฟเวอร์คลีนปิด)
+2. **เจอ `429 Quota Exceeded` ระหว่างแปล:** เพิ่ม Gemini API Key สำรองใน **ตั้งค่า (Settings)** (รองรับสูงสุด 10 คีย์) เพื่อเปิดการสลับคีย์อัตโนมัติ
+3. **Windows รันสคริปต์ PowerShell ไม่ได้:** รันใน PowerShell (Admin): `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`
 
 ---
 
 ## 📄 ใบอนุญาต (License)
 
-- Source code ในโปรเจกต์นี้เผยแพร่ภายใต้ **MIT License**
-- โมเดล AI ต่างๆ มีใบอนุญาตการใช้งานเฉพาะของแต่ละโมเดล (อ่านรายละเอียดเพิ่มเติมใน [ocr-service/THIRD_PARTY_MODELS.md](file:///C:/Users/PC/Downloads/manga-translator/ocr-service/THIRD_PARTY_MODELS.md))
+- Source code ในโปรเจกต์นี้เผยแพร่ภายใต้ **[MIT License](LICENSE)**
+- โมเดล AI ของบุคคลที่สามมีใบอนุญาตเฉพาะของแต่ละโมเดล (ดูรายละเอียดใน [ocr-service/THIRD_PARTY_MODELS.md](ocr-service/THIRD_PARTY_MODELS.md))
