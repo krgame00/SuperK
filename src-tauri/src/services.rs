@@ -192,8 +192,18 @@ impl ServiceManager {
         let _ = fs::create_dir_all(&log_dir);
 
         if is_port_open(OCR_PORT) {
-            self.set_error(None);
-            return Ok(());
+            terminate_stale_ocr_on_port(OCR_PORT);
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < deadline && is_port_open(OCR_PORT) {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            if is_port_open(OCR_PORT) {
+                let msg = format!(
+                    "พอร์ต {OCR_PORT} ถูกโปรแกรมอื่นใช้งานอยู่ ไม่สามารถรีสตาร์ต OCR service ได้"
+                );
+                self.set_error(Some(msg.clone()));
+                return Err(msg);
+            }
         }
 
         match spawn_ocr_service(&root, &log_dir) {
@@ -397,6 +407,37 @@ fn spawn_ocr_service(project_root: &Path, log_dir: &Path) -> Option<Child> {
 }
 
 #[cfg(test)]
+fn is_superk_ocr_commandline(cmdline: &str) -> bool {
+    let lower = cmdline.to_ascii_lowercase();
+    lower.contains("app.api:app") && (lower.contains("uvicorn") || lower.contains("ocr-service"))
+}
+
+fn terminate_stale_ocr_on_port(port: u16) {
+    #[cfg(target_os = "windows")]
+    {
+        let script = format!(
+            "Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | \
+             ForEach-Object {{ \
+               $proc = Get-CimInstance Win32_Process -Filter \"ProcessId = $($_.OwningProcess)\" -ErrorAction SilentlyContinue; \
+               if ($proc -and $proc.CommandLine -match 'app\\.api:app' -and ($proc.CommandLine -match 'uvicorn|ocr-service')) {{ \
+                 Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue \
+               }} \
+             }}"
+        );
+        let mut cmd = Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW);
+        let _ = cmd.status();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = port;
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -437,5 +478,17 @@ mod tests {
         let fallback = find_available_web_port(busy_port).expect("find fallback port");
         assert_ne!(fallback, busy_port);
         drop(busy);
+    }
+
+    #[test]
+    fn matches_only_superk_ocr_commandlines() {
+        assert!(is_superk_ocr_commandline(
+            r#""C:\Python\python.exe" "F:\Projects\manga-translator\ocr-service\.venv\Scripts\uvicorn.exe" app.api:app --host 127.0.0.1 --port 8765"#
+        ));
+        assert!(is_superk_ocr_commandline(
+            r#"python -m uvicorn app.api:app --port 8765"#
+        ));
+        assert!(!is_superk_ocr_commandline(r#"node index.js"#));
+        assert!(!is_superk_ocr_commandline(r#"python other_server.py --port 8765"#));
     }
 }

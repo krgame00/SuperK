@@ -9,7 +9,7 @@ import {
 import { POST as shutdownPost } from "@/src/app/api/system/shutdown/route";
 import { GET as backupGet } from "@/src/app/api/system/project-backup/route";
 import { GET as cleanGet } from "@/src/app/api/clean/[...path]/handler";
-import { middleware } from "@/src/middleware";
+import { proxy } from "@/src/proxy";
 
 function basicAuth(password: string): string {
   return `Basic ${Buffer.from(`kr:${password}`).toString("base64")}`;
@@ -91,7 +91,7 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
       method: "GET",
       headers: { host: "super-k-navy.vercel.app" },
     });
-    const mwRes = middleware(pageReq);
+    const mwRes = proxy(pageReq);
     expect(mwRes.status).toBe(503);
     expect(mwRes.headers.get("cache-control")).toBe("no-store");
   });
