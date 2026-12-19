@@ -156,6 +156,10 @@ export function SettingsModal({
             userApiKey={userApiKey}
             modelPreference={modelPreference}
             targetLang={targetLang}
+            glossary={glossary}
+            onGlossaryChange={onGlossaryChange}
+            pronounMatrix={pronounMatrix}
+            onPronounMatrixChange={onPronounMatrixChange}
           />
 
           <SettingsWhitelistAndSfxSection

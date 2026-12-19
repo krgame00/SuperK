@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { BookOpen, Check, ChevronDown, ChevronUp, Loader2, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronUp, Loader2, Plus, Sparkles, Trash2, X } from "lucide-react";
 import {
   clearStoryContextPages,
   loadStoryContextState,
@@ -11,13 +11,23 @@ import {
   type StoryContextState,
   type StoryContextWindowSize,
 } from "@/lib/storyContextStore";
+import type { GlossaryEntry } from "@/lib/translation/glossary";
 import type { ModelPreference } from "@/lib/translation/modelPreference";
+import { mergePronounRelations, type PronounRelation } from "@/lib/translation/pronounMatrix";
+import type {
+  SuggestedGlossaryItem,
+  SuggestedPronounItem,
+} from "@/src/app/api/story-summary/route";
 
 export interface SettingsStoryContextSectionProps {
   isOpen?: boolean;
   userApiKey?: string;
   modelPreference?: ModelPreference;
   targetLang?: string;
+  glossary?: GlossaryEntry[];
+  onGlossaryChange?: (glossary: GlossaryEntry[]) => void;
+  pronounMatrix?: PronounRelation[];
+  onPronounMatrixChange?: (matrix: PronounRelation[]) => void;
 }
 
 const WINDOW_OPTIONS: StoryContextWindowSize[] = [0, 1, 2, 3];
@@ -27,11 +37,17 @@ export function SettingsStoryContextSection({
   userApiKey = "",
   modelPreference,
   targetLang = "Thai",
+  glossary = [],
+  onGlossaryChange,
+  pronounMatrix = [],
+  onPronounMatrixChange,
 }: SettingsStoryContextSectionProps): ReactElement {
   const [expanded, setExpanded] = useState(false);
   const [state, setState] = useState<StoryContextState>(() => loadStoryContextState());
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [draftSummary, setDraftSummary] = useState<string | null>(null);
+  const [draftGlossary, setDraftGlossary] = useState<SuggestedGlossaryItem[]>([]);
+  const [draftPronouns, setDraftPronouns] = useState<SuggestedPronounItem[]>([]);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -102,11 +118,34 @@ export function SettingsStoryContextSection({
           modelPreference: modelPreference ?? "auto",
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { summary?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        summary?: string;
+        suggestedGlossary?: SuggestedGlossaryItem[];
+        suggestedPronouns?: SuggestedPronounItem[];
+        error?: string;
+      };
       if (!res.ok || !data.summary) {
         throw new Error(data.error || `สรุปเรื่องย่อไม่สำเร็จ (HTTP ${res.status})`);
       }
       setDraftSummary(data.summary.slice(0, STORY_SUMMARY_MAX_CHARS));
+      const existingGlossaryKeys = new Set(glossary.map((g) => g.source.trim().toLowerCase()));
+      setDraftGlossary(
+        (data.suggestedGlossary ?? []).filter(
+          (item) => item.source && item.target && !existingGlossaryKeys.has(item.source.trim().toLowerCase()),
+        ),
+      );
+      const existingPronounKeys = new Set(
+        pronounMatrix.map((p) => `${p.speaker.trim().toLowerCase()}->${p.listener.trim().toLowerCase()}`),
+      );
+      setDraftPronouns(
+        (data.suggestedPronouns ?? []).filter(
+          (item) =>
+            item.speaker &&
+            item.listener &&
+            (item.firstPerson || item.secondPerson) &&
+            !existingPronounKeys.has(`${item.speaker.trim().toLowerCase()}->${item.listener.trim().toLowerCase()}`),
+        ),
+      );
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : "สรุปเรื่องย่อไม่สำเร็จ");
     } finally {
@@ -122,7 +161,50 @@ export function SettingsStoryContextSection({
       storySummary: draftSummary.slice(0, STORY_SUMMARY_MAX_CHARS),
     });
     setDraftSummary(null);
+    setDraftGlossary([]);
+    setDraftPronouns([]);
   };
+
+  const handleApproveGlossaryItem = (item: SuggestedGlossaryItem) => {
+    if (onGlossaryChange) {
+      const exists = glossary.some((g) => g.source.trim().toLowerCase() === item.source.trim().toLowerCase());
+      if (!exists) {
+        onGlossaryChange([...glossary, item]);
+      }
+    }
+    setDraftGlossary((prev) =>
+      prev.filter((g) => g.source.trim().toLowerCase() !== item.source.trim().toLowerCase()),
+    );
+  };
+
+  const handleApprovePronounItem = (item: SuggestedPronounItem) => {
+    if (onPronounMatrixChange) {
+      onPronounMatrixChange(mergePronounRelations(pronounMatrix, [item]).merged);
+    }
+    const key = `${item.speaker.trim().toLowerCase()}->${item.listener.trim().toLowerCase()}`;
+    setDraftPronouns((prev) =>
+      prev.filter((p) => `${p.speaker.trim().toLowerCase()}->${p.listener.trim().toLowerCase()}` !== key),
+    );
+  };
+
+  const handleApproveAllSuggestions = () => {
+    if (onGlossaryChange && draftGlossary.length > 0) {
+      const existing = new Set(glossary.map((g) => g.source.trim().toLowerCase()));
+      const additions = draftGlossary.filter((g) => !existing.has(g.source.trim().toLowerCase()));
+      if (additions.length > 0) {
+        onGlossaryChange([...glossary, ...additions]);
+      }
+    }
+    if (onPronounMatrixChange && draftPronouns.length > 0) {
+      onPronounMatrixChange(mergePronounRelations(pronounMatrix, draftPronouns).merged);
+    }
+    setDraftGlossary([]);
+    setDraftPronouns([]);
+  };
+
+  const hasSuggestions =
+    (Boolean(onGlossaryChange) && draftGlossary.length > 0) ||
+    (Boolean(onPronounMatrixChange) && draftPronouns.length > 0);
 
   const sequentialActive = shouldUseSequentialBatch(state);
 
@@ -236,10 +318,76 @@ export function SettingsStoryContextSection({
                 onChange={(e) => setDraftSummary(e.target.value.slice(0, STORY_SUMMARY_MAX_CHARS))}
                 className="w-full resize-y rounded-md border border-primary/30 bg-background/80 px-2 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none"
               />
+              {hasSuggestions && (
+                <div className="space-y-2 rounded-md border border-border/60 bg-background/60 p-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold text-foreground">
+                      ข้อเสนอชื่อตัวละคร &amp; สรรพนาม (กดเพื่อเพิ่ม)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleApproveAllSuggestions}
+                      className="rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary hover:bg-primary/20"
+                    >
+                      เพิ่มทั้งหมด
+                    </button>
+                  </div>
+                  {onGlossaryChange && draftGlossary.length > 0 && (
+                    <div className="space-y-1">
+                      {draftGlossary.map((item) => (
+                        <div
+                          key={`gloss-${item.source}`}
+                          className="flex items-center justify-between gap-2 rounded border border-border/50 bg-surface/60 px-2 py-1 text-[10px]"
+                        >
+                          <span className="min-w-0 truncate text-foreground">
+                            <strong>{item.source}</strong> → {item.target}
+                            {item.note ? <span className="text-muted"> ({item.note})</span> : null}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleApproveGlossaryItem(item)}
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded bg-primary/15 px-1.5 py-0.5 font-medium text-primary hover:bg-primary/25"
+                          >
+                            <Plus className="h-3 w-3" />
+                            เพิ่มคำศัพท์
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {onPronounMatrixChange && draftPronouns.length > 0 && (
+                    <div className="space-y-1">
+                      {draftPronouns.map((item) => (
+                        <div
+                          key={`pron-${item.speaker}-${item.listener}`}
+                          className="flex items-center justify-between gap-2 rounded border border-border/50 bg-surface/60 px-2 py-1 text-[10px]"
+                        >
+                          <span className="min-w-0 truncate text-foreground">
+                            <strong>{item.speaker}</strong> → {item.listener}: {item.firstPerson || "-"}/{item.secondPerson || "-"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleApprovePronounItem(item)}
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded bg-primary/15 px-1.5 py-0.5 font-medium text-primary hover:bg-primary/25"
+                          >
+                            <Plus className="h-3 w-3" />
+                            เพิ่มสรรพนาม
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setDraftSummary(null)}
+                  onClick={() => {
+                    setDraftSummary(null);
+                    setDraftGlossary([]);
+                    setDraftPronouns([]);
+                  }}
                   className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-[11px] text-muted hover:text-foreground"
                 >
                   <X className="h-3 w-3" />

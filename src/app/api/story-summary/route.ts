@@ -30,6 +30,28 @@ interface GeminiResponseData {
 const AUTO_SUMMARY_TARGET_MAX_CHARS = 500;
 const MAX_INPUT_LINES = 80;
 const MAX_INPUT_CHARS = 6000;
+const MAX_SUGGESTED_GLOSSARY = 8;
+const MAX_SUGGESTED_PRONOUNS = 6;
+
+export interface SuggestedGlossaryItem {
+  source: string;
+  target: string;
+  note?: string;
+}
+
+export interface SuggestedPronounItem {
+  speaker: string;
+  listener: string;
+  firstPerson: string;
+  secondPerson: string;
+  note?: string;
+}
+
+export interface ParsedStorySummaryResponse {
+  summary: string;
+  suggestedGlossary: SuggestedGlossaryItem[];
+  suggestedPronouns: SuggestedPronounItem[];
+}
 
 function parseKeyList(raw: string | undefined): string[] {
   return typeof raw === "string"
@@ -57,9 +79,12 @@ function buildSummaryPrompt(
     : "";
 
   return [
-    `You are a manga translation assistant. Write a concise story summary in ${targetLang || "Thai"} from the translated dialogue below.`,
-    `- Maximum ${AUTO_SUMMARY_TARGET_MAX_CHARS} characters. Plain text only (no markdown, no bullet list, no headings, no quotes).`,
-    `- Focus strictly on character names, relationships/pronouns, current scene, and ongoing plot conflict so future pages stay consistent.`,
+    `You are a manga translation assistant. Analyze the translated dialogue below and return STRICT JSON only (no markdown fences, no commentary).`,
+    `Required JSON schema:`,
+    `{"summary":"...","suggestedGlossary":[{"source":"...","target":"...","note":"..."}],"suggestedPronouns":[{"speaker":"...","listener":"...","firstPerson":"...","secondPerson":"...","note":"..."}]}`,
+    `- summary: concise plain-text story summary in ${targetLang || "Thai"}, max ${AUTO_SUMMARY_TARGET_MAX_CHARS} characters, covering character names, relationships/pronouns, current scene, and ongoing plot conflict.`,
+    `- suggestedGlossary: up to ${MAX_SUGGESTED_GLOSSARY} recurring character names, place names, or special terms observed in the dialogue. Omit if none.`,
+    `- suggestedPronouns: up to ${MAX_SUGGESTED_PRONOUNS} speaker-to-listener pronoun pairs observed in the dialogue. Omit if uncertain.`,
     existingSection,
     "Translated dialogue (chronological):",
     trimmedLines.join("\n"),
@@ -74,6 +99,86 @@ function cleanSummaryText(raw: string): string {
     .replace(/\s+/g, " ")
     .trim();
   return clampStorySummary(normalized);
+}
+
+function sanitizeSuggestedGlossary(raw: unknown): SuggestedGlossaryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const items: SuggestedGlossaryItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const obj = entry as Record<string, unknown>;
+    const source = typeof obj.source === "string" ? obj.source.trim() : "";
+    const target = typeof obj.target === "string" ? obj.target.trim() : "";
+    if (!source || !target) continue;
+    const key = source.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const note = typeof obj.note === "string" ? obj.note.trim() || undefined : undefined;
+    items.push(note ? { source, target, note } : { source, target });
+    if (items.length >= MAX_SUGGESTED_GLOSSARY) break;
+  }
+  return items;
+}
+
+function sanitizeSuggestedPronouns(raw: unknown): SuggestedPronounItem[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const items: SuggestedPronounItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const obj = entry as Record<string, unknown>;
+    const speaker = typeof obj.speaker === "string" ? obj.speaker.trim() : "";
+    const listener = typeof obj.listener === "string" ? obj.listener.trim() : "";
+    const firstPerson = typeof obj.firstPerson === "string" ? obj.firstPerson.trim() : "";
+    const secondPerson = typeof obj.secondPerson === "string" ? obj.secondPerson.trim() : "";
+    if (!speaker || !listener || (!firstPerson && !secondPerson)) continue;
+    const key = `${speaker.toLowerCase()}->${listener.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const note = typeof obj.note === "string" ? obj.note.trim() || undefined : undefined;
+    items.push(
+      note
+        ? { speaker, listener, firstPerson, secondPerson, note }
+        : { speaker, listener, firstPerson, secondPerson },
+    );
+    if (items.length >= MAX_SUGGESTED_PRONOUNS) break;
+  }
+  return items;
+}
+
+export function parseStorySummaryResponse(raw: string): ParsedStorySummaryResponse {
+  const unfenced = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const candidates = [unfenced];
+  const firstBrace = unfenced.indexOf("{");
+  const lastBrace = unfenced.lastIndexOf("}");
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(unfenced.slice(firstBrace, lastBrace + 1));
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate) as Record<string, unknown>;
+      if (parsed && typeof parsed === "object" && typeof parsed.summary === "string") {
+        const summary = cleanSummaryText(parsed.summary);
+        if (summary) {
+          return {
+            summary,
+            suggestedGlossary: sanitizeSuggestedGlossary(parsed.suggestedGlossary),
+            suggestedPronouns: sanitizeSuggestedPronouns(parsed.suggestedPronouns),
+          };
+        }
+      }
+    } catch {
+      // fall through to next candidate or plain-text fallback
+    }
+  }
+
+  return {
+    summary: cleanSummaryText(raw),
+    suggestedGlossary: [],
+    suggestedPronouns: [],
+  };
 }
 
 export async function POST(req: Request) {
@@ -126,18 +231,18 @@ export async function POST(req: Request) {
             model: parsedPreference.model,
             messages: [{ role: "user", content: promptText }],
             temperature: 0.3,
-            max_tokens: 320,
+            max_tokens: 640,
           },
           attemptTimeoutMs: 25_000,
           totalBudgetMs: 45_000,
           signal: req.signal,
         });
         const rawText = result.data.choices?.[0]?.message?.content ?? "";
-        const summary = cleanSummaryText(rawText);
-        if (!summary) {
+        const parsed = parseStorySummaryResponse(rawText);
+        if (!parsed.summary) {
           return NextResponse.json({ error: "โมเดลไม่ได้ส่งข้อความสรุปกลับมา" }, { status: 502 });
         }
-        return NextResponse.json({ summary });
+        return NextResponse.json(parsed);
       } catch (err) {
         if (err instanceof GeminiRequestError) {
           return NextResponse.json(localErrorBodyFrom(err), { status: localErrorStatus(err) });
@@ -175,7 +280,7 @@ export async function POST(req: Request) {
           contents: [{ parts: [{ text: promptText }] }],
           generationConfig: {
             temperature: 0.3,
-            maxOutputTokens: 320,
+            maxOutputTokens: 640,
           },
           safetySettings: [
             { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
@@ -194,11 +299,11 @@ export async function POST(req: Request) {
         result.data.candidates?.[0]?.content?.parts
           ?.map((part) => part.text ?? "")
           .join("") ?? "";
-      const summary = cleanSummaryText(rawText);
-      if (!summary) {
+      const parsed = parseStorySummaryResponse(rawText);
+      if (!parsed.summary) {
         return NextResponse.json({ error: "Gemini ไม่ได้ส่งข้อความสรุปกลับมา" }, { status: 502 });
       }
-      return NextResponse.json({ summary });
+      return NextResponse.json(parsed);
     } catch (error) {
       if (error instanceof GeminiRequestError) {
         const safeMessage = [...apiKeys]

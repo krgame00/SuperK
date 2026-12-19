@@ -125,4 +125,67 @@ describe("SettingsStoryContextSection (Track 2 — Phase 3)", () => {
     expect(saved.enabled).toBe(true);
     expect(saved.storySummary).toBe("เร็นและเพื่อนตามหาคัมภีร์ลับในหอคอย");
   });
+
+  test("shows glossary and pronoun suggestions for explicit user approval without auto-mutating", async () => {
+    upsertStoredPageMemory({
+      pageIndex: 0,
+      pageKey: "p0",
+      lines: [{ speaker: "ไค", text: "นายรีบตามฉันมาสิ เร็น" }],
+      updatedAt: 1000,
+    });
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        summary: "ไคชวนเร็นรีบตามไป",
+        suggestedGlossary: [
+          { source: "Kai", target: "ไค" },
+          { source: "Ren", target: "เร็น", note: "เพื่อนสนิท" },
+        ],
+        suggestedPronouns: [
+          { speaker: "ไค", listener: "เร็น", firstPerson: "ฉัน", secondPerson: "นาย" },
+        ],
+      }),
+    );
+
+    const onGlossaryChange = vi.fn();
+    const onPronounMatrixChange = vi.fn();
+    render(
+      <SettingsStoryContextSection
+        isOpen
+        userApiKey="key-123"
+        targetLang="Thai"
+        glossary={[{ source: "Kai", target: "ไค" }]}
+        onGlossaryChange={onGlossaryChange}
+        pronounMatrix={[]}
+        onPronounMatrixChange={onPronounMatrixChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /ความจำข้ามหน้า/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /สรุปเรื่องย่ออัตโนมัติ/i }));
+    });
+
+    // Existing glossary entry "Kai" is filtered out; nothing mutated automatically.
+    expect(onGlossaryChange).not.toHaveBeenCalled();
+    expect(onPronounMatrixChange).not.toHaveBeenCalled();
+    expect(screen.queryByText("Kai")).toBeNull();
+    expect(screen.getByText("Ren")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /เพิ่มคำศัพท์/i }));
+    expect(onGlossaryChange).toHaveBeenCalledWith([
+      { source: "Kai", target: "ไค" },
+      { source: "Ren", target: "เร็น", note: "เพื่อนสนิท" },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /เพิ่มสรรพนาม/i }));
+    expect(onPronounMatrixChange).toHaveBeenCalledWith([
+      expect.objectContaining({
+        speaker: "ไค",
+        listener: "เร็น",
+        firstPerson: "ฉัน",
+        secondPerson: "นาย",
+      }),
+    ]);
+  });
 });

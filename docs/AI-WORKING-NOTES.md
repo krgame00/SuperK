@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Track 2 Extension: Auto-Suggest Glossary & Pronouns from Story Summary + Root Cleanup — 2026-12-20
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-boundary-discipline`)
+
+1) Changes & Implementation:
+   - Cleaned 6 untracked local temp items at repository root (`torii_ext.crx`, `jdlbndkeipfnbognkgbkggcemacaoami.zip`, `.zani-clip-check`, `scratch/`, `.scratch/`, `Microsoft/`).
+   - `src/app/api/story-summary/route.ts` (`325` lines): Updated prompt and added `parseStorySummaryResponse` to return strict JSON `{ summary, suggestedGlossary, suggestedPronouns }` (deduplicated, capped at 8 glossary / 6 pronouns, `maxOutputTokens`/`max_tokens` raised to `640`, plain-text fallback when non-JSON).
+   - `components/workspace/settings/SettingsStoryContextSection.tsx` (`443` lines) & `components/workspace/SettingsModal.tsx` (`234` lines): Rendered user-reviewed suggestion rows inside the AI draft box with deduplication against existing Glossary/Pronoun Matrix, individual approve buttons (`+ เพิ่มคำศัพท์`, `+ เพิ่มสรรพนาม`), and `เพิ่มทั้งหมด` using `mergePronounRelations(...).merged` (never auto-mutates).
+   - Added `tests/translation/storySummaryRoute.test.ts` and extended `tests/translation/storyContextPanel.test.tsx`.
+
+2) Verification Evidence:
+   - `npx vitest run tests/translation/storyContextPanel.test.tsx tests/translation/storySummaryRoute.test.ts`: `2 passed (2), 5 passed (5)` (2.43s).
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors.
+   - `npx eslint --max-warnings=0`: 0 errors, 0 warnings across all 5 modified/added TS/TSX files.
+
 ## OCR Round 2 Speed Optimization (`verify_damage`, `peel_solid_symbols`, `_intersects`) & Adaptive ROI Benchmark — 2026-12-19
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
