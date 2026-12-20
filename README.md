@@ -2,7 +2,7 @@
 
 สตูดิโอ **แปลและคลีนมังงะอัตโนมัติแบบ Local-First** ผสานพลัง **Local AI Inpainting (ลบตัวหนังสือบนเครื่อง 100% ฟรีและปลอดภัย)** ร่วมกับ **Multi-Model AI Translation (แปลภาษาไทยสละสลวยด้วย Gemini)**, **Smart Typesetter**, **Workspace QA Suite**, **Chrome Extension** และ **Desktop App (Tauri v2)**
 
-![SuperK Studio Workspace](docs/assets/workspace-canvas-normal-mode.png)
+![SuperK Studio Workspace](docs/assets/hero-workspace.jpg)
 
 ---
 
