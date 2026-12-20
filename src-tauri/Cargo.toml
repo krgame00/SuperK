@@ -1,6 +1,6 @@
 [package]
 name = "superk-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "SuperK — Manga & Webtoon Translation Studio (Desktop Shell)"
 authors = ["SuperK"]
 edition = "2021"
