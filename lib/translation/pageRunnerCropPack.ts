@@ -1,4 +1,4 @@
-import type { UseTranslationPageRunnerOptions } from "@/hooks/useTranslationPageRunner";
+import type { UseTranslationPageRunnerOptions } from "@/lib/translation/pageRunnerTypes";
 import { readTranslationResponse, TranslationRequestError, type TranslationObservabilityMeta } from "@/lib/translation/requestError";
 import { parseLLMJSON } from "@/lib/parseLLMJSON";
 import { planBubbleCrops, remapCropBubbleBox } from "@/lib/translation/bubbleCropPack";

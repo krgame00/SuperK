@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## CI Guardrails: Repo-Wide Zero Circular Dependencies & `< 600`-Line File Size Check — 2026-12-20
+
+### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Extracted `UseTranslationPageRunnerOptions` into `lib/translation/pageRunnerTypes.ts` (re-exported from `hooks/useTranslationPageRunner.ts`) and updated `lib/translation/pageRunner{CropPack,EnhancedRetry,Review,Slicing}.ts` to break 4 type-only circular dependencies.
+   - Added `scripts/check-file-size.mjs` enforcing `< 600` lines across `lib`, `hooks`, `components`, `src`, and `ocr-service/app` (`.ts`, `.tsx`, `.py`).
+   - Updated `.github/workflows/ci.yml` to run strict repo-wide `madge --circular` and `node scripts/check-file-size.mjs` on every push and PR.
+
+2) Verification Evidence:
+   - `node scripts/check-file-size.mjs`: `Source file size guard passed: 414 files checked (< 600 lines).`
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 368 files — No circular dependency found!`
+   - `npm run typecheck`: 0 errors.
+   - `npx eslint --max-warnings=0` on all 6 touched TS files: 0 errors, 0 warnings.
+
 ## Track 2 Extension: Auto-Suggest Glossary & Pronouns from Story Summary + Root Cleanup — 2026-12-20
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`, `principle-boundary-discipline`)

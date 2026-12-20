@@ -1,4 +1,4 @@
-import type { UseTranslationPageRunnerOptions } from "@/hooks/useTranslationPageRunner";
+import type { UseTranslationPageRunnerOptions } from "@/lib/translation/pageRunnerTypes";
 import { getTranslationRetryDelay, isUserCancelledError, readTranslationResponse } from "@/lib/translation/requestError";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 import { parseLLMJSON } from "@/lib/parseLLMJSON";

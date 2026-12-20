@@ -23,14 +23,10 @@ jobs:
           for f in chrome-extension/*.js; do
             node --check "$f"
           done
-      - name: Guard overlay circular dependencies
-        run: |
-          npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib > madge-report.txt || true
-          if grep -qi "overlay" madge-report.txt; then
-            echo "Overlay circular dependency detected!"
-            cat madge-report.txt
-            exit 1
-          fi
+      - name: Guard circular dependencies (repo-wide)
+        run: npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src
+      - name: Guard source file size (< 600 lines)
+        run: node scripts/check-file-size.mjs
       - run: npm test
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"

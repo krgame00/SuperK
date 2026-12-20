@@ -1,4 +1,3 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { outsideProtectedAreas, withinTranslationScope } from "@/lib/cleaning/textAuthorization";
 import {
   isUserCancelledError,
@@ -7,25 +6,20 @@ import {
   type TranslationObservabilityMeta,
 } from "@/lib/translation/requestError";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
-import { isSfxBubble, type SfxMode } from "@/lib/translation/sfxPolicy";
-import type { LRUMap } from "@/lib/lruMap";
+import { isSfxBubble } from "@/lib/translation/sfxPolicy";
 import { resolveTranslationOutcome } from "@/lib/translationPipeline";
 import { parseLLMJSON } from "@/lib/parseLLMJSON";
 import { deduplicateOverlappingTranslations } from "@/lib/translation/completeness";
 import { normalizeTargetTranslationPayload } from "@/lib/languagePolicy";
-import { createPageTargetIdentity, type PageTargetIdentity } from "@/lib/translation/pageEligibility";
+import { createPageTargetIdentity } from "@/lib/translation/pageEligibility";
 import { auditBubbleWithPersona } from "@/lib/proofreading/personaGuard";
 import { classifyTranslationError } from "@/lib/translation/diagnostics";
-import type { PageCleaningResult } from "./useCleaning";
 import { collectPreviousPagesContext } from "@/lib/translation/crossPageContext";
 import { composeTranslationContext } from "@/lib/storyContextStore";
-import type { PageTranslationFailure, PageTranslationSuccess, PreparedTranslationPage } from "@/lib/translation/types";
+import type { PreparedTranslationPage } from "@/lib/translation/types";
 import { deduplicateBubbleSFX } from "@/lib/translation/runtimeHelpers";
 import { compressImageForTranslation } from "@/lib/translation/imageCompression";
 import { preserveManualStyleProfiles } from "@/lib/colorMatching/resolveTextStyle";
-import type { ModelPreference } from "@/lib/translation/modelPreference";
-import type { GlossaryEntry } from "@/lib/translation/glossary";
-import type { PronounRelation } from "@/lib/translation/pronounMatrix";
 import { createPageRunnerReviewHelpers } from "@/lib/translation/pageRunnerReview";
 import { runBubbleCropPack } from "@/lib/translation/pageRunnerCropPack";
 import { runSlicedPageTranslation } from "@/lib/translation/pageRunnerSlicing";
@@ -38,49 +32,9 @@ import {
   recordPageTranslationSuccess,
 } from "@/lib/translation/pageRunnerReporting";
 import { logInfo } from "@/lib/logger/clientLogger";
+import type { UseTranslationPageRunnerOptions } from "@/lib/translation/pageRunnerTypes";
 
-export interface UseTranslationPageRunnerOptions {
-  activePageRef: MutableRefObject<string>;
-  allowPreviewModels: boolean;
-  applySfxPolicyToBubbles: (bubbles: TranslatedBubble[], mode?: SfxMode) => TranslatedBubble[];
-  autoLearnCandidates: (bubbles: TranslatedBubble[]) => void;
-  bubbleCacheRef: MutableRefObject<Map<string, TranslatedBubble[]>>;
-  cacheBackgroundOnly: (backgroundUrl: string, pageUrl: string, targetIdentity?: PageTargetIdentity) => Promise<void>;
-  cleaningResultsByPageRef: MutableRefObject<Map<string, PageCleaningResult> | undefined>;
-  clearPageTranslationFailure: (pageUrl: string) => void;
-  completedPagesRef: MutableRefObject<Set<string>>;
-  getManualBubblesForPage: (pageUrl: string) => TranslatedBubble[];
-  getPageSourceRevision: (pageUrl: string) => string | undefined;
-  glossaryRef: MutableRefObject<GlossaryEntry[]>;
-  lastCropOutcomeRef: MutableRefObject<string | undefined>;
-  markPageDirty: (pageUrl: string, evictRenderCache?: boolean) => void;
-  modelPreference: ModelPreference;
-  nsfwBypassMode: boolean;
-  pageTargetCacheRef: MutableRefObject<Map<string, PageTargetIdentity>>;
-  pagesRef: MutableRefObject<string[]>;
-  preparedSourceFingerprintsRef: MutableRefObject<Map<string, string>>;
-  pronounMatrixRef: MutableRefObject<PronounRelation[]>;
-  renderAndCacheTranslation: (
-    bubbles: TranslatedBubble[],
-    backgroundUrl: string,
-    pageUrl: string,
-    pageIndex: number,
-    targetIdentity?: PageTargetIdentity,
-    signal?: AbortSignal,
-  ) => Promise<void>;
-  renderedOutputEvidenceRef: MutableRefObject<Map<string, { url: string; signature: string; backgroundUrl: string }>>;
-  runResidueCleanup: (pageUrl: string, bubbles: ReadonlyArray<{ box?: unknown }>) => Promise<void>;
-  setPageTranslationFailures: Dispatch<SetStateAction<Record<string, PageTranslationFailure>>>;
-  setPageTranslationSuccesses: Dispatch<SetStateAction<Record<string, PageTranslationSuccess>>>;
-  setShowTranslate: Dispatch<SetStateAction<boolean>>;
-  setTranslationResult: Dispatch<SetStateAction<string | null>>;
-  sfxModeRef: MutableRefObject<SfxMode>;
-  sizeNewTranslatedBubbles: (bubbles: TranslatedBubble[], originalUrl: string, signal?: AbortSignal) => Promise<boolean>;
-  sourceLang: string;
-  targetLangRef: MutableRefObject<string>;
-  translatedImageCacheRef: MutableRefObject<LRUMap<string, string>>;
-  userApiKey: string;
-}
+export type { UseTranslationPageRunnerOptions } from "@/lib/translation/pageRunnerTypes";
 
 export function useTranslationPageRunner({
   activePageRef,
