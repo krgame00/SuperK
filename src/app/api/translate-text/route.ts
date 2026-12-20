@@ -6,11 +6,13 @@ import {
   requestOpenAICompatible,
 } from "@/lib/server/geminiRequest";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import {
   localErrorBodyFrom,
   localErrorStatus,
   localFailedBody,
   localNotConfiguredBody,
+  redactLocalSecrets,
 } from "@/lib/server/localEngine";
 import {
   parseModelPreference,
@@ -234,6 +236,20 @@ async function handleLocalTextTranslate({
     return NextResponse.json(localNotConfiguredBody(), { status: 400 });
   }
 
+  const effectiveApiKey = preference.apiKey || apiKey;
+  const localSecrets = [effectiveApiKey, preference.apiKey, apiKey];
+  const validation = await validateLocalBaseUrl(preference.baseUrl);
+  if (!validation.ok) {
+    return NextResponse.json(
+      {
+        error: redactLocalSecrets(validation.error, localSecrets),
+        code: validation.code,
+        engine: "local",
+      },
+      { status: 400 },
+    );
+  }
+
   const payload = {
     messages: [
       {
@@ -255,8 +271,8 @@ async function handleLocalTextTranslate({
         };
       }>;
     }>({
-      baseUrl: preference.baseUrl,
-      apiKey: preference.apiKey || apiKey,
+      baseUrl: validation.baseUrl,
+      apiKey: effectiveApiKey,
       model: preference.model,
       payload,
       // A cold daemon may need to load the model into VRAM before the first token.
@@ -268,7 +284,7 @@ async function handleLocalTextTranslate({
     const choice = result.data.choices?.[0];
     if (!choice?.message?.content) {
       return NextResponse.json(
-        localFailedBody("the local model returned no usable content"),
+        localFailedBody("the local model returned no usable content", localSecrets),
         { status: 502 },
       );
     }
@@ -286,13 +302,19 @@ async function handleLocalTextTranslate({
     return NextResponse.json({ text: sanitizedText });
   } catch (error) {
     if (error instanceof GeminiRequestError) {
-      console.error(`Local engine error [${error.status}]:`, error.message);
+      console.error(
+        `Local engine error [${error.status}]:`,
+        redactLocalSecrets(error.message, localSecrets),
+      );
       return NextResponse.json(
-        localErrorBodyFrom(error),
+        localErrorBodyFrom(error, localSecrets),
         { status: localErrorStatus(error) },
       );
     }
-    console.error("Local text translation error:", error);
+    console.error(
+      "Local text translation error:",
+      redactLocalSecrets(error instanceof Error ? error.message : String(error), localSecrets),
+    );
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

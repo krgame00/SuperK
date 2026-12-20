@@ -1051,6 +1051,8 @@ function normalizeLocalBaseUrl(raw) {
     }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
         return null;
+    if (parsed.username || parsed.password)
+        return null;
     let path = parsed.pathname.replace(/\/+$/, "");
     if (path.endsWith("/chat/completions")) {
         path = path.slice(0, -"/chat/completions".length);

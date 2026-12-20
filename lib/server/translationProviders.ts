@@ -6,11 +6,13 @@ import {
 import type { TranslationPolicy } from "@/lib/translationPolicy";
 import type { FlexibleGlossaryEntry } from "@/lib/translation/glossary";
 import type { PronounRelation } from "@/lib/translation/pronounMatrix";
+import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import {
   localErrorBodyFrom,
   localErrorStatus,
   localFailedBody,
   localNotConfiguredBody,
+  redactLocalSecrets,
 } from "@/lib/server/localEngine";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 import { sanitizeTranslationPayloadJson } from "@/lib/translation/sanitizer";
@@ -191,6 +193,20 @@ export async function handleLocalTranslate({
     return NextResponse.json(localNotConfiguredBody(), { status: 400 });
   }
 
+  const effectiveApiKey = preference.apiKey || "";
+  const localSecrets = [effectiveApiKey];
+  const validation = await validateLocalBaseUrl(preference.baseUrl);
+  if (!validation.ok) {
+    return NextResponse.json(
+      {
+        error: redactLocalSecrets(validation.error, localSecrets),
+        code: validation.code,
+        engine: "local",
+      },
+      { status: 400 },
+    );
+  }
+
   const promptText = buildTranslationPrompt({
     targetLang,
     sourceLang,
@@ -233,8 +249,8 @@ export async function handleLocalTranslate({
         finish_reason: string;
       }>;
     }>({
-      baseUrl: preference.baseUrl,
-      apiKey: preference.apiKey || "",
+      baseUrl: validation.baseUrl,
+      apiKey: effectiveApiKey,
       model: preference.model,
       payload,
       // A cold daemon must load a multi-GB vision model into VRAM before the
@@ -275,15 +291,16 @@ export async function handleLocalTranslate({
     return NextResponse.json({ text: sanitizedText });
   } catch (error) {
     if (error instanceof GeminiRequestError) {
+      const safeErrorMessage = redactLocalSecrets(error.message, localSecrets);
       const isMultimodalUnsupported =
-        error.message.toLowerCase().includes("multimodal data provided") ||
-        error.message.toLowerCase().includes("does not support multimodal");
+        safeErrorMessage.toLowerCase().includes("multimodal data provided") ||
+        safeErrorMessage.toLowerCase().includes("does not support multimodal");
       const isTimeout = error.code === "GEMINI_TIMEOUT" || error.status === 504;
       const friendlyDetail = isMultimodalUnsupported
         ? `โมเดล '${preference.model}' เป็นโมเดลข้อความเท่านั้น ไม่สามารถอ่านภาพมังงะได้ กรุณาเลือกโมเดลสายวิชั่น เช่น 'qwen2.5vl:7b' ในหน้าตั้งค่า`
         : isTimeout
           ? `Local Engine (${preference.model}) ใช้เวลาประมวลผลนานเกินกำหนด กรุณาลองใหม่อีกครั้ง`
-          : error.message;
+          : safeErrorMessage;
 
       writeServerLog({
         level: localErrorStatus(error) >= 500 ? "error" : "warn",
@@ -294,19 +311,25 @@ export async function handleLocalTranslate({
       return NextResponse.json(
         isMultimodalUnsupported || isTimeout
           ? {
-              ...localErrorBodyFrom(error),
+              ...localErrorBodyFrom(error, localSecrets),
               error: `Local engine ${isTimeout ? "timeout" : "failed"}: ${friendlyDetail}. No cloud fallback was attempted.`,
             }
-          : localErrorBodyFrom(error),
+          : localErrorBodyFrom(error, localSecrets),
         { status: localErrorStatus(error) },
       );
     }
-    console.error("Local Translation Error:", error);
+    const safeInternalMessage = redactLocalSecrets(
+      error instanceof Error ? error.message : "Local engine internal error",
+      localSecrets,
+    );
+    console.error("Local Translation Error:", safeInternalMessage);
     writeServerLog({
       level: "error",
       category: "translate",
-      message: error instanceof Error ? error.message : "Local engine internal error",
-      details: error instanceof Error ? { stack: error.stack } : error,
+      message: safeInternalMessage,
+      details: error instanceof Error && error.stack
+        ? { stack: redactLocalSecrets(error.stack, localSecrets) }
+        : undefined,
     });
     return NextResponse.json(
       { error: "Internal Server Error" },

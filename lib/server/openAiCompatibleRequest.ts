@@ -91,6 +91,7 @@ export async function requestOpenAICompatible<T = unknown>(
         body: JSON.stringify({ ...payload, model }),
         signal: controller.signal,
         cache: "no-store",
+        redirect: "error",
       });
 
       try {

@@ -1,5 +1,5 @@
 import { GeminiRequestError } from "@/lib/server/geminiRequest";
-import { normalizeLocalBaseUrl } from "@/lib/translation/modelPreference";
+import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 
 export type LocalProbeResult =
   | { ok: true; baseUrl: string; models: Array<{ id: string }>; latencyMs: number }
@@ -15,6 +15,21 @@ export interface LocalErrorBody {
   retryAfterMs?: number;
 }
 
+/** Replaces any occurrence of provided secrets in an error or log message with "[REDACTED]". */
+export function redactLocalSecrets(
+  text: string,
+  secrets: ReadonlyArray<string | undefined | null>,
+): string {
+  const unique = Array.from(
+    new Set(
+      secrets
+        .map((secret) => (typeof secret === "string" ? secret.trim() : ""))
+        .filter((secret) => secret.length > 0),
+    ),
+  ).sort((left, right) => right.length - left.length);
+  return unique.reduce((message, secret) => message.replaceAll(secret, "[REDACTED]"), text);
+}
+
 export function localNotConfiguredBody(): LocalErrorBody {
   return {
     error: "Local engine selected but not configured (base URL or model missing). Set it in Settings.",
@@ -24,9 +39,13 @@ export function localNotConfiguredBody(): LocalErrorBody {
 }
 
 /** Failure with no upstream status to pass through (empty content, unusable body). */
-export function localFailedBody(detail: string): LocalErrorBody {
+export function localFailedBody(
+  detail: string,
+  secrets?: ReadonlyArray<string | undefined | null>,
+): LocalErrorBody {
+  const safeDetail = secrets ? redactLocalSecrets(detail, secrets) : detail;
   return {
-    error: `Local engine failed: ${detail}. No cloud fallback was attempted.`,
+    error: `Local engine failed: ${safeDetail}. No cloud fallback was attempted.`,
     code: "LOCAL_FAILED",
     engine: "local",
   };
@@ -39,10 +58,14 @@ export function isLocalUnreachable(upstream: GeminiRequestError): boolean {
   return upstream.transport === true || upstream.code === "GEMINI_TIMEOUT";
 }
 
-export function localErrorBodyFrom(upstream: GeminiRequestError): LocalErrorBody {
+export function localErrorBodyFrom(
+  upstream: GeminiRequestError,
+  secrets?: ReadonlyArray<string | undefined | null>,
+): LocalErrorBody {
+  const safeMessage = secrets ? redactLocalSecrets(upstream.message, secrets) : upstream.message;
   if (isLocalUnreachable(upstream)) {
     return {
-      error: `Local engine unreachable: ${upstream.message}. No cloud fallback was attempted.`,
+      error: `Local engine unreachable: ${safeMessage}. No cloud fallback was attempted.`,
       code: "LOCAL_UNREACHABLE",
       engine: "local",
       retryable: upstream.retryable,
@@ -50,7 +73,7 @@ export function localErrorBodyFrom(upstream: GeminiRequestError): LocalErrorBody
     };
   }
   return {
-    error: `Local engine failed: ${upstream.message}. No cloud fallback was attempted.`,
+    error: `Local engine failed: ${safeMessage}. No cloud fallback was attempted.`,
     code: "LOCAL_FAILED",
     engine: "local",
     retryable: upstream.retryable,
@@ -76,15 +99,17 @@ export async function probeLocalEngine(options: {
   fetchImpl?: typeof fetch;
 }): Promise<LocalProbeResult> {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  const normalized = normalizeLocalBaseUrl(options.baseUrl);
-  if (!normalized) {
+  const secrets = [options.apiKey];
+  const validation = await validateLocalBaseUrl(options.baseUrl);
+  if (!validation.ok) {
     return {
       ok: false,
       baseUrl: "",
       code: "LOCAL_BAD_RESPONSE",
-      error: "Local base URL is missing or not a valid HTTP(S) URL.",
+      error: redactLocalSecrets(validation.error, secrets),
     };
   }
+  const normalized = validation.baseUrl;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS);
@@ -93,7 +118,10 @@ export async function probeLocalEngine(options: {
     ok: false,
     baseUrl: normalized,
     code: "LOCAL_UNREACHABLE",
-    error: `Could not reach the local engine at ${normalized}. Is the daemon running?`,
+    error: redactLocalSecrets(
+      `Could not reach the local engine at ${normalized}. Is the daemon running?`,
+      secrets,
+    ),
   });
   try {
     let response: Response;
@@ -106,6 +134,7 @@ export async function probeLocalEngine(options: {
         method: "GET",
         headers,
         cache: "no-store",
+        redirect: "error",
         signal: controller.signal,
       });
     } catch {
@@ -125,7 +154,10 @@ export async function probeLocalEngine(options: {
         ok: false,
         baseUrl: normalized,
         code: "LOCAL_BAD_RESPONSE",
-        error: `Local engine at ${normalized} returned an unusable response (HTTP ${response.status}).`,
+        error: redactLocalSecrets(
+          `Local engine at ${normalized} returned an unusable response (HTTP ${response.status}).`,
+          secrets,
+        ),
       };
     }
     const models = body.data.flatMap((entry) => {

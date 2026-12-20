@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
+import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
+import { probeLocalEngine, redactLocalSecrets } from "@/lib/server/localEngine";
 import { requireLocalRequest } from "@/lib/server/localRequest";
-import { probeLocalEngine } from "@/lib/server/localEngine";
 import { normalizeLocalBaseUrl } from "@/lib/translation/modelPreference";
 
 interface LocalModelsRequestBody {
@@ -19,15 +20,28 @@ export async function POST(req: Request) {
     body = null;
   }
   const raw = typeof body?.baseUrl === "string" ? body.baseUrl : "";
+  const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : undefined;
   if (!normalizeLocalBaseUrl(raw)) {
     return NextResponse.json(
       { error: "Missing or invalid local base URL", code: "INVALID_BASE_URL" },
       { status: 400 },
     );
   }
+  const validation = await validateLocalBaseUrl(raw);
+  if (!validation.ok) {
+    return NextResponse.json(
+      {
+        error: redactLocalSecrets(validation.error, [apiKey]),
+        code: validation.code,
+      },
+      { status: 400 },
+    );
+  }
   // "Daemon not found" is a successful status check with a negative result,
   // so both probe outcomes answer 200 and the UI reads ok/code.
-  const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : undefined;
-  const result = await probeLocalEngine({ baseUrl: raw, ...(apiKey ? { apiKey } : {}) });
+  const result = await probeLocalEngine({
+    baseUrl: raw,
+    ...(apiKey ? { apiKey } : {}),
+  });
   return NextResponse.json(result);
 }

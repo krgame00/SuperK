@@ -6,11 +6,13 @@ import {
   requestOpenAICompatible,
 } from "@/lib/server/geminiRequest";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import {
   localErrorBodyFrom,
   localErrorStatus,
   localFailedBody,
   localNotConfiguredBody,
+  redactLocalSecrets,
 } from "@/lib/server/localEngine";
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
@@ -218,13 +220,25 @@ export async function POST(req: Request) {
       if (!parsedPreference.baseUrl || !parsedPreference.model) {
         return NextResponse.json(localNotConfiguredBody(), { status: 400 });
       }
+      const localApiKey =
+        parsedPreference.apiKey || (typeof body.apiKey === "string" ? body.apiKey.trim() : "");
+      const localSecrets = [localApiKey, parsedPreference.apiKey];
+      const validation = await validateLocalBaseUrl(parsedPreference.baseUrl);
+      if (!validation.ok) {
+        return NextResponse.json(
+          {
+            error: redactLocalSecrets(validation.error, localSecrets),
+            code: validation.code,
+            engine: "local",
+          },
+          { status: 400 },
+        );
+      }
       try {
-        const localApiKey =
-          parsedPreference.apiKey || (typeof body.apiKey === "string" ? body.apiKey.trim() : "");
         const result = await requestOpenAICompatible<{
           choices?: Array<{ message?: { content?: string } }>;
         }>({
-          baseUrl: parsedPreference.baseUrl,
+          baseUrl: validation.baseUrl,
           model: parsedPreference.model,
           apiKey: localApiKey || "local",
           payload: {
@@ -245,10 +259,16 @@ export async function POST(req: Request) {
         return NextResponse.json(parsed);
       } catch (err) {
         if (err instanceof GeminiRequestError) {
-          return NextResponse.json(localErrorBodyFrom(err), { status: localErrorStatus(err) });
+          return NextResponse.json(
+            localErrorBodyFrom(err, localSecrets),
+            { status: localErrorStatus(err) },
+          );
         }
         return NextResponse.json(
-          localFailedBody(err instanceof Error ? err.message : "Local summarize failed"),
+          localFailedBody(
+            err instanceof Error ? err.message : "Local summarize failed",
+            localSecrets,
+          ),
           { status: 502 },
         );
       }

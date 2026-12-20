@@ -1,5 +1,24 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Local Engine SSRF Protection, Redirect Hardening & API Key Redaction — 2026-12-20
+
+### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-model-the-domain`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Added `lib/server/localBaseUrlGuard.ts` (`416` lines, Node `node:dns/promises` + `node:net` only, zero circular deps, untouched `requestGemini()`):
+     - Enforces `http:`/`https:`, rejects embedded credentials (`user:pass@`), allows loopback (`localhost`, `127.0.0.1`, `[::1]`) in local mode, disables loopback in Cloud Mode (`CLOUD_MODE_DISABLED`), supports explicit opt-in via `SUPERK_ALLOWED_LOCAL_HOSTS`, and pre-allows exact `(https:, hostname)` of the 4 public presets derived directly from `OPENAI_COMPATIBLE_PRESETS` (`openrouter.ai`, `api.groq.com`, `api.mistral.ai`, `integrate.api.nvidia.com`).
+     - Runs post-DNS validation (`dns.lookup(..., { all: true, verbatim: true })`) blocking `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `224.0.0.0/4`, `240.0.0.0/4`, `::`, `fc00::/7`, `fe80::/10`, `ff00::/8`, and IPv4-mapped IPv6 (`::ffff:...`).
+   - Hardened `lib/translation/modelPreference.ts` (`normalizeLocalBaseUrl` rejects embedded credentials, browser-safe) and rebuilt `chrome-extension/policy.js` via `node scripts/build-extension-policy.mjs`.
+   - Added `redirect: "error"` in `lib/server/localEngine.ts` (`probeLocalEngine`) and `lib/server/openAiCompatibleRequest.ts` (`requestOpenAICompatible`), plus centralized `redactLocalSecrets()` in `lib/server/localEngine.ts` used by `localErrorBodyFrom()`, `localFailedBody()`, and `probeLocalEngine()`.
+   - Wired pre-fetch `validateLocalBaseUrl()` (HTTP 400 before `fetch()`) and `apiKey` redaction across all 4 local endpoints: `src/app/api/translate/local-models/route.ts`, `src/app/api/story-summary/route.ts`, `src/app/api/translate-text/route.ts`, and `lib/server/translationProviders.ts` (`handleLocalTranslate`).
+   - Added `tests/server/localBaseUrlGuard.test.ts` (11 unit tests) and `tests/api/localSsrfProtection.test.ts` (8 integration/redaction tests).
+
+2) Verification Evidence:
+   - `npx vitest run` (9 test files: `localBaseUrlGuard`, `localEngine`, `cloudModeSecurity`, `securityHardening`, `localSsrfProtection`, `localTranslateBranch`, `localRequestProtection`, `modelPreference`, `storySummaryRoute`): **9 passed, 92 tests passed, 0 failed**.
+   - `npx tsc --noEmit`: 0 errors.
+   - `npx eslint` on all 10 touched/added TS files: 0 errors, 0 warnings.
+   - `node scripts/check-file-size.mjs`: all source files `< 600` lines.
+
 ## CI Guardrails: Repo-Wide Zero Circular Dependencies & `< 600`-Line File Size Check — 2026-12-20
 
 ### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-prove-it-works`)
