@@ -1,6 +1,7 @@
 # SuperK Manga Translator — Project Engineering Rules
 
 ## Working Notes & Verification
+- Check `docs/FEATURE-MAP.md` first to locate files by feature before scanning the repository.
 - Read `docs/AI-WORKING-NOTES.md` before changing translation, Gemini routing, OCR/masking, overlay persistence, or desktop behavior.
 - Always record tested changes in `docs/AI-WORKING-NOTES.md` using a clear status (`VERIFIED WORKING`, `KNOWN REGRESSION`, `EXPERIMENTAL`, `PAUSED`) with concrete verification evidence (test output, benchmark, or live run).
 - Real user workloads outrank mock-only tests. Never discard or reset unrelated in-progress work.
