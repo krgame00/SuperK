@@ -34,8 +34,10 @@ type DesktopUtilitiesGroupProps = Pick<
   | "onToggleSplitView"
   | "onToggleSettings"
   | "onCleanCurrentPage"
+  | "onCleanAllPages"
   | "onEditMask"
   | "onTranslateBook"
+  | "onTranslateAllPages"
   | "onTranslateCurrent"
   | "onOrganizeAllPages"
   | "onRetryFailedPages"
@@ -75,8 +77,10 @@ export function DesktopUtilitiesGroup({
   onToggleSplitView,
   onToggleSettings,
   onCleanCurrentPage,
+  onCleanAllPages,
   onEditMask,
   onTranslateBook,
+  onTranslateAllPages,
   onTranslateCurrent,
   onOrganizeAllPages,
   onRetryFailedPages,
@@ -212,8 +216,10 @@ export function DesktopUtilitiesGroup({
                 batchFailureCount={batchFailureCount}
                 contaminatedPageCount={contaminatedPageCount}
                 onClean={() => void onCleanCurrentPage()}
+                onCleanAllPages={onCleanAllPages ? () => void onCleanAllPages() : undefined}
                 onEditMask={onEditMask}
                 onTranslateBook={() => void onTranslateBook()}
+                onTranslateAllPages={onTranslateAllPages ? () => void onTranslateAllPages() : undefined}
                 onTranslateCurrent={() => void onTranslateCurrent()}
                 onOrganizeAllPages={() => void onOrganizeAllPages()}
                 canOrganizeAll={canOrganizeAll}

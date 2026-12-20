@@ -229,12 +229,12 @@ export function useTranslationWorkspaceCoordinator({
       await handleAutoOrganizeAllPages();
       if (typeof toastObj?.success === "function") {
         toastObj.success(
-          `🎉 เสร็จสิ้นทั้งเล่มในคลิกเดียว! คลีน แปล และจัดหน้าครบทั้ง ${pagesCount} หน้าเรียบร้อย พร้อมส่งออก`,
+          `🎉 แปลทุกหน้า + คลีน ครบทั้ง ${pagesCount} หน้าเรียบร้อย พร้อมส่งออก`,
           { duration: 5000, icon: "✨" },
         );
       } else if (typeof toastObj === "function") {
         toastObj(
-          `🎉 เสร็จสิ้นทั้งเล่มในคลิกเดียว! คลีน แปล และจัดหน้าครบทั้ง ${pagesCount} หน้าเรียบร้อย พร้อมส่งออก`,
+          `🎉 แปลทุกหน้า + คลีน ครบทั้ง ${pagesCount} หน้าเรียบร้อย พร้อมส่งออก`,
           { duration: 5000 },
         );
       }
@@ -244,7 +244,7 @@ export function useTranslationWorkspaceCoordinator({
     }
   }, [handleAutoOrganizeAllPages, handleTranslateAll, operationBusy, pagesCount, setIsUiOperationBusy, setWorkspaceLayer, uiOperationLockRef]);
 
-  // Execute whole-book batch translation and auto-organize (One-Click Complete Project)
+  // Execute whole-book batch clean + translate + auto-organize
   const handleTranslateBook = useCallback(async (options?: { skipConfirm?: boolean }): Promise<void> => {
     if (options?.skipConfirm) {
       await confirmTranslateBook();
@@ -252,6 +252,51 @@ export function useTranslationWorkspaceCoordinator({
       openTranslateBookConfirm();
     }
   }, [confirmTranslateBook, openTranslateBookConfirm]);
+
+  // Translate all untranslated pages without forcing auto-organize
+  const handleTranslateAllPages = useCallback(async (): Promise<void> => {
+    if (
+      uiOperationLockRef.current ||
+      operationBusy ||
+      pagesCount === 0
+    ) return;
+
+    uiOperationLockRef.current = true;
+    setIsUiOperationBusy(true);
+    try {
+      setWorkspaceLayer("translated");
+      const summary = (await handleTranslateAll()) as unknown as TranslateAllSummary | undefined;
+      const toastModule = await import("react-hot-toast");
+      const toastObj = toastModule.default as unknown as {
+        success?: (msg: string, opts?: unknown) => void;
+        error?: (msg: string, opts?: unknown) => void;
+        (msg: string, opts?: unknown): void;
+      };
+
+      if (summary?.cancelled) {
+        const cancelMsg = `⏹️ หยุดการแปลทุกหน้าแล้ว (แปลสำเร็จ ${summary.succeeded}/${summary.total} หน้า)`;
+        if (typeof toastObj === "function") toastObj(cancelMsg, { icon: "⏹️", duration: 4000 });
+        return;
+      }
+
+      if (summary && summary.failed > 0) {
+        const failedStr = summary.failedPages.length > 5
+          ? `${summary.failedPages.slice(0, 5).join(", ")}... (รวม ${summary.failed} หน้า)`
+          : summary.failedPages.join(", ");
+        const errorMsg = `⚠️ แปลเสร็จสิ้น ${summary.succeeded}/${summary.total} หน้า (ไม่สำเร็จ ${summary.failed} หน้า: หน้า ${failedStr})`;
+        if (typeof toastObj?.error === "function") toastObj.error(errorMsg, { duration: 6000 });
+        else if (typeof toastObj === "function") toastObj(errorMsg, { duration: 6000 });
+        return;
+      }
+
+      const okMsg = `✅ แปลครบทั้ง ${pagesCount} หน้าเรียบร้อยแล้ว`;
+      if (typeof toastObj?.success === "function") toastObj.success(okMsg, { duration: 4000 });
+      else if (typeof toastObj === "function") toastObj(okMsg, { duration: 4000 });
+    } finally {
+      uiOperationLockRef.current = false;
+      setIsUiOperationBusy(false);
+    }
+  }, [handleTranslateAll, operationBusy, pagesCount, setIsUiOperationBusy, setWorkspaceLayer, uiOperationLockRef]);
 
   // Contamination scan
   const handleScanTranslations = useCallback(() => {
@@ -476,6 +521,7 @@ export function useTranslationWorkspaceCoordinator({
     // Direct Translation Triggers
     handleTranslateCurrent,
     handleTranslateBook,
+    handleTranslateAllPages,
     isTranslateBookConfirmOpen,
     openTranslateBookConfirm,
     closeTranslateBookConfirm,

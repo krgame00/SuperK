@@ -25,8 +25,10 @@ export interface WorkspaceAdvancedToolsProps {
   batchFailureCount: number;
   contaminatedPageCount: number;
   onClean: () => void;
+  onCleanAllPages?: () => void;
   onEditMask: () => void;
   onTranslateBook: () => void;
+  onTranslateAllPages?: () => void;
   onTranslateCurrent?: () => void;
   onOrganizeAllPages?: () => void;
   canOrganizeAll?: boolean;
@@ -49,8 +51,10 @@ export function WorkspaceAdvancedTools({
   batchFailureCount,
   contaminatedPageCount,
   onClean,
+  onCleanAllPages,
   onEditMask,
   onTranslateBook,
+  onTranslateAllPages,
   onTranslateCurrent,
   onOrganizeAllPages,
   canOrganizeAll = true,
@@ -79,11 +83,33 @@ export function WorkspaceAdvancedTools({
       : []),
     {
       id: "translate-book",
-      label: "⚡ จบทั้งเล่มในคลิกเดียว (One-Click)",
+      label: "แปลทุกหน้า + คลีน",
       icon: <Sparkles className="h-4 w-4 text-amber-500" />,
       disabled: busy,
       onSelect: onTranslateBook,
     },
+    ...(onTranslateAllPages
+      ? [
+          {
+            id: "translate-all-pages",
+            label: "แปลทุกหน้า",
+            icon: <Sparkles className="h-4 w-4 text-primary" />,
+            disabled: busy,
+            onSelect: onTranslateAllPages,
+          },
+        ]
+      : []),
+    ...(onCleanAllPages
+      ? [
+          {
+            id: "clean-all-pages",
+            label: "คลีนทุกหน้า",
+            icon: <Eraser className="h-4 w-4 text-primary" />,
+            disabled: busy,
+            onSelect: onCleanAllPages,
+          },
+        ]
+      : []),
     ...(onOrganizeAllPages
       ? [
           {

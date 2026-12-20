@@ -62,7 +62,9 @@ type MobileMenuDrawerProps = Pick<
   | "onCancelPrimaryAction"
   | "onTranslateCurrent"
   | "onTranslateBook"
+  | "onTranslateAllPages"
   | "onCleanCurrentPage"
+  | "onCleanAllPages"
   | "onEditMask"
   | "onRetryFailedPages"
   | "onScanTranslations"
@@ -101,7 +103,9 @@ export function MobileMenuDrawer({
   onCancelPrimaryAction,
   onTranslateCurrent,
   onTranslateBook,
+  onTranslateAllPages,
   onCleanCurrentPage,
+  onCleanAllPages,
   onEditMask,
   onRetryFailedPages,
   onScanTranslations,
@@ -204,11 +208,43 @@ export function MobileMenuDrawer({
                     }}
                     disabled={operationBusy || pages.length === 0}
                     className="w-full bg-primary hover:bg-primary-hover text-primary-content font-semibold disabled:opacity-50 px-4 py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    aria-label={`One-Click Complete Project แปลทั้งเล่ม ${pages.length} หน้า`}
+                    aria-label={`แปลทุกหน้า + คลีน ${pages.length} หน้า`}
                   >
                     <Zap className="w-4 h-4" aria-hidden="true" />
-                    <span>จบทั้งเล่มในคลิกเดียว ({pages.length} หน้า)</span>
+                    <span>แปลทุกหน้า + คลีน ({pages.length} หน้า)</span>
                   </button>
+                  {(onTranslateAllPages || onCleanAllPages) && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {onTranslateAllPages && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onTranslateAllPages();
+                            onCloseMobileMenu();
+                          }}
+                          disabled={operationBusy || pages.length === 0}
+                          className="w-full bg-surface hover:bg-surface-hover text-foreground disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 border border-border"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                          <span>แปลทุกหน้า</span>
+                        </button>
+                      )}
+                      {onCleanAllPages && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onCleanAllPages();
+                            onCloseMobileMenu();
+                          }}
+                          disabled={operationBusy || pages.length === 0}
+                          className="w-full bg-surface hover:bg-surface-hover text-foreground disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 border border-border"
+                        >
+                          <Eraser className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                          <span>คลีนทุกหน้า</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

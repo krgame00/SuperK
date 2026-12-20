@@ -266,7 +266,7 @@ export function TranslateBookConfirmModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="ยืนยันการแปลและจัดหน้าทั้งเล่ม"
+      aria-label="ยืนยันการแปลทุกหน้า + คลีน"
       className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
       onClick={onCloseTranslateBookConfirm}
     >
@@ -276,10 +276,10 @@ export function TranslateBookConfirmModal({
       >
         <div className="flex items-center gap-2.5 text-foreground font-semibold text-base">
           <Sparkles className="h-5 w-5 text-amber-400 shrink-0" />
-          <span>ยืนยันการแปลและจัดหน้าทั้งเล่ม</span>
+          <span>ยืนยันการแปลทุกหน้า + คลีน</span>
         </div>
         <div className="text-xs text-muted leading-relaxed flex flex-col gap-2">
-          <p>ระบบจะทำการคลีน แปลทุกหน้า และจัดระเบียบบับเบิลอัตโนมัติทั้งเล่ม</p>
+          <p>ระบบจะทำการคลีนภาพ แปลทุกหน้า และจัดระเบียบบับเบิลทั้งเล่ม</p>
           <div className="rounded-xl border border-border/80 bg-background/80 p-3 flex flex-col gap-1.5 font-medium">
             <div className="flex justify-between text-foreground">
               <span>จำนวนหน้าทั้งหมด:</span>
@@ -312,7 +312,7 @@ export function TranslateBookConfirmModal({
             className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-content text-xs font-semibold shadow-md transition-colors cursor-pointer flex items-center gap-1.5"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>เริ่มแปลทั้งเล่ม ({translateBookPagesCount ?? 0} หน้า)</span>
+            <span>เริ่มแปลทุกหน้า + คลีน ({translateBookPagesCount ?? 0} หน้า)</span>
           </button>
         </div>
       </div>

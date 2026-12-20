@@ -49,8 +49,10 @@ export interface WorkspaceHeaderHostProps {
   contaminatedPageCount: number;
   canOrganizeAll: boolean;
   onCleanCurrentPage: () => void | Promise<void>;
+  onCleanAllPages?: () => void | Promise<void>;
   onEditMask: () => void;
   onTranslateBook: () => void | Promise<void>;
+  onTranslateAllPages?: () => void | Promise<void>;
   onTranslateCurrent: () => void | Promise<void>;
   onOrganizeAllPages: () => void | Promise<void>;
   onRetryFailedPages: () => void | Promise<void>;

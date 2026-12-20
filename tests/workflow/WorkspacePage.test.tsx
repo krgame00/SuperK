@@ -1225,7 +1225,7 @@ test("batch translate book runs auto-organization after batch translation comple
   const toolsTrigger = screen.getAllByRole("button", { name: "เครื่องมือ" })[0];
   fireEvent.click(toolsTrigger);
 
-  const [translateBookItem] = await screen.findAllByRole("menuitem", { name: /แปลทั้งเล่ม|จบทั้งเล่มในคลิกเดียว/ });
+  const [translateBookItem] = await screen.findAllByRole("menuitem", { name: /แปลทุกหน้า \+ คลีน|แปลทั้งเล่ม/ });
   await act(async () => {
     fireEvent.click(translateBookItem);
   });

@@ -71,6 +71,7 @@ export type UseCleaningOrchestratorReturn = ReturnType<typeof useCleaning> & {
 
   // Orchestrated cleaning actions
   handleCleanCurrentPage: () => Promise<void>;
+  handleCleanAllPages: () => Promise<void>;
   handleRetryRegion: (
     regionId: string,
     mask: Blob,
@@ -259,6 +260,71 @@ export function useCleaningOrchestrator(
     uiOperationLockRef,
     setIsUiOperationBusy,
     cleanCurrentPage,
+    syncTranslationAfterClean,
+  ]);
+
+  const handleCleanAllPages = useCallback(async () => {
+    if (getIsBusy() || pages.length === 0) return;
+
+    if (uiOperationLockRef) uiOperationLockRef.current = true;
+    setIsUiOperationBusy?.(true);
+    let succeeded = 0;
+    const failedPages: number[] = [];
+    try {
+      for (let i = 0; i < pages.length; i++) {
+        const page = pages[i];
+        if (!page) continue;
+        try {
+          const response = await fetch(page.url);
+          if (!response.ok) {
+            throw new Error(`Failed to load page ${i + 1} for cleaning (${response.status}).`);
+          }
+          const rawBlob = await response.blob();
+          const mime = resolveImageMimeType(rawBlob, page.name);
+          const typedBlob = rawBlob.type === mime ? rawBlob : new Blob([rawBlob], { type: mime });
+          const cleanResult = await cleanPage(page.url, typedBlob, false);
+          const pageId = page.id || `page_${i}`;
+          workspaceResourceManager.registerResource(pageId, "clean", cleanResult.cleanUrl, 1024 * 1024);
+          if (cleanResult.maskUrl) {
+            workspaceResourceManager.registerResource(pageId, "mask", cleanResult.maskUrl, 256 * 1024);
+          }
+          if (i === currentPage) {
+            syncTranslationAfterClean(page.url, cleanResult.cleanUrl, false);
+          }
+          succeeded += 1;
+        } catch {
+          failedPages.push(i + 1);
+        }
+      }
+      const toastModule = await import("react-hot-toast");
+      const toastObj = toastModule.default as unknown as {
+        success?: (msg: string, opts?: unknown) => void;
+        error?: (msg: string, opts?: unknown) => void;
+        (msg: string, opts?: unknown): void;
+      };
+      if (failedPages.length > 0) {
+        const failedStr = failedPages.length > 5
+          ? `${failedPages.slice(0, 5).join(", ")}... (รวม ${failedPages.length} หน้า)`
+          : failedPages.join(", ");
+        const msg = `⚠️ คลีนเสร็จ ${succeeded}/${pages.length} หน้า (ไม่สำเร็จ: หน้า ${failedStr})`;
+        if (typeof toastObj?.error === "function") toastObj.error(msg, { duration: 6000 });
+        else if (typeof toastObj === "function") toastObj(msg, { duration: 6000 });
+      } else {
+        const msg = `✅ คลีนครบทั้ง ${succeeded} หน้าเรียบร้อยแล้ว`;
+        if (typeof toastObj?.success === "function") toastObj.success(msg, { duration: 4000 });
+        else if (typeof toastObj === "function") toastObj(msg, { duration: 4000 });
+      }
+    } finally {
+      if (uiOperationLockRef) uiOperationLockRef.current = false;
+      setIsUiOperationBusy?.(false);
+    }
+  }, [
+    getIsBusy,
+    pages,
+    currentPage,
+    uiOperationLockRef,
+    setIsUiOperationBusy,
+    cleanPage,
     syncTranslationAfterClean,
   ]);
 
@@ -460,6 +526,7 @@ export function useCleaningOrchestrator(
     cleaningResultsByPage,
     cleaningCacheRevision,
     handleCleanCurrentPage,
+    handleCleanAllPages,
     handleRetryRegion,
     handleCleanupResidues,
     refreshMaskProposal,

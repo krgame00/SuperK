@@ -46,19 +46,19 @@ export function DesktopPrimaryActions({
 }: DesktopPrimaryActionsProps) {
   return (
             <div className="flex items-center gap-2">
-              {/* ── One-Click Complete Project (Whole book clean + translate + typeset) ── */}
+              {/* ── Whole-book Translate + Clean ── */}
               {pages.length > 1 && !operationBusy && primaryAction.kind !== "busy" && (
                 <button
                   type="button"
                   onClick={() => void onTranslateBook()}
                   disabled={operationBusy}
                   className="h-8.5 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors duration-150 bg-surface hover:bg-surface-hover text-foreground border border-border active:scale-95 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  title={`คลีนภาพ แปลภาษา และจัดหน้าครบทั้ง ${pages.length} หน้าอัตโนมัติ (One-Click)`}
-                  aria-label={`One-Click Complete Project แปลและจัดหน้าทั้งเล่ม ${pages.length} หน้า`}
+                  title={`แปลทุกหน้า + คลีน ทั้งหมด ${pages.length} หน้า`}
+                  aria-label={`แปลทุกหน้า + คลีน ${pages.length} หน้า`}
                 >
                   <Zap className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                  <span className="hidden sm:inline">จบทั้งเล่ม</span>
-                  <span className="sm:hidden">ทั้งเล่ม</span>
+                  <span className="hidden sm:inline">แปลทุกหน้า + คลีน</span>
+                  <span className="sm:hidden">แปล+คลีน</span>
                   <span className="text-xs bg-surface-hover text-muted px-1.5 py-0.5 rounded tabular-nums">
                     {pages.length}
                   </span>

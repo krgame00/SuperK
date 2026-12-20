@@ -284,7 +284,7 @@ describe("WorkspaceHeaderHost", () => {
     expect(onCancelPrimaryAction).toHaveBeenCalledTimes(1);
   });
 
-  it("renders One-Click Complete Project button when multiple pages exist and triggers onTranslateBook", () => {
+  it("renders Translate+Clean all pages button when multiple pages exist and triggers onTranslateBook", () => {
     const onTranslateBook = vi.fn();
     const props: WorkspaceHeaderHostProps = {
       ...createDefaultProps(),
@@ -299,16 +299,16 @@ describe("WorkspaceHeaderHost", () => {
 
     render(<WorkspaceHeaderHost {...props} />);
 
-    const oneClickBtn = screen.getByRole("button", { name: /One-Click Complete Project/i });
-    expect(oneClickBtn).toBeInTheDocument();
-    expect(oneClickBtn).toHaveTextContent("จบทั้งเล่ม");
-    expect(oneClickBtn).toHaveTextContent("2");
+    const translateAndCleanBtn = screen.getByRole("button", { name: /แปลทุกหน้า \+ คลีน 2 หน้า/ });
+    expect(translateAndCleanBtn).toBeInTheDocument();
+    expect(translateAndCleanBtn).toHaveTextContent("แปลทุกหน้า + คลีน");
+    expect(translateAndCleanBtn).toHaveTextContent("2");
 
-    fireEvent.click(oneClickBtn);
+    fireEvent.click(translateAndCleanBtn);
     expect(onTranslateBook).toHaveBeenCalledTimes(1);
   });
 
-  it("does not render One-Click button on desktop header when only 1 page exists", () => {
+  it("does not render Translate+Clean all pages button on desktop header when only 1 page exists", () => {
     const props: WorkspaceHeaderHostProps = {
       ...createDefaultProps(),
       pages: [{ url: "blob:page-1", name: "Page 1" }],
@@ -318,6 +318,42 @@ describe("WorkspaceHeaderHost", () => {
 
     render(<WorkspaceHeaderHost {...props} />);
 
-    expect(screen.queryByRole("button", { name: /One-Click Complete Project/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /แปลทุกหน้า \+ คลีน/ })).not.toBeInTheDocument();
+  });
+
+  it("replaces One-Click menu item with Translate+Clean, Translate All, and Clean All actions", () => {
+    const onTranslateBook = vi.fn();
+    const onTranslateAllPages = vi.fn();
+    const onCleanAllPages = vi.fn();
+    const props: WorkspaceHeaderHostProps = {
+      ...createDefaultProps(),
+      pages: [
+        { url: "blob:page-1", name: "Page 1" },
+        { url: "blob:page-2", name: "Page 2" },
+      ],
+      currentPage: 0,
+      currentPageUrl: "blob:page-1",
+      onTranslateBook,
+      onTranslateAllPages,
+      onCleanAllPages,
+    };
+
+    render(<WorkspaceHeaderHost {...props} />);
+
+    const toolsTrigger = screen.getAllByRole("button", { name: "เครื่องมือ" })[0];
+    fireEvent.click(toolsTrigger);
+
+    expect(screen.queryByRole("menuitem", { name: /จบทั้งเล่มในคลิกเดียว/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "แปลทุกหน้า + คลีน" }));
+    expect(onTranslateBook).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(toolsTrigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "แปลทุกหน้า" }));
+    expect(onTranslateAllPages).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(toolsTrigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "คลีนทุกหน้า" }));
+    expect(onCleanAllPages).toHaveBeenCalledTimes(1);
   });
 });

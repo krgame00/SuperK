@@ -44,8 +44,10 @@ export function WorkspaceHeaderHost({
   contaminatedPageCount,
   canOrganizeAll,
   onCleanCurrentPage,
+  onCleanAllPages,
   onEditMask,
   onTranslateBook,
+  onTranslateAllPages,
   onTranslateCurrent,
   onOrganizeAllPages,
   onRetryFailedPages,
@@ -170,8 +172,10 @@ export function WorkspaceHeaderHost({
               onToggleSplitView={onToggleSplitView}
               onToggleSettings={onToggleSettings}
               onCleanCurrentPage={onCleanCurrentPage}
+              onCleanAllPages={onCleanAllPages}
               onEditMask={onEditMask}
               onTranslateBook={onTranslateBook}
+              onTranslateAllPages={onTranslateAllPages}
               onTranslateCurrent={onTranslateCurrent}
               onOrganizeAllPages={onOrganizeAllPages}
               onRetryFailedPages={onRetryFailedPages}
@@ -228,8 +232,10 @@ export function WorkspaceHeaderHost({
         isPublishingBack={isPublishingBack}
         onToggleMobileMenu={onToggleMobileMenu}
         onCleanCurrentPage={onCleanCurrentPage}
+        onCleanAllPages={onCleanAllPages}
         onEditMask={onEditMask}
         onTranslateBook={onTranslateBook}
+        onTranslateAllPages={onTranslateAllPages}
         onTranslateCurrent={onTranslateCurrent}
         onOrganizeAllPages={onOrganizeAllPages}
         onRetryFailedPages={onRetryFailedPages}
@@ -271,7 +277,9 @@ export function WorkspaceHeaderHost({
           onCancelPrimaryAction={onCancelPrimaryAction}
           onTranslateCurrent={onTranslateCurrent}
           onTranslateBook={onTranslateBook}
+          onTranslateAllPages={onTranslateAllPages}
           onCleanCurrentPage={onCleanCurrentPage}
+          onCleanAllPages={onCleanAllPages}
           onEditMask={onEditMask}
           onRetryFailedPages={onRetryFailedPages}
           onScanTranslations={onScanTranslations}

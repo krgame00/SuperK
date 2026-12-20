@@ -18,8 +18,10 @@ type MobileHeaderControlsProps = Pick<
   | "isPublishingBack"
   | "onToggleMobileMenu"
   | "onCleanCurrentPage"
+  | "onCleanAllPages"
   | "onEditMask"
   | "onTranslateBook"
+  | "onTranslateAllPages"
   | "onTranslateCurrent"
   | "onOrganizeAllPages"
   | "onRetryFailedPages"
@@ -50,8 +52,10 @@ export function MobileHeaderControls({
   isPublishingBack,
   onToggleMobileMenu,
   onCleanCurrentPage,
+  onCleanAllPages,
   onEditMask,
   onTranslateBook,
+  onTranslateAllPages,
   onTranslateCurrent,
   onOrganizeAllPages,
   onRetryFailedPages,
@@ -97,8 +101,10 @@ export function MobileHeaderControls({
             batchFailureCount={batchFailureCount}
             contaminatedPageCount={contaminatedPageCount}
             onClean={() => void onCleanCurrentPage()}
+            onCleanAllPages={onCleanAllPages ? () => void onCleanAllPages() : undefined}
             onEditMask={onEditMask}
             onTranslateBook={() => void onTranslateBook()}
+            onTranslateAllPages={onTranslateAllPages ? () => void onTranslateAllPages() : undefined}
             onTranslateCurrent={() => void onTranslateCurrent()}
             onOrganizeAllPages={() => void onOrganizeAllPages()}
             canOrganizeAll={canOrganizeAll}
