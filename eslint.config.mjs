@@ -40,6 +40,7 @@ const eslintConfig = defineConfig([
     ".worktrees/**",
     "scratch/**",
     "e2e/**",
+    "src-tauri/target/**",
     // Vendored/minified static assets copied by scripts/copy-pdf-worker.mjs
     "public/**",
   ]),

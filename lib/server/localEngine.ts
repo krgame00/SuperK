@@ -1,5 +1,8 @@
 import { GeminiRequestError } from "@/lib/server/geminiRequest";
-import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
+import {
+  validateLocalBaseUrl,
+  type ValidateLocalBaseUrlOptions,
+} from "@/lib/server/localBaseUrlGuard";
 
 export type LocalProbeResult =
   | { ok: true; baseUrl: string; models: Array<{ id: string }>; latencyMs: number }
@@ -97,10 +100,14 @@ export async function probeLocalEngine(options: {
   apiKey?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  lookupImpl?: ValidateLocalBaseUrlOptions["lookupImpl"];
 }): Promise<LocalProbeResult> {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const secrets = [options.apiKey];
-  const validation = await validateLocalBaseUrl(options.baseUrl);
+  const validation = await validateLocalBaseUrl(
+    options.baseUrl,
+    options.lookupImpl ? { lookupImpl: options.lookupImpl } : undefined,
+  );
   if (!validation.ok) {
     return {
       ok: false,

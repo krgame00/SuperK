@@ -36,6 +36,7 @@ describe("5-Phase Upgrade v2: Provider, Stopwatch, and Safe Canvas Encoding", ()
       baseUrl: "https://openrouter.ai/api/v1",
       apiKey: "sk-or-secret",
       fetchImpl: mockFetch,
+      lookupImpl: async () => [{ address: "104.18.2.115", family: 4 }],
     });
     expect(res.ok).toBe(true);
     expect(mockFetch).toHaveBeenCalledWith(

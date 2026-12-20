@@ -151,7 +151,7 @@ describe("WorkspaceModalsHost", () => {
     props.onCloseTranslateBookConfirm = vi.fn();
     render(<WorkspaceModalsHost {...props} />);
 
-    expect(screen.getByRole("dialog", { name: "ยืนยันการแปลและจัดหน้าทั้งเล่ม" })).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "ยืนยันการแปลทุกหน้า + คลีน" })).toBeDefined();
     expect(screen.getByText("41 หน้า")).toBeDefined();
     expect(screen.getByText(/~61,500 – 123,000 tokens/)).toBeDefined();
 
