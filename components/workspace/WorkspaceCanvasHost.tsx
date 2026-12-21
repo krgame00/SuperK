@@ -523,7 +523,8 @@ export function WorkspaceCanvasHost({
               onViewLayoutChange={onViewLayoutChange}
               onRemovePage={onRemovePage}
               onImageError={onImageError}
-              hasInspectorOpen={Boolean(selectedBubbleBridge || selectedImageLayer)}
+              hasInspectorOpen={Boolean((selectedBubbleBridge || selectedImageLayer) && isInspectorExpanded)}
+              hasDockedRightPane={!isFocusMode}
             />
           </div>
           <RightStudioPane

@@ -57,7 +57,9 @@ function focusBubbleOnCanvas(displayIndex: number, bubbleId?: string): void {
   }
   if (!targetEl) return;
 
-  targetEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+  if (targetEl.closest('[id^="spage-"]')) {
+    targetEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+  }
   const frame =
     targetEl.querySelector<HTMLElement>(".bubble-text-selection") ?? targetEl;
   const prevOutline = frame.style.outline;

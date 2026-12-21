@@ -220,6 +220,7 @@ export function WorkspaceBottomStripHost({
           toolbarPosition={toolbarPosition}
           isPageReviewRequired={isPageReviewRequired}
           isInspectorOpen={isInspectorOpen}
+          emitDockState={!suppressFloatingRemnantPanel}
         />
       </div>
     </>

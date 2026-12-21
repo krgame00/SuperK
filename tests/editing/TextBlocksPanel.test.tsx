@@ -105,4 +105,63 @@ describe("TextBlocksPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "ซ่อนข้อความต้นฉบับ" }));
     expect(screen.queryByText("こんにちは")).not.toBeInTheDocument();
   });
+
+  it("guards scrollIntoView to multi-page scroll containers only", () => {
+    const singlePage = document.createElement("div");
+    singlePage.id = "pageContainer";
+    const singleBubble = document.createElement("div");
+    singleBubble.className = "translation-bubble-wrapper";
+    const singleScroll = vi.fn();
+    singleBubble.scrollIntoView = singleScroll;
+    singlePage.appendChild(singleBubble);
+    document.body.appendChild(singlePage);
+
+    const { unmount } = render(
+      <TextBlocksPanel
+        activePageUrl="blob:page-1"
+        activePageIndex={0}
+        bubbles={sampleBubbles}
+        isOpen={true}
+        onOpenChange={vi.fn()}
+        onApplyUpdates={vi.fn()}
+        toolbarPosition="top"
+        isToolbarCollapsed={false}
+        isThumbnailsCollapsed={false}
+        isFocusMode={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "ชี้ตำแหน่งกล่อง #1 บนภาพ" }));
+    expect(singleScroll).not.toHaveBeenCalled();
+    unmount();
+    singlePage.remove();
+
+    const scrollPage = document.createElement("div");
+    scrollPage.id = "spage-0";
+    const scrollBubble = document.createElement("div");
+    scrollBubble.className = "translation-bubble-wrapper";
+    const multiScroll = vi.fn();
+    scrollBubble.scrollIntoView = multiScroll;
+    scrollPage.appendChild(scrollBubble);
+    document.body.appendChild(scrollPage);
+
+    render(
+      <TextBlocksPanel
+        activePageUrl="blob:page-1"
+        activePageIndex={0}
+        bubbles={sampleBubbles}
+        isOpen={true}
+        onOpenChange={vi.fn()}
+        onApplyUpdates={vi.fn()}
+        toolbarPosition="top"
+        isToolbarCollapsed={false}
+        isThumbnailsCollapsed={false}
+        isFocusMode={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "ชี้ตำแหน่งกล่อง #1 บนภาพ" }));
+    expect(multiScroll).toHaveBeenCalledTimes(1);
+    scrollPage.remove();
+  });
 });

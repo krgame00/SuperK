@@ -43,6 +43,7 @@ export interface PageViewerProps {
   onToggleFocusMode?: () => void;
   isFilmstripVisible?: boolean;
   hasInspectorOpen?: boolean;
+  hasDockedRightPane?: boolean;
   isSplitView?: boolean;
   comparisonMode?: "side-by-side" | "slider";
   onComparisonModeChange?: (mode: "side-by-side" | "slider") => void;
@@ -68,6 +69,7 @@ export function PageViewer({
   onToggleFocusMode,
   isFilmstripVisible = false,
   hasInspectorOpen = false,
+  hasDockedRightPane = false,
   isSplitView = false,
   comparisonMode: comparisonModeProp,
   onComparisonModeChange,
@@ -312,17 +314,19 @@ export function PageViewer({
     touchStartYRef.current = null;
   };
 
+  const effectiveRemnantDock = hasDockedRightPane ? null : remnantPanelState.open ? remnantPanelState.side : null;
+
   return (
     <div
-      data-remnant-dock-reserve={remnantPanelState.open ? remnantPanelState.side : "none"}
+      data-remnant-dock-reserve={effectiveRemnantDock ?? "none"}
       className={`relative w-full flex-1 h-full min-h-0 overflow-hidden transition-[padding] duration-150 ${
         viewLayout === "scroll" ? "flex flex-col items-stretch justify-start" : "flex justify-center items-center"
       } ${
-        remnantPanelState.open
-          ? remnantPanelState.side === "right"
-            ? "lg:pr-[356px]"
-            : "lg:pl-[356px]"
-          : ""
+        effectiveRemnantDock === "right"
+          ? "lg:pr-[356px]"
+          : effectiveRemnantDock === "left"
+            ? "lg:pl-[356px]"
+            : ""
       }`}
     >
       {viewLayout === "scroll" ? (
@@ -423,7 +427,7 @@ export function PageViewer({
               onClick={() => onPageChange((prev) => prev - 1)}
               aria-label={`หน้าที่แล้ว (หน้า ${currentPage} จาก ${pages.length})`}
               className={`absolute top-1/2 -translate-y-1/2 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-border/80 bg-background/80 text-foreground/90 shadow-xl backdrop-blur-md transition-all duration-150 hover:bg-surface hover:text-white hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background z-50 ${
-                remnantPanelState.open && remnantPanelState.side === "left"
+                effectiveRemnantDock === "left"
                   ? "left-3 lg:left-[22.5rem] 2xl:left-[28rem]"
                   : isFocusMode
                     ? "left-3 sm:left-6"
@@ -536,11 +540,15 @@ export function PageViewer({
               onClick={() => onPageChange((prev) => prev + 1)}
               aria-label={`หน้าถัดไป (หน้า ${currentPage + 2} จาก ${pages.length})`}
               className={`absolute top-1/2 -translate-y-1/2 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-border/80 bg-background/80 text-foreground/90 shadow-xl backdrop-blur-md transition-all duration-150 hover:bg-surface hover:text-white hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background z-50 ${
-                hasInspectorOpen
-                  ? "hidden 2xl:flex right-3 2xl:right-[22rem]"
-                  : remnantPanelState.open && remnantPanelState.side === "right"
-                    ? "flex right-3 lg:right-[22.5rem] 2xl:right-[28rem]"
+                hasDockedRightPane
+                  ? hasInspectorOpen
+                    ? "hidden lg:flex right-3 sm:right-6"
                     : "flex right-3 sm:right-6"
+                  : hasInspectorOpen
+                    ? "hidden 2xl:flex right-3 2xl:right-[22rem]"
+                    : effectiveRemnantDock === "right"
+                      ? "flex right-3 lg:right-[22.5rem] 2xl:right-[28rem]"
+                      : "flex right-3 sm:right-6"
               }`}
               title="Next Page (Right Arrow)"
             >

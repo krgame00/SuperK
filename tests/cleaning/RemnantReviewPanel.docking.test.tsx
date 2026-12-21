@@ -160,4 +160,45 @@ describe("RemnantReviewPanel Docking & Non-Overlap", () => {
     expect(panel.className).not.toContain("right-3");
     expect(panel.getAttribute("data-remnant-side")).toBe("left");
   });
+
+  test("mode='docked' emits no superk:remnant-state events, hides floating controls, and drops inner max-height clamp", () => {
+    const events: CustomEvent[] = [];
+    const listener = (e: Event) => events.push(e as CustomEvent);
+    window.addEventListener("superk:remnant-state", listener);
+
+    render(
+      <RemnantReviewPanel
+        mode="docked"
+        inspection={mockInspection}
+        regions={[mockRegion]}
+        toolbarPosition="top"
+        isPageReviewRequired={false}
+      />,
+    );
+
+    expect(events).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "สลับพาเนลไปฝั่งซ้าย" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "ย่อพาเนล" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("remnant-candidate-list").className).not.toContain("max-h-");
+    window.removeEventListener("superk:remnant-state", listener);
+  });
+
+  test("emitDockState={false} prevents floating panel from emitting superk:remnant-state events", () => {
+    const events: CustomEvent[] = [];
+    const listener = (e: Event) => events.push(e as CustomEvent);
+    window.addEventListener("superk:remnant-state", listener);
+
+    render(
+      <RemnantReviewPanel
+        emitDockState={false}
+        inspection={mockInspection}
+        regions={[mockRegion]}
+        toolbarPosition="top"
+        isPageReviewRequired={false}
+      />,
+    );
+
+    expect(events).toHaveLength(0);
+    window.removeEventListener("superk:remnant-state", listener);
+  });
 });

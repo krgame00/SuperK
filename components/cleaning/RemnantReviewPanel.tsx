@@ -81,6 +81,8 @@ export interface RemnantReviewPanelProps {
   onRetryTranslation?: () => void;
   /** Render inline inside the docked right studio pane instead of a fixed floating card. */
   mode?: "floating" | "docked";
+  /** Emit superk:remnant-state events to reserve floating dock space on PageViewer. */
+  emitDockState?: boolean;
 }
 
 /**
@@ -113,6 +115,7 @@ export function RemnantReviewPanel({
   pageTranslationSuccess,
   onRetryTranslation,
   mode = "floating",
+  emitDockState = true,
 }: RemnantReviewPanelProps) {
   const [side, setSide] = useState<"right" | "left">(() => getWorkspaceSetting("remnantPanelSide"));
   const [isCollapsed, setIsCollapsed] = useState(() => typeof window !== "undefined" && window.innerWidth > 0 && window.innerWidth < 640);
@@ -174,9 +177,15 @@ export function RemnantReviewPanel({
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const closeComparison = () => { setComparison(undefined); returnFocus.current?.focus(); };
 
+  const isDocked = mode === "docked";
+  const shouldEmitDockState = !isDocked && emitDockState;
   useEffect(() => {
+    if (!shouldEmitDockState) return;
     emitWorkspaceEvent("superk:remnant-state", { open: !isCollapsed, side: effectiveSide });
-  }, [isCollapsed, effectiveSide]);
+    return () => {
+      emitWorkspaceEvent("superk:remnant-state", { open: false, side: effectiveSide });
+    };
+  }, [shouldEmitDockState, isCollapsed, effectiveSide]);
   if (!inspection) {
     if (mode !== "docked") return null;
     return (
@@ -191,30 +200,14 @@ export function RemnantReviewPanel({
   if (inspection.status === "unverified") {
     return (
       <RemnantUnverifiedBanner
-        inspection={inspection}
-        regions={regions}
-        sourceUrl={sourceUrl}
-        cleanUrl={cleanUrl}
-        dimensions={dimensions}
-        canConfirmHumanInspection={canConfirmHumanInspection}
-        onConfirmHumanInspection={onConfirmHumanInspection}
-        onReimportSource={onReimportSource}
-        onOpenMask={onOpenMask}
-        onRestoreOriginal={onRestoreOriginal}
-        onCleanCandidate={onCleanCandidate}
-        onConfirmArtwork={onConfirmArtwork}
-        onConfirmAllArtwork={onConfirmAllArtwork}
-        onRecheck={onRecheck}
-        busyCandidateId={busyCandidateId}
-        busyAction={busyAction}
-        setBusyCandidateId={setBusyCandidateId}
-        setBusyAction={setBusyAction}
-        comparison={comparison}
-        setComparison={setComparison}
-        wholeComparison={wholeComparison}
-        setWholeComparison={setWholeComparison}
-        returnFocus={returnFocus}
-        closeComparison={closeComparison}
+        inspection={inspection} regions={regions} sourceUrl={sourceUrl} cleanUrl={cleanUrl} dimensions={dimensions}
+        canConfirmHumanInspection={canConfirmHumanInspection} onConfirmHumanInspection={onConfirmHumanInspection}
+        onReimportSource={onReimportSource} onOpenMask={onOpenMask} onRestoreOriginal={onRestoreOriginal}
+        onCleanCandidate={onCleanCandidate} onConfirmArtwork={onConfirmArtwork} onConfirmAllArtwork={onConfirmAllArtwork}
+        onRecheck={onRecheck} busyCandidateId={busyCandidateId} busyAction={busyAction}
+        setBusyCandidateId={setBusyCandidateId} setBusyAction={setBusyAction} comparison={comparison}
+        setComparison={setComparison} wholeComparison={wholeComparison} setWholeComparison={setWholeComparison}
+        returnFocus={returnFocus} closeComparison={closeComparison}
       />
     );
   }
@@ -292,7 +285,6 @@ export function RemnantReviewPanel({
         ? "max-h-[calc(100dvh-29rem)]"
         : "max-h-[calc(100dvh-26rem)]";
 
-  const isDocked = mode === "docked";
   return (
     <div
       role="region"
@@ -449,6 +441,7 @@ export function RemnantReviewPanel({
                   )}
                 </div>
               </div>
+              {!isDocked && (
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
@@ -477,6 +470,7 @@ export function RemnantReviewPanel({
                   <Minimize2 className="h-3.5 w-3.5" />
                 </button>
               </div>
+              )}
             </div>
             {((severeCandidates.length > 0 && onCleanCandidate) ||
               bulkCleaningProgress !== null ||
@@ -543,6 +537,7 @@ export function RemnantReviewPanel({
               <p className="text-[11px] text-muted">
                 หน้านี้ผ่านการตรวจทานแล้ว สามารถแปลหรือส่งออกต่อได้ทันที
               </p>
+              {!isDocked && (
               <button
                 type="button"
                 onClick={() => setIsCollapsed(true)}
@@ -550,6 +545,7 @@ export function RemnantReviewPanel({
               >
                 ย่อหน้าต่างนี้
               </button>
+              )}
             </div>
           )}
 
@@ -557,31 +553,22 @@ export function RemnantReviewPanel({
             data-testid="remnant-candidate-list"
             aria-label="จุดข้อความที่เหลือ · เลื่อนเพื่อดูทั้งหมด"
             tabIndex={0}
-            className={`flex ${innerListMaxHeightClass} flex-col gap-2.5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]`}
+            className={
+              isDocked
+                ? "flex flex-col gap-2.5"
+                : `flex ${innerListMaxHeightClass} flex-col gap-2.5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]`
+            }
           >
             {[...severeCandidates, ...moderateCandidates, ...confirmedCandidates].map((candidate) => (
               <RemnantCandidateCard
-                key={candidate.id}
-                candidate={candidate}
-                region={findRegionForCandidate(regions, candidate.rect)}
-                revisionKey={inspection.revisionKey}
-                sourceUrl={sourceUrl}
-                cleanUrl={cleanUrl}
-                dimensions={dimensions}
-                isHighlighted={highlightedCandidateId === candidate.id}
-                busyCandidateId={busyCandidateId}
-                busyAction={busyAction}
-                isBulkCleaning={bulkCleaningProgress !== null}
-                setBusyCandidateId={setBusyCandidateId}
-                setBusyAction={setBusyAction}
-                setComparison={setComparison}
-                returnFocus={returnFocus}
-                onSelect={handleSelectCandidate}
-                onRestoreOriginal={onRestoreOriginal}
-                onCleanCandidate={onCleanCandidate}
-                onOpenMask={onOpenMask}
-                onConfirmArtwork={onConfirmArtwork}
-                onUnconfirmArtwork={onUnconfirmArtwork}
+                key={candidate.id} candidate={candidate} region={findRegionForCandidate(regions, candidate.rect)}
+                revisionKey={inspection.revisionKey} sourceUrl={sourceUrl} cleanUrl={cleanUrl} dimensions={dimensions}
+                isHighlighted={highlightedCandidateId === candidate.id} busyCandidateId={busyCandidateId}
+                busyAction={busyAction} isBulkCleaning={bulkCleaningProgress !== null}
+                setBusyCandidateId={setBusyCandidateId} setBusyAction={setBusyAction} setComparison={setComparison}
+                returnFocus={returnFocus} onSelect={handleSelectCandidate} onRestoreOriginal={onRestoreOriginal}
+                onCleanCandidate={onCleanCandidate} onOpenMask={onOpenMask}
+                onConfirmArtwork={onConfirmArtwork} onUnconfirmArtwork={onUnconfirmArtwork}
               />
             ))}
           </ul>

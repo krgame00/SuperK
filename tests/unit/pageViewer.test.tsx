@@ -167,4 +167,42 @@ describe("PageViewer navigation", () => {
     const prevBtn = screen.getByTitle("Previous Page (Left Arrow)");
     expect(prevBtn).toHaveClass("2xl:left-[28rem]");
   });
+
+  it("ignores floating dock offsets when hasDockedRightPane is true", () => {
+    const { container } = render(
+      <PageViewer
+        pages={pages}
+        currentPage={0}
+        viewLayout="single"
+        workspaceLayer="original"
+        currentCleaningResult={null}
+        cleaningResultsByPage={new Map()}
+        brokenPages={new Set()}
+        onPageChange={vi.fn()}
+        onViewLayoutChange={vi.fn()}
+        onRemovePage={vi.fn()}
+        onImageError={vi.fn()}
+        hasInspectorOpen={true}
+        hasDockedRightPane={true}
+      />,
+    );
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("superk:remnant-state", {
+          detail: { open: true, side: "right" },
+        }),
+      );
+    });
+
+    const root = container.querySelector("[data-remnant-dock-reserve]");
+    expect(root).toHaveAttribute("data-remnant-dock-reserve", "none");
+    expect(root).not.toHaveClass("lg:pr-[356px]");
+
+    const nextBtn = screen.getByTitle("Next Page (Right Arrow)");
+    expect(nextBtn).toHaveClass("right-3", "sm:right-6");
+    expect(nextBtn).not.toHaveClass("lg:right-[22.5rem]");
+    expect(nextBtn).not.toHaveClass("2xl:right-[28rem]");
+    expect(nextBtn).not.toHaveClass("2xl:right-[22rem]");
+  });
 });

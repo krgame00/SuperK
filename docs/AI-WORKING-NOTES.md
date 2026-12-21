@@ -1,5 +1,25 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Fix Off-Center Canvas, Double-Reserved Right Gap & Single-Page Focus Scroll — 2026-12-22
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Root Cause & Fix:
+   - Both `<RemnantReviewPanel mode="docked" />` inside `RightStudioPane` and the CSS-hidden mobile `<RemnantReviewPanel />` inside `WorkspaceBottomStripHost` emitted `superk:remnant-state` `{ open: true, side: "right" }`, causing `PageViewer` to add `lg:pr-[356px]` on top of the `348px` docked flex column (double-reserving 704px) and shifting the `>` button (`lg:right-[22.5rem]`) onto the manga page.
+   - `RemnantReviewPanel.tsx` (`583` lines): Added `emitDockState?: boolean`, suppressed `superk:remnant-state` emission when `isDocked || !emitDockState` (with unmount cleanup resetting `open: false`), hid floating-only side-switch/collapse controls when docked, and dropped fixed inner `max-h-` / nested scroll on `remnant-candidate-list` when docked.
+   - `WorkspaceBottomStripHost.tsx`: Passed `emitDockState={!suppressFloatingRemnantPanel}` so the `lg:hidden` mobile panel never reserves desktop dock space.
+   - `PageViewer.tsx` (`589` lines) & `WorkspaceCanvasHost.tsx` (`593` lines): Added `hasDockedRightPane?: boolean` (`!isFocusMode`), ignored floating remnant/inspector right offsets when docked, and gated `hasInspectorOpen` on `isInspectorExpanded`.
+   - `TextBlocksPanel.tsx`: Guarded `targetEl.scrollIntoView(...)` behind `targetEl.closest('[id^="spage-"]')` so clicking `ดูบนภาพ` never scrolls the `overflow-hidden` single-page zoom/pan viewport.
+   - Added regression tests in `tests/cleaning/RemnantReviewPanel.docking.test.tsx`, `tests/unit/pageViewer.test.tsx`, and `tests/editing/TextBlocksPanel.test.tsx`.
+
+2) Verification Evidence:
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors.
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings.
+   - `node scripts/check-file-size.mjs`: `418 files checked (< 600 lines)`.
+   - `npx madge --circular --extensions ts,tsx lib hooks components src`: `Processed 372 files — No circular dependency found!`
+   - `npx vitest run --root .` (8 suites: `RemnantReviewPanel.docking`, `RemnantReviewPanel`, `pageViewer`, `TextBlocksPanel`, `WorkspaceBottomStripHost`, `WorkspaceCanvasHost`, `nonBlockingReviewUx`, `WorkspacePage`): **8/8 files, 110/110 tests passed**.
+   - `npm run build`: Next.js 16.5.2 Turbopack production build succeeded (19s) and synced assets/env into `.next/standalone`.
+
 ## Docked 3-Tab RightStudioPane Layout — 2026-12-22
 
 ### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-model-the-domain`, `principle-prove-it-works`)
