@@ -30,6 +30,7 @@ import {
   CanvasStudioInspectorDrawer,
   type SelectedBubbleBridge,
 } from "./canvas/CanvasStudioInspectorDrawer";
+import { RightStudioPane, type RightStudioTab } from "./canvas/RightStudioPane";
 import { CanvasEmptyUploadState } from "./canvas/CanvasEmptyUploadState";
 import type {
   OrganizeTargetMode,
@@ -119,9 +120,13 @@ export function WorkspaceCanvasHost({
   onQuickExport,
   onInspectorOpenChange,
   onBatchApplyTypography,
+  dockedRemnantPanel,
+  openRemnantCount = 0,
 }: WorkspaceCanvasHostProps): ReactElement {
   const [activeStudioTool, setActiveStudioTool] = useState<StudioTool>("select");
   const [isInspectorExpanded, setIsInspectorExpanded] = useState(false);
+  const [isRightPaneOpen, setIsRightPaneOpen] = useState(true);
+  const [rightPaneTab, setRightPaneTab] = useState<RightStudioTab>("text");
   const [warpFlash, setWarpFlash] = useState(false);
   const [warpHint, setWarpHint] = useState<string | null>(null);
   const warpFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -141,6 +146,8 @@ export function WorkspaceCanvasHost({
         warpFlashTimerRef.current = setTimeout(() => setWarpFlash(false), 1600);
       }
     };
+    setRightPaneTab("inspector");
+    setIsRightPaneOpen(true);
     if (!isInspectorExpanded) {
       setIsInspectorExpanded(true);
       requestAnimationFrame(triggerWarpScroll);
@@ -212,6 +219,7 @@ export function WorkspaceCanvasHost({
       if (bridge) {
         setSelectedImageLayerId(null);
         setSidePanel("inspector");
+        setRightPaneTab("inspector");
       }
     });
     const unsubRemnant = onWorkspaceEvent("superk:remnant-toggle", (detail) => {
@@ -235,6 +243,18 @@ export function WorkspaceCanvasHost({
 
 
   const activePage = pages[currentPage];
+  const pageBubbles =
+    transcriptPagesData?.find((p) => p.pageIndex === currentPage)?.bubbles ??
+    (activePage?.url ? getBubblesForPage?.(activePage.url) ?? [] : []);
+  const activeTextCount = pageBubbles.filter((b) => !b.deleted).length;
+  const inspectorDrawerProps = {
+    isFocusMode, isThumbnailsCollapsed, toolbarPosition, isToolbarCollapsed,
+    onBatchApplyTypography, activePage, activePageUrlKey,
+    selectedBubbleBridge, setSelectedBubbleBridge, selectedImageLayer, setSelectedImageLayerId,
+    sidePanel, isInspectorExpanded, setIsInspectorExpanded,
+    inspectorScope, setInspectorScope, setInspectorTick, warpFlash,
+    handleAutoFitSelectedBubble, imageLayersByPage, handleUpdatePageImageLayers,
+  };
 
   return (
     <main
@@ -310,8 +330,9 @@ export function WorkspaceCanvasHost({
             activePage={activePage}
           />
 
-          {/* PageViewer in full flex container */}
-          <div className="flex-1 min-h-0 w-full h-full relative flex justify-center items-center overflow-hidden">
+          {/* 2-Column Studio Stage: Canvas (flex-1) + Docked Right Studio Pane */}
+          <div className="flex-1 min-h-0 w-full h-full flex overflow-hidden">
+          <div className="flex-1 min-w-0 h-full relative flex justify-center items-center overflow-hidden">
             {onOpenFindReplace && onOpenShortcuts && !isFocusMode && (
               <div className="fixed left-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex flex-col gap-2">
                 <StudioToolbar
@@ -384,55 +405,9 @@ export function WorkspaceCanvasHost({
                 />
               </div>
             )}
-            <CanvasStudioInspectorDrawer
-              isFocusMode={isFocusMode}
-              isThumbnailsCollapsed={isThumbnailsCollapsed}
-              toolbarPosition={toolbarPosition}
-              isToolbarCollapsed={isToolbarCollapsed}
-              onBatchApplyTypography={onBatchApplyTypography}
-              activePage={activePage}
-              activePageUrlKey={activePageUrlKey}
-              selectedBubbleBridge={selectedBubbleBridge}
-              setSelectedBubbleBridge={setSelectedBubbleBridge}
-              selectedImageLayer={selectedImageLayer}
-              setSelectedImageLayerId={setSelectedImageLayerId}
-              sidePanel={sidePanel}
-              isInspectorExpanded={isInspectorExpanded}
-              setIsInspectorExpanded={setIsInspectorExpanded}
-              inspectorScope={inspectorScope}
-              setInspectorScope={setInspectorScope}
-              setInspectorTick={setInspectorTick}
-              warpFlash={warpFlash}
-              handleAutoFitSelectedBubble={handleAutoFitSelectedBubble}
-              imageLayersByPage={imageLayersByPage}
-              handleUpdatePageImageLayers={handleUpdatePageImageLayers}
-            />
-            {onApplyTranscriptUpdates && (
-              <TextBlocksPanel
-                activePageUrl={activePage?.url}
-                activePageIndex={currentPage}
-                bubbles={
-                  transcriptPagesData?.find((p) => p.pageIndex === currentPage)?.bubbles ??
-                  (activePage?.url ? getBubblesForPage?.(activePage.url) ?? [] : [])
-                }
-                selectedBubbleId={selectedBubbleBridge?.bubbleId}
-                isOpen={sidePanel === "text-blocks"}
-                onOpenChange={(open) => {
-                  if (open) {
-                    setIsInspectorExpanded(false);
-                    setSidePanel("text-blocks");
-                  } else if (sidePanel === "text-blocks") {
-                    setSidePanel("none");
-                  }
-                }}
-                onApplyUpdates={onApplyTranscriptUpdates}
-                onOpenFullTranscript={transcriptPagesData ? () => setIsTranscriptModalOpen(true) : undefined}
-                toolbarPosition={toolbarPosition}
-                isToolbarCollapsed={isToolbarCollapsed}
-                isThumbnailsCollapsed={isThumbnailsCollapsed}
-                isFocusMode={isFocusMode}
-              />
-            )}
+            <div className="lg:hidden">
+              <CanvasStudioInspectorDrawer {...inspectorDrawerProps} />
+            </div>
             {textLayersManager.layers.length > 0 && (
               <TextLayerCanvas
                 pageId={activePageUrlKey}
@@ -550,6 +525,29 @@ export function WorkspaceCanvasHost({
               onImageError={onImageError}
               hasInspectorOpen={Boolean(selectedBubbleBridge || selectedImageLayer)}
             />
+          </div>
+          <RightStudioPane
+            isOpen={isRightPaneOpen}
+            onOpenChange={setIsRightPaneOpen}
+            activeTab={rightPaneTab}
+            onTabChange={setRightPaneTab}
+            textCount={activeTextCount}
+            hasSelection={Boolean(selectedBubbleBridge || selectedImageLayer)}
+            openRemnantCount={openRemnantCount}
+            isFocusMode={isFocusMode}
+            textContent={onApplyTranscriptUpdates ? (
+              <TextBlocksPanel
+                mode="docked" isOpen={true} onOpenChange={setIsRightPaneOpen}
+                activePageUrl={activePage?.url} activePageIndex={currentPage} bubbles={pageBubbles}
+                selectedBubbleId={selectedBubbleBridge?.bubbleId} onApplyUpdates={onApplyTranscriptUpdates}
+                onOpenFullTranscript={transcriptPagesData ? () => setIsTranscriptModalOpen(true) : undefined}
+                toolbarPosition={toolbarPosition} isToolbarCollapsed={isToolbarCollapsed}
+                isThumbnailsCollapsed={isThumbnailsCollapsed} isPageReviewRequired={isPageReviewRequired} isFocusMode={isFocusMode}
+              />
+            ) : null}
+            inspectorContent={<CanvasStudioInspectorDrawer {...inspectorDrawerProps} mode="docked" isInspectorExpanded={true} />}
+            remnantsContent={dockedRemnantPanel}
+          />
           </div>
 
           {/* Hidden container for offscreen rendering */}

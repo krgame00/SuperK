@@ -46,6 +46,7 @@ export type CanvasStudioInspectorDrawerProps = Pick<
   handleAutoFitSelectedBubble: () => Promise<void>;
   imageLayersByPage: Record<string, ImageLayer[]>;
   handleUpdatePageImageLayers: (pageKey: string, nextLayers: ImageLayer[]) => void;
+  mode?: "floating" | "docked";
 };
 
 export function CanvasStudioInspectorDrawer({
@@ -70,10 +71,24 @@ export function CanvasStudioInspectorDrawer({
   handleAutoFitSelectedBubble,
   imageLayersByPage,
   handleUpdatePageImageLayers,
+  mode = "floating",
 }: CanvasStudioInspectorDrawerProps): ReactElement {
+  const isDocked = mode === "docked";
+  if (isDocked && !selectedBubbleBridge && !selectedImageLayer) {
+    return (
+      <div
+        data-inspector-panel="true"
+        className="flex flex-col items-center justify-center gap-2 py-10 px-4 text-center text-xs text-muted"
+      >
+        <SlidersHorizontal className="h-6 w-6 text-muted/70" aria-hidden="true" />
+        <p className="font-medium text-foreground">ยังไม่ได้เลือกข้อความหรือรูปภาพ</p>
+        <p className="text-[11px] leading-relaxed">คลิกที่บับเบิลบนหน้ามังงะเพื่อปรับฟอนต์ สี ขอบตัวอักษร และรูปทรง (Warp)</p>
+      </div>
+    );
+  }
   return (
     <>
-      {!isFocusMode && (selectedBubbleBridge || selectedImageLayer) && sidePanel !== "remnants" && sidePanel !== "text-blocks" && !isInspectorExpanded && (
+      {!isDocked && !isFocusMode && (selectedBubbleBridge || selectedImageLayer) && sidePanel !== "remnants" && sidePanel !== "text-blocks" && !isInspectorExpanded && (
         <button
           type="button"
           data-inspector-panel="true"
@@ -95,7 +110,7 @@ export function CanvasStudioInspectorDrawer({
           <span>{selectedBubbleBridge ? "แก้ไขข้อความ" : "เลเยอร์รูปภาพ"}</span>
         </button>
       )}
-      {!isFocusMode && (selectedBubbleBridge || selectedImageLayer) && isInspectorExpanded && (
+      {!isFocusMode && (selectedBubbleBridge || selectedImageLayer) && (isDocked || isInspectorExpanded) && (
         <div
           data-inspector-panel="true"
           data-testid="workspace-inspector-panel"
@@ -103,16 +118,20 @@ export function CanvasStudioInspectorDrawer({
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           aria-label="คุณสมบัติข้อความ"
-          style={{ display: sidePanel === "remnants" || sidePanel === "text-blocks" ? "none" : undefined }}
-          className={`fixed inset-x-2 ${
-            isThumbnailsCollapsed ? "bottom-16" : "bottom-32"
-          } sm:inset-x-auto sm:bottom-auto sm:right-3 z-[58] flex flex-col gap-2 max-h-[42dvh] sm:max-w-none overflow-y-auto overscroll-contain pr-0.5 ${
-            isFocusMode
-              ? "sm:top-3 sm:max-h-[calc(100dvh-5.5rem)]"
-              : toolbarPosition === "top" && !isToolbarCollapsed
-                ? "sm:top-28 sm:max-h-[calc(100dvh-21rem)]"
-                : "sm:top-16 sm:max-h-[calc(100dvh-18rem)]"
-          }`}
+          style={{ display: !isDocked && (sidePanel === "remnants" || sidePanel === "text-blocks") ? "none" : undefined }}
+          className={
+            isDocked
+              ? "flex h-full min-h-0 w-full flex-col gap-2.5 overflow-y-auto overscroll-contain p-2.5"
+              : `fixed inset-x-2 ${
+                  isThumbnailsCollapsed ? "bottom-16" : "bottom-32"
+                } sm:inset-x-auto sm:bottom-auto sm:right-3 z-[58] flex flex-col gap-2 max-h-[42dvh] sm:max-w-none overflow-y-auto overscroll-contain pr-0.5 ${
+                  isFocusMode
+                    ? "sm:top-3 sm:max-h-[calc(100dvh-5.5rem)]"
+                    : toolbarPosition === "top" && !isToolbarCollapsed
+                      ? "sm:top-28 sm:max-h-[calc(100dvh-21rem)]"
+                      : "sm:top-16 sm:max-h-[calc(100dvh-18rem)]"
+                }`
+          }
         >
           {selectedBubbleBridge && (
             <>

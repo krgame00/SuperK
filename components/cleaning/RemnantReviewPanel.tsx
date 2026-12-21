@@ -79,6 +79,8 @@ export interface RemnantReviewPanelProps {
     at: number;
   };
   onRetryTranslation?: () => void;
+  /** Render inline inside the docked right studio pane instead of a fixed floating card. */
+  mode?: "floating" | "docked";
 }
 
 /**
@@ -110,6 +112,7 @@ export function RemnantReviewPanel({
   pageTranslationFailure,
   pageTranslationSuccess,
   onRetryTranslation,
+  mode = "floating",
 }: RemnantReviewPanelProps) {
   const [side, setSide] = useState<"right" | "left">(() => getWorkspaceSetting("remnantPanelSide"));
   const [isCollapsed, setIsCollapsed] = useState(() => typeof window !== "undefined" && window.innerWidth > 0 && window.innerWidth < 640);
@@ -174,7 +177,16 @@ export function RemnantReviewPanel({
   useEffect(() => {
     emitWorkspaceEvent("superk:remnant-state", { open: !isCollapsed, side: effectiveSide });
   }, [isCollapsed, effectiveSide]);
-  if (!inspection) return null;
+  if (!inspection) {
+    if (mode !== "docked") return null;
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-10 px-4 text-center text-xs text-muted">
+        <CheckCircle2 className="h-6 w-6 text-emerald-500/80" aria-hidden="true" />
+        <p className="font-medium text-foreground">ยังไม่มีจุดสงสัยในหน้านี้</p>
+        <p className="text-[11px] leading-relaxed">เมื่อคลีนข้อความแล้ว ระบบจะแสดงจุดตรวจคราบหลงเหลือที่นี่</p>
+      </div>
+    );
+  }
 
   if (inspection.status === "unverified") {
     return (
@@ -280,21 +292,26 @@ export function RemnantReviewPanel({
         ? "max-h-[calc(100dvh-29rem)]"
         : "max-h-[calc(100dvh-26rem)]";
 
+  const isDocked = mode === "docked";
   return (
     <div
       role="region"
       aria-label="รายการจุดตรวจข้อความที่เหลือ"
-      className={`fixed ${topPositionClass} z-40 flex flex-col overflow-hidden rounded-lg transition-[opacity,transform] duration-150 ease-out ${
-        effectiveSide === "right" ? "right-3 sm:right-4 origin-top-right" : "left-3 sm:left-4 lg:left-20 origin-top-left"
-      } ${
-        isCollapsed
-          ? "w-auto max-w-[280px] border border-primary/50 bg-surface px-3 py-1.5 shadow-sm"
-          : `w-[min(calc(100%-2rem),340px)] sm:w-[340px] ${maxHeightClass} border border-border bg-surface p-3 text-xs shadow-md`
-      }`}
+      className={
+        isDocked
+          ? "w-full h-full flex flex-col overflow-y-auto p-3 text-xs"
+          : `fixed ${topPositionClass} z-40 flex flex-col overflow-hidden rounded-lg transition-[opacity,transform] duration-150 ease-out ${
+              effectiveSide === "right" ? "right-3 sm:right-4 origin-top-right" : "left-3 sm:left-4 lg:left-20 origin-top-left"
+            } ${
+              isCollapsed
+                ? "w-auto max-w-[280px] border border-primary/50 bg-surface px-3 py-1.5 shadow-sm"
+                : `w-[min(calc(100%-2rem),340px)] sm:w-[340px] ${maxHeightClass} border border-border bg-surface p-3 text-xs shadow-md`
+            }`
+      }
       data-testid="remnant-review-findings"
       data-remnant-side={effectiveSide}
     >
-      {isCollapsed ? (
+      {!isDocked && isCollapsed ? (
         <div className="flex items-center gap-2 animate-in fade-in zoom-in-95 duration-200 select-none">
           <span className="relative flex h-2.5 w-2.5 items-center justify-center">
             {openCandidates.length > 0 ? (

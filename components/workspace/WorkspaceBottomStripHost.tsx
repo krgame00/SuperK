@@ -79,6 +79,8 @@ export interface WorkspaceBottomStripHostProps {
   isReadinessModalOpen?: boolean;
   onOpenReadinessModal?: () => void;
   onCloseReadinessModal?: () => void;
+  /** Hide desktop floating RemnantReviewPanel when it is docked inside RightStudioPane. */
+  suppressFloatingRemnantPanel?: boolean;
 }
 
 export function WorkspaceBottomStripHost({
@@ -122,6 +124,7 @@ export function WorkspaceBottomStripHost({
   isReadinessModalOpen,
   onOpenReadinessModal,
   onCloseReadinessModal,
+  suppressFloatingRemnantPanel = false,
 }: WorkspaceBottomStripHostProps): ReactElement {
   const activePage = pages[currentPage];
 
@@ -169,54 +172,56 @@ export function WorkspaceBottomStripHost({
         />
       )}
 
-      <RemnantReviewPanel
-        sourceUrl={activePage?.url}
-        cleanUrl={currentCleaningResult?.cleanUrl}
-        dimensions={
-          currentCleaningResult
-            ? {
-                width: currentCleaningResult.width,
-                height: currentCleaningResult.height,
-              }
-            : undefined
-        }
-        canConfirmHumanInspection={canConfirmHumanInspection ?? false}
-        inspection={remnantInspection}
-        regions={currentCleaningResult?.regions ?? []}
-        pageTranslationFailure={activePage?.url ? pageTranslationFailures?.[activePage.url] : undefined}
-        pageTranslationSuccess={activePage?.url ? pageTranslationSuccesses?.[activePage.url] : undefined}
-        onRetryTranslation={onTranslateCurrentPage}
-        onOpenMask={onOpenMaskCandidate}
-        onRestoreOriginal={onRestoreOriginalRemnant}
-        onCleanCandidate={onCleanRemnantCandidate}
-        onConfirmArtwork={(candidate) => {
-          if (currentPageUrl) onConfirmArtworkCandidate(candidate.id, candidate.rect);
-        }}
-        onUnconfirmArtwork={onUnconfirmArtworkCandidate}
-        onConfirmAllArtwork={() => {
-          if (currentPageUrl) {
-            onConfirmAllPageRemnants();
+      <div className={suppressFloatingRemnantPanel ? "lg:hidden" : undefined}>
+        <RemnantReviewPanel
+          sourceUrl={activePage?.url}
+          cleanUrl={currentCleaningResult?.cleanUrl}
+          dimensions={
+            currentCleaningResult
+              ? {
+                  width: currentCleaningResult.width,
+                  height: currentCleaningResult.height,
+                }
+              : undefined
           }
-        }}
-        onConfirmHumanInspection={(revisionKey, sourceUrl, cleanUrl) => {
-          if (currentPageUrl) {
-            onConfirmHumanInspection(revisionKey, sourceUrl, cleanUrl);
+          canConfirmHumanInspection={canConfirmHumanInspection ?? false}
+          inspection={remnantInspection}
+          regions={currentCleaningResult?.regions ?? []}
+          pageTranslationFailure={activePage?.url ? pageTranslationFailures?.[activePage.url] : undefined}
+          pageTranslationSuccess={activePage?.url ? pageTranslationSuccesses?.[activePage.url] : undefined}
+          onRetryTranslation={onTranslateCurrentPage}
+          onOpenMask={onOpenMaskCandidate}
+          onRestoreOriginal={onRestoreOriginalRemnant}
+          onCleanCandidate={onCleanRemnantCandidate}
+          onConfirmArtwork={(candidate) => {
+            if (currentPageUrl) onConfirmArtworkCandidate(candidate.id, candidate.rect);
+          }}
+          onUnconfirmArtwork={onUnconfirmArtworkCandidate}
+          onConfirmAllArtwork={() => {
+            if (currentPageUrl) {
+              onConfirmAllPageRemnants();
+            }
+          }}
+          onConfirmHumanInspection={(revisionKey, sourceUrl, cleanUrl) => {
+            if (currentPageUrl) {
+              onConfirmHumanInspection(revisionKey, sourceUrl, cleanUrl);
+            }
+          }}
+          onReimportSource={() =>
+            document
+              .querySelector<HTMLInputElement>(
+                'input[aria-label="เลือกไฟล์มังงะเพื่อเพิ่ม"]',
+              )
+              ?.click()
           }
-        }}
-        onReimportSource={() =>
-          document
-            .querySelector<HTMLInputElement>(
-              'input[aria-label="เลือกไฟล์มังงะเพื่อเพิ่ม"]',
-            )
-            ?.click()
-        }
-        onRecheck={() => {
-          if (currentPageUrl) void onRecheckPageRemnants();
-        }}
-        toolbarPosition={toolbarPosition}
-        isPageReviewRequired={isPageReviewRequired}
-        isInspectorOpen={isInspectorOpen}
-      />
+          onRecheck={() => {
+            if (currentPageUrl) void onRecheckPageRemnants();
+          }}
+          toolbarPosition={toolbarPosition}
+          isPageReviewRequired={isPageReviewRequired}
+          isInspectorOpen={isInspectorOpen}
+        />
+      </div>
     </>
   );
 }

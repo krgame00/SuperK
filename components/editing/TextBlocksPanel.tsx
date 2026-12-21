@@ -25,7 +25,9 @@ export interface TextBlocksPanelProps {
   toolbarPosition: "top" | "bottom";
   isToolbarCollapsed: boolean;
   isThumbnailsCollapsed: boolean;
+  isPageReviewRequired?: boolean;
   isFocusMode: boolean;
+  mode?: "floating" | "docked";
 }
 
 interface IndexedBubbleItem {
@@ -80,7 +82,9 @@ export function TextBlocksPanel({
   toolbarPosition,
   isToolbarCollapsed,
   isThumbnailsCollapsed,
+  isPageReviewRequired = false,
   isFocusMode,
+  mode = "floating",
 }: TextBlocksPanelProps): ReactElement | null {
   const [searchQuery, setSearchQuery] = useState("");
   const [showOriginal, setShowOriginal] = useState(true);
@@ -122,8 +126,19 @@ export function TextBlocksPanel({
     };
   }, []);
 
-  if (isFocusMode || !activePageUrl || items.length === 0) {
+  const isDocked = mode === "docked";
+  if (isFocusMode || !activePageUrl) {
     return null;
+  }
+  if (items.length === 0) {
+    if (!isDocked) return null;
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-10 px-4 text-center text-xs text-muted">
+        <ListOrdered className="h-6 w-6 text-muted/70" aria-hidden="true" />
+        <p className="font-medium text-foreground">ยังไม่มีข้อความแปลในหน้านี้</p>
+        <p className="text-[11px] leading-relaxed">กดแปลหน้านี้หรือเพิ่มกล่องข้อความ เพื่อไล่ตรวจแก้คำแปลทั้งหมดที่นี่</p>
+      </div>
+    );
   }
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -181,7 +196,7 @@ export function TextBlocksPanel({
     );
   };
 
-  if (!isOpen) {
+  if (!isDocked && !isOpen) {
     return (
       <button
         type="button"
@@ -195,8 +210,12 @@ export function TextBlocksPanel({
         }}
         title="เปิดรายการข้อความทั้งหมดในหน้านี้เพื่อไล่ตรวจแก้คำแปล"
         aria-label={`เปิดรายการข้อความ (${items.length} กล่อง)`}
-        className={`fixed right-3 z-[56] hidden sm:inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-xl backdrop-blur-md transition-all hover:border-primary/60 hover:bg-surface-hover active:scale-95 cursor-pointer ${
-          toolbarPosition === "top" && !isToolbarCollapsed ? "top-40" : "top-28"
+        className={`fixed right-3 sm:right-4 z-[56] hidden sm:inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-xl backdrop-blur-md transition-all hover:border-primary/60 hover:bg-surface-hover active:scale-95 cursor-pointer ${
+          toolbarPosition === "bottom" || isToolbarCollapsed
+            ? "top-28"
+            : isPageReviewRequired
+              ? "top-[220px]"
+              : "top-[176px]"
         }`}
       >
         <ListOrdered className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
@@ -216,13 +235,17 @@ export function TextBlocksPanel({
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className={`fixed inset-x-2 ${
-        isThumbnailsCollapsed ? "bottom-12" : "bottom-32"
-      } sm:inset-x-auto sm:right-3 z-[58] flex flex-col w-auto sm:w-[350px] rounded-2xl border border-border/80 bg-surface/95 shadow-2xl backdrop-blur-md overflow-hidden ${
-        toolbarPosition === "top" && !isToolbarCollapsed
-          ? "sm:top-28 sm:bottom-auto sm:max-h-[calc(100dvh-16rem)]"
-          : "sm:top-16 sm:bottom-auto sm:max-h-[calc(100dvh-13rem)]"
-      }`}
+      className={
+        isDocked
+          ? "flex h-full min-h-0 w-full flex-col overflow-hidden"
+          : `fixed inset-x-2 ${
+              isThumbnailsCollapsed ? "bottom-12" : "bottom-32"
+            } sm:inset-x-auto sm:right-3 z-[58] flex flex-col w-auto sm:w-[350px] rounded-2xl border border-border/80 bg-surface/95 shadow-2xl backdrop-blur-md overflow-hidden ${
+              toolbarPosition === "top" && !isToolbarCollapsed
+                ? "sm:top-28 sm:bottom-auto sm:max-h-[calc(100dvh-16rem)]"
+                : "sm:top-16 sm:bottom-auto sm:max-h-[calc(100dvh-13rem)]"
+            }`
+      }
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-background/70 px-3.5 py-2.5">
@@ -261,15 +284,17 @@ export function TextBlocksPanel({
               <span>ทั้งตอน</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            title="ปิดรายการข้อความ"
-            aria-label="ปิดรายการข้อความ"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-foreground transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {!isDocked && (
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              title="ปิดรายการข้อความ"
+              aria-label="ปิดรายการข้อความ"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-foreground transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -292,7 +317,7 @@ export function TextBlocksPanel({
       </div>
 
       {/* Numbered Bubble List */}
-      <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 space-y-2 max-h-[45dvh] sm:max-h-[58dvh]">
+      <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 space-y-2 ${isDocked ? "" : "max-h-[45dvh] sm:max-h-[58dvh]"}`}>
         {filteredItems.length === 0 ? (
           <p className="py-8 text-center text-xs text-muted">
             ไม่พบข้อความที่ตรงกับ &ldquo;{searchQuery}&rdquo;

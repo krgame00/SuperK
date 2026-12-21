@@ -1,5 +1,22 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Docked 3-Tab RightStudioPane Layout — 2026-12-22
+
+### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-model-the-domain`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Added `components/workspace/canvas/RightStudioPane.tsx` and updated `src/app/page.tsx`, `components/workspace/WorkspaceCanvasHost.tsx`, `components/workspace/WorkspaceBottomStripHost.tsx`, `components/workspace/canvas/CanvasStudioInspectorDrawer.tsx`, `components/workspace/canvas/types.ts`, `components/editing/TextBlocksPanel.tsx`, and `components/cleaning/RemnantReviewPanel.tsx`.
+   - Unified desktop (`lg+`) right-side tools into a docked flex pane (`w-[348px]`) with 3 tabs (`ข้อความ`, `คุณสมบัติ`, `จุดสงสัย`) and a collapsible narrow icon rail (`w-12`) symmetric with the left toolbar, preserving mobile floating mode below `lg`.
+   - Tightened ambiguous title selector in `tests/workflow/WorkspacePage.test.tsx:793,796` from `/ต้นฉบับ|คำแปล/` to `/^(ดูต้นฉบับ|แสดงคำแปล)$/` so it matches the header eye button (`DesktopUtilitiesGroup.tsx:144`) instead of colliding with `TextBlocksPanel`'s `ซ่อนข้อความต้นฉบับ` toggle.
+
+2) Verification Evidence:
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors.
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings.
+   - `node scripts/check-file-size.mjs`: `418 files checked (< 600 lines)`.
+   - `npx madge --circular --extensions ts,tsx lib hooks components src`: `Processed 372 files — No circular dependency found!`
+   - `npx vitest run --root . tests/cleaning tests/editing tests/workspace tests/workflow` + rerun of `tests/workflow/WorkspacePage.test.tsx` (54/54 passed): **107/107 files, 914/914 tests passed**.
+   - `npm run build`: Next.js 16.5.2 Turbopack production build succeeded (18s) and synced assets/env into `.next/standalone`.
+
 ## Workspace UI Polish: Localized Layer Labels, TextBlocksPanel & Inspector Drawer — 2026-12-21
 
 ### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`, `principle-model-the-domain`)

@@ -790,10 +790,10 @@ describe("workspace clean-then-translate integration", () => {
     fireEvent.keyDown(window, { key: " " });
     await waitFor(() => expect(toolbar().getAttribute("data-layer")).toBe("translated"));
 
-    fireEvent.click(screen.getByTitle(/ต้นฉบับ|คำแปล/));
+    fireEvent.click(screen.getByTitle(/^(ดูต้นฉบับ|แสดงคำแปล)$/));
     expect(toolbar().getAttribute("data-layer")).toBe("original");
 
-    fireEvent.click(screen.getByTitle(/ต้นฉบับ|คำแปล/));
+    fireEvent.click(screen.getByTitle(/^(ดูต้นฉบับ|แสดงคำแปล)$/));
     expect(toolbar().getAttribute("data-layer")).toBe("translated");
   });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Toaster } from "react-hot-toast";
+import { RemnantReviewPanel } from "@/components/cleaning/RemnantReviewPanel";
 import { WorkspaceHeaderHost } from "@/components/workspace/WorkspaceHeaderHost";
 import { WorkspaceCanvasHost } from "@/components/workspace/WorkspaceCanvasHost";
 import { WorkspaceBottomStripHost } from "@/components/workspace/WorkspaceBottomStripHost";
@@ -17,6 +18,70 @@ export default function WorkspacePage() {
     translateAllProgress,
     isFocusMode,
   } = useWorkspaceController();
+
+  const activePage = bottomStripProps.pages[bottomStripProps.currentPage];
+  const openRemnantCount =
+    bottomStripProps.remnantInspection?.status === "inspected"
+      ? bottomStripProps.remnantInspection.candidates.filter(
+          (c) => c.state !== "human-confirmed-artwork",
+        ).length
+      : 0;
+
+  const dockedRemnantPanel = (
+    <RemnantReviewPanel
+      mode="docked"
+      sourceUrl={activePage?.url}
+      cleanUrl={bottomStripProps.currentCleaningResult?.cleanUrl}
+      dimensions={
+        bottomStripProps.currentCleaningResult
+          ? {
+              width: bottomStripProps.currentCleaningResult.width,
+              height: bottomStripProps.currentCleaningResult.height,
+            }
+          : undefined
+      }
+      canConfirmHumanInspection={bottomStripProps.canConfirmHumanInspection ?? false}
+      inspection={bottomStripProps.remnantInspection}
+      regions={bottomStripProps.currentCleaningResult?.regions ?? []}
+      pageTranslationFailure={
+        activePage?.url ? bottomStripProps.pageTranslationFailures?.[activePage.url] : undefined
+      }
+      pageTranslationSuccess={
+        activePage?.url ? bottomStripProps.pageTranslationSuccesses?.[activePage.url] : undefined
+      }
+      onRetryTranslation={bottomStripProps.onTranslateCurrentPage}
+      onOpenMask={bottomStripProps.onOpenMaskCandidate}
+      onRestoreOriginal={bottomStripProps.onRestoreOriginalRemnant}
+      onCleanCandidate={bottomStripProps.onCleanRemnantCandidate}
+      onConfirmArtwork={(candidate) => {
+        if (bottomStripProps.currentPageUrl) {
+          bottomStripProps.onConfirmArtworkCandidate(candidate.id, candidate.rect);
+        }
+      }}
+      onUnconfirmArtwork={bottomStripProps.onUnconfirmArtworkCandidate}
+      onConfirmAllArtwork={() => {
+        if (bottomStripProps.currentPageUrl) {
+          bottomStripProps.onConfirmAllPageRemnants();
+        }
+      }}
+      onConfirmHumanInspection={(revisionKey, sourceUrl, cleanUrl) => {
+        if (bottomStripProps.currentPageUrl) {
+          bottomStripProps.onConfirmHumanInspection(revisionKey, sourceUrl, cleanUrl);
+        }
+      }}
+      onReimportSource={() =>
+        document
+          .querySelector<HTMLInputElement>('input[aria-label="เลือกไฟล์มังงะเพื่อเพิ่ม"]')
+          ?.click()
+      }
+      onRecheck={() => {
+        if (bottomStripProps.currentPageUrl) void bottomStripProps.onRecheckPageRemnants();
+      }}
+      toolbarPosition={bottomStripProps.toolbarPosition}
+      isPageReviewRequired={bottomStripProps.isPageReviewRequired}
+      isInspectorOpen={bottomStripProps.isInspectorOpen}
+    />
+  );
 
   return (
     <div
@@ -58,10 +123,17 @@ export default function WorkspacePage() {
       <WorkspaceHeaderHost {...headerProps} />
 
       {/* Main Workspace */}
-      <WorkspaceCanvasHost {...canvasProps} />
+      <WorkspaceCanvasHost
+        {...canvasProps}
+        dockedRemnantPanel={dockedRemnantPanel}
+        openRemnantCount={openRemnantCount}
+      />
 
-      {/* Bottom Thumbnail Strip & Remnant Review */}
-      <WorkspaceBottomStripHost {...bottomStripProps} />
+      {/* Bottom Thumbnail Strip (floating RemnantReviewPanel suppressed on desktop lg+) */}
+      <WorkspaceBottomStripHost
+        {...bottomStripProps}
+        suppressFloatingRemnantPanel
+      />
 
       {/* Modals & Dialogs */}
       <WorkspaceModalsHost {...modalsProps} />

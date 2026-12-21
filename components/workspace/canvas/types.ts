@@ -134,4 +134,7 @@ export interface WorkspaceCanvasHostProps {
   onQuickExport?: (kind: "image" | "pdf" | "strip" | "zip" | "cbz" | "layered") => void;
   onInspectorOpenChange?: (isOpen: boolean) => void;
   onBatchApplyTypography?: (updates: { fontFamily?: string; isBold?: boolean; isItalic?: boolean }) => void;
+  /** Optional docked RemnantReviewPanel node rendered inside the unified RightStudioPane on desktop. */
+  dockedRemnantPanel?: React.ReactNode;
+  openRemnantCount?: number;
 }
