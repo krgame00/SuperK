@@ -1,5 +1,22 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Workspace UI Polish: Localized Layer Labels, TextBlocksPanel & Inspector Drawer — 2026-12-21
+
+### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-prove-it-works`, `principle-model-the-domain`)
+
+1) Changes & Implementation:
+   - Added `lib/workspace/layerLabels.ts` and updated `components/cleaning/CleaningToolbar.tsx` + `components/workspace/canvas/CanvasTopControlsBar.tsx` to display consistent localized layer labels.
+   - Added `components/editing/TextBlocksPanel.tsx` and wired it into `components/workspace/WorkspaceCanvasHost.tsx` positioned beneath the suspected-remnants pill (`top-40 right-3` / `top-28` when collapsed) so it avoids colliding with the right-edge next-page arrow button (`>`).
+   - Updated `components/workspace/canvas/CanvasStudioInspectorDrawer.tsx` and added/updated tests (`tests/cleaning/CleaningToolbar.layers.test.tsx`, `tests/cleaning/CleaningToolbar.test.tsx`, `tests/editing/TextBlocksPanel.test.tsx`).
+
+2) Verification Evidence:
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors.
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings.
+   - `node scripts/check-file-size.mjs`: `417 files checked (< 600 lines)`.
+   - `npx madge --circular --extensions ts,tsx lib hooks components src`: `Processed 371 files — No circular dependency found!`
+   - `npx vitest run --root . tests/cleaning tests/editing tests/workspace`: **99 passed (99), 800 tests passed (800)**.
+   - `npm run build`: Next.js 16.5.2 Turbopack production build succeeded (28s) and synced assets/env into `.next/standalone`.
+
 ## Local Engine SSRF Protection, Redirect Hardening & API Key Redaction — 2026-12-20
 
 ### Status: VERIFIED WORKING (per principles: `principle-boundary-discipline`, `principle-model-the-domain`, `principle-prove-it-works`)

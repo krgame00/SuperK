@@ -36,7 +36,7 @@ export type CanvasStudioInspectorDrawerProps = Pick<
   setSelectedBubbleBridge: Dispatch<SetStateAction<SelectedBubbleBridge | null>>;
   selectedImageLayer: ImageLayer | null;
   setSelectedImageLayerId: Dispatch<SetStateAction<string | null>>;
-  sidePanel: "none" | "inspector" | "remnants";
+  sidePanel: "none" | "inspector" | "remnants" | "text-blocks";
   isInspectorExpanded: boolean;
   setIsInspectorExpanded: Dispatch<SetStateAction<boolean>>;
   inspectorScope: "this-page" | "all-pages";
@@ -73,7 +73,7 @@ export function CanvasStudioInspectorDrawer({
 }: CanvasStudioInspectorDrawerProps): ReactElement {
   return (
     <>
-      {!isFocusMode && (selectedBubbleBridge || selectedImageLayer) && sidePanel !== "remnants" && !isInspectorExpanded && (
+      {!isFocusMode && (selectedBubbleBridge || selectedImageLayer) && sidePanel !== "remnants" && sidePanel !== "text-blocks" && !isInspectorExpanded && (
         <button
           type="button"
           data-inspector-panel="true"
@@ -103,7 +103,7 @@ export function CanvasStudioInspectorDrawer({
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           aria-label="คุณสมบัติข้อความ"
-          style={{ display: sidePanel === "remnants" ? "none" : undefined }}
+          style={{ display: sidePanel === "remnants" || sidePanel === "text-blocks" ? "none" : undefined }}
           className={`fixed inset-x-2 ${
             isThumbnailsCollapsed ? "bottom-16" : "bottom-32"
           } sm:inset-x-auto sm:bottom-auto sm:right-3 z-[58] flex flex-col gap-2 max-h-[42dvh] sm:max-w-none overflow-y-auto overscroll-contain pr-0.5 ${

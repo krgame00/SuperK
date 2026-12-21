@@ -13,6 +13,7 @@ import { PageViewer } from "@/components/workspace/PageViewer";
 import { StudioToolbar, type StudioTool } from "@/components/editing/StudioToolbar";
 import { OcrAreaTool } from "@/components/editing/OcrAreaTool";
 import { TranscriptModal } from "@/components/editing/TranscriptModal";
+import { TextBlocksPanel } from "@/components/editing/TextBlocksPanel";
 import { GlossaryModal } from "@/components/editing/GlossaryModal";
 import { ImageLayerCanvas } from "@/components/editing/ImageLayerCanvas";
 import { loadImageLayersFromIndexedDB, readAllImageLayers, savePageImageLayers } from "@/lib/editing/imageLayerStore";
@@ -203,7 +204,7 @@ export function WorkspaceCanvasHost({
   const selectedImageLayer =
     currentPageImageLayers.find((l) => l.id === selectedImageLayerId) ?? null;
 
-  const [sidePanel, setSidePanel] = useState<"none" | "inspector" | "remnants">("none");
+  const [sidePanel, setSidePanel] = useState<"none" | "inspector" | "remnants" | "text-blocks">("none");
   useEffect(() => {
     const unsubBubble = onWorkspaceEvent("superk:bubble-selected", (detail) => {
       const bridge = (detail as typeof selectedBubbleBridge) ?? null;
@@ -225,10 +226,12 @@ export function WorkspaceCanvasHost({
   }, []);
 
   useEffect(() => {
-    const isOpen = Boolean((selectedBubbleBridge || selectedImageLayer) && isInspectorExpanded);
+    const isOpen =
+      Boolean((selectedBubbleBridge || selectedImageLayer) && isInspectorExpanded) ||
+      sidePanel === "text-blocks";
     onInspectorOpenChange?.(isOpen);
     emitWorkspaceEvent("superk:inspector-toggle", { isOpen });
-  }, [selectedBubbleBridge, selectedImageLayer, isInspectorExpanded, onInspectorOpenChange]);
+  }, [selectedBubbleBridge, selectedImageLayer, isInspectorExpanded, sidePanel, onInspectorOpenChange]);
 
 
   const activePage = pages[currentPage];
@@ -404,6 +407,32 @@ export function WorkspaceCanvasHost({
               imageLayersByPage={imageLayersByPage}
               handleUpdatePageImageLayers={handleUpdatePageImageLayers}
             />
+            {onApplyTranscriptUpdates && (
+              <TextBlocksPanel
+                activePageUrl={activePage?.url}
+                activePageIndex={currentPage}
+                bubbles={
+                  transcriptPagesData?.find((p) => p.pageIndex === currentPage)?.bubbles ??
+                  (activePage?.url ? getBubblesForPage?.(activePage.url) ?? [] : [])
+                }
+                selectedBubbleId={selectedBubbleBridge?.bubbleId}
+                isOpen={sidePanel === "text-blocks"}
+                onOpenChange={(open) => {
+                  if (open) {
+                    setIsInspectorExpanded(false);
+                    setSidePanel("text-blocks");
+                  } else if (sidePanel === "text-blocks") {
+                    setSidePanel("none");
+                  }
+                }}
+                onApplyUpdates={onApplyTranscriptUpdates}
+                onOpenFullTranscript={transcriptPagesData ? () => setIsTranscriptModalOpen(true) : undefined}
+                toolbarPosition={toolbarPosition}
+                isToolbarCollapsed={isToolbarCollapsed}
+                isThumbnailsCollapsed={isThumbnailsCollapsed}
+                isFocusMode={isFocusMode}
+              />
+            )}
             {textLayersManager.layers.length > 0 && (
               <TextLayerCanvas
                 pageId={activePageUrlKey}

@@ -4,11 +4,16 @@ import type { ReactElement } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Brush,
   ChevronDown,
   ChevronUp,
   Eraser,
 } from "lucide-react";
 import { CleaningToolbar } from "@/components/cleaning/CleaningToolbar";
+import {
+  WORKSPACE_LAYER_LABELS,
+  type WorkspaceLayer,
+} from "@/lib/workspace/layerLabels";
 import {
   normalizePageExportSource,
   type ExportImageFormat,
@@ -123,27 +128,69 @@ export function CanvasTopControlsBar({
       >
         {isToolbarCollapsed ? (
           <div
-            className="self-center flex items-center gap-1.5 rounded-full border border-border/80 bg-surface/90 px-3 py-1.5 shadow-xl backdrop-blur-md transition-all hover:bg-surface"
+            className="self-center flex flex-wrap items-center gap-1.5 rounded-full border border-border/80 bg-surface/92 px-2.5 py-1 shadow-xl backdrop-blur-md transition-all hover:bg-surface"
             role="region"
             aria-label="แถบเครื่องมือแบบย่อ"
           >
+            <div
+              className="inline-flex items-center gap-0.5 rounded-full bg-background/80 p-0.5 border border-border/70"
+              role="tablist"
+              aria-label="เลือกเลเยอร์ภาพแบบย่อ"
+            >
+              {(["original", "clean", "translated", "mask"] as WorkspaceLayer[]).map((item) => {
+                const meta = WORKSPACE_LAYER_LABELS[item];
+                const isSelected = workspaceLayer === item;
+                const isDisabled =
+                  ((item === "clean" || item === "mask") && !currentCleaningResult) ||
+                  (item === "translated" && !hasCurrentTranslation);
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    aria-label={meta.label}
+                    title={meta.title}
+                    disabled={isDisabled}
+                    onClick={() => onLayerChange(item)}
+                    className={`h-6 rounded-full px-2 text-[11px] font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 ${
+                      isSelected
+                        ? "bg-primary text-primary-content font-semibold shadow-xs"
+                        : "text-muted hover:text-foreground hover:bg-surface-hover/80"
+                    }`}
+                  >
+                    {meta.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {Boolean(currentCleaningResult) && (
+              <button
+                type="button"
+                onClick={onEditMask}
+                title="เปิดหน้าต่างแก้ไข Mask"
+                aria-label="แก้ Mask"
+                className="inline-flex h-6 items-center gap-1 rounded-full border border-border/70 bg-background/80 px-2 text-[11px] font-medium text-foreground hover:bg-surface-hover hover:text-primary transition-colors cursor-pointer"
+              >
+                <Brush className="h-3 w-3 text-muted" aria-hidden="true" />
+                <span className="hidden sm:inline">แก้ Mask</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onToggleToolbarCollapsed}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
-              title="ขยายแถบเครื่องมือ (กด Ctrl+B)"
+              className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-muted hover:text-primary hover:bg-surface-hover/80 transition-colors cursor-pointer"
+              title="ขยายแถบเครื่องมือคลีนและส่งออก (กด Ctrl+B)"
               aria-label="ขยายแถบเครื่องมือ (กด Ctrl+B)"
             >
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-primary">
-                <Eraser className="h-3 w-3" />
-              </span>
-              <span className="font-semibold text-xs capitalize text-foreground">
-                {workspaceLayer}
-              </span>
+              <Eraser className="h-3 w-3 text-primary" aria-hidden="true" />
+              <span className="hidden md:inline">เครื่องมือคลีน</span>
               {toolbarPosition === "top" ? (
-                <ChevronDown className="h-3.5 w-3.5 text-muted" />
+                <ChevronDown className="h-3 w-3" />
               ) : (
-                <ChevronUp className="h-3.5 w-3.5 text-muted" />
+                <ChevronUp className="h-3 w-3" />
               )}
             </button>
 

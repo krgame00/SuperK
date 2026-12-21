@@ -2,8 +2,12 @@ import { ArrowDown, ArrowUp, Brush, ChevronDown, ChevronUp, Eraser } from "lucid
 
 import type { CleaningHookError } from "@/hooks/useCleaning";
 import type { CleaningProgress } from "@/lib/cleaning/types";
+import {
+  WORKSPACE_LAYER_LABELS,
+  type WorkspaceLayer,
+} from "@/lib/workspace/layerLabels";
 
-export type WorkspaceLayer = "original" | "clean" | "translated" | "mask";
+export type { WorkspaceLayer };
 
 interface CleaningToolbarProps {
   hasPage: boolean;
@@ -26,10 +30,11 @@ const primaryLayers: Array<{
   value: Exclude<WorkspaceLayer, "mask">;
   label: string;
   shortLabel: string;
+  title: string;
 }> = [
-  { value: "original", label: "Original", shortLabel: "Orig" },
-  { value: "clean", label: "Clean", shortLabel: "Clean" },
-  { value: "translated", label: "Translated", shortLabel: "Trans" },
+  { value: "original", ...WORKSPACE_LAYER_LABELS.original },
+  { value: "clean", ...WORKSPACE_LAYER_LABELS.clean },
+  { value: "translated", ...WORKSPACE_LAYER_LABELS.translated },
 ];
 
 const tabBaseClass =
@@ -158,7 +163,8 @@ export function CleaningToolbar({
             key="mask"
             type="button"
             role="tab"
-            aria-label="Mask"
+            aria-label={WORKSPACE_LAYER_LABELS.mask.label}
+            title={!hasResult ? "ยังไม่มีมาสก์สำหรับหน้านี้" : WORKSPACE_LAYER_LABELS.mask.title}
             aria-selected={layer === "mask"}
             onClick={() => onLayerChange("mask")}
             disabled={!hasResult}
@@ -168,7 +174,7 @@ export function CleaningToolbar({
                 : "text-muted hover:text-foreground hover:bg-surface-hover/80"
             }`}
           >
-            Mask
+            {WORKSPACE_LAYER_LABELS.mask.label}
           </button>
         </div>
 

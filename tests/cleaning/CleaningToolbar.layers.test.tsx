@@ -17,9 +17,9 @@ test("offers original clean and translated as primary layers", () => {
     />,
   );
 
-  fireEvent.click(screen.getByRole("tab", { name: "Original" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Clean" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Translated" }));
+  fireEvent.click(screen.getByRole("tab", { name: "ต้นฉบับ" }));
+  fireEvent.click(screen.getByRole("tab", { name: "ภาพคลีน" }));
+  fireEvent.click(screen.getByRole("tab", { name: "แปลแล้ว" }));
 
   expect(onLayerChange.mock.calls).toEqual([
     ["original"],
@@ -42,9 +42,9 @@ test("disables unavailable derived layers and advanced mask", () => {
     />,
   );
 
-  const clean = screen.getByRole("tab", { name: "Clean" });
-  const translated = screen.getByRole("tab", { name: "Translated" });
-  const mask = screen.getByRole("tab", { name: "Mask" });
+  const clean = screen.getByRole("tab", { name: "ภาพคลีน" });
+  const translated = screen.getByRole("tab", { name: "แปลแล้ว" });
+  const mask = screen.getByRole("tab", { name: "มาสก์" });
 
   expect(clean.hasAttribute("disabled")).toBe(true);
   expect(translated.hasAttribute("disabled")).toBe(true);
@@ -69,10 +69,10 @@ test("exposes pressed state and preserves focus for enabled layer controls", () 
     />,
   );
 
-  const original = screen.getByRole("tab", { name: "Original" });
-  const clean = screen.getByRole("tab", { name: "Clean" });
-  const translated = screen.getByRole("tab", { name: "Translated" });
-  const mask = screen.getByRole("tab", { name: "Mask" });
+  const original = screen.getByRole("tab", { name: "ต้นฉบับ" });
+  const clean = screen.getByRole("tab", { name: "ภาพคลีน" });
+  const translated = screen.getByRole("tab", { name: "แปลแล้ว" });
+  const mask = screen.getByRole("tab", { name: "มาสก์" });
 
   expect(original.getAttribute("aria-selected")).toBe("false");
   expect(clean.getAttribute("aria-selected")).toBe("true");
