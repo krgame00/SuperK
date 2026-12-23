@@ -19,19 +19,19 @@ export function SavedTextSizeControls({pageUrl,points,busy,onResize}:{pageUrl?:s
     catch {setMessage('ปรับขนาดไม่สำเร็จ กรุณาลองอีกครั้ง');}
     finally {setRunning(false);}
   };
-  const cls='px-2 py-1 rounded border border-border text-xs hover:bg-surface disabled:opacity-40';
+  const cls='h-7.5 px-2.5 rounded-md border border-border bg-background text-xs font-medium text-foreground hover:bg-surface-hover transition-colors disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed';
   return <div ref={containerRef} className="relative text-xs">
-    <button type="button" aria-expanded={isOpen} onClick={()=>setIsOpen(prev=>!prev)} className={cls}>ขนาดข้อความ</button>
-    <div className={`absolute right-0 top-full z-40 mt-2 p-3 w-80 rounded-xl border border-border bg-background shadow-xl flex flex-col gap-2${isOpen?'':' hidden'}`}>
-      <p>เทียบขนาดกับต้นฉบับ · จุดที่ตั้งขนาดเองจะไม่ถูกทับ</p>
-      <select aria-label="เลือกจุดปรับขนาด" value={selected} onChange={e=>setSelected(e.target.value)} disabled={disabled} className="bg-surface rounded p-2">
+    <button type="button" aria-expanded={isOpen} aria-label="ขนาดข้อความ" title="ปรับขนาดข้อความเทียบต้นฉบับ" onClick={()=>setIsOpen(prev=>!prev)} className="h-8 px-2.5 rounded-lg border border-border bg-surface text-xs font-medium text-muted hover:text-foreground hover:bg-surface-hover transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">ขนาดข้อความ</button>
+    <div className={`absolute right-0 top-full z-50 mt-1.5 p-3 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-border bg-surface shadow-lg flex flex-col gap-2${isOpen?'':' hidden'}`}>
+      <p className="text-muted">เทียบขนาดกับต้นฉบับ · จุดที่ตั้งขนาดเองจะไม่ถูกทับ</p>
+      <select aria-label="เลือกจุดปรับขนาด" value={selected} onChange={e=>setSelected(e.target.value)} disabled={disabled} className="bg-background border border-border rounded-md p-2 text-foreground">
         <option value="">เลือกจุด…</option>
         {points.map((point,index)=>point.deleted?null:<option key={index} value={index}>#{index+1} {(point.t||point.translated||point.original_text||`จุดที่ ${index+1}`).slice(0,32)} · {point.sourceSizing?.mode==='manual'?'ตั้งเอง':point.sourceSizing?.status==='matched'?'Auto':'ยังไม่ได้เทียบ'}</option>)}
       </select>
       <button type="button" className={cls} disabled={disabled||!hasPoint} onClick={()=>void run({scope:'point',pageUrl,pointIndex:Number(selected)})}>เทียบขนาดจุดที่เลือก</button>
       <button type="button" className={cls} disabled={disabled||!hasPoint} onClick={()=>void run({scope:'point',pageUrl,pointIndex:Number(selected),returnToAuto:true})}>กลับเป็น Auto จุดที่เลือก</button>
-      <div className="flex gap-2"><button type="button" className={cls} disabled={disabled} onClick={()=>void run({scope:'page',pageUrl})}>เทียบขนาดหน้านี้</button><button type="button" className={cls} disabled={disabled} onClick={()=>void run({scope:'book'})}>เทียบขนาดทั้งเล่ม</button></div>
-      <p role="status">{message}</p>
+      <div className="flex gap-2"><button type="button" className={`flex-1 ${cls}`} disabled={disabled} onClick={()=>void run({scope:'page',pageUrl})}>เทียบขนาดหน้านี้</button><button type="button" className={`flex-1 ${cls}`} disabled={disabled} onClick={()=>void run({scope:'book'})}>เทียบขนาดทั้งเล่ม</button></div>
+      {message && <p role="status" className="text-muted">{message}</p>}
     </div>
   </div>;
 }

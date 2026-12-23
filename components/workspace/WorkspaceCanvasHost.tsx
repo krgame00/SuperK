@@ -87,11 +87,7 @@ export function WorkspaceCanvasHost({
   onCleanCurrentPage,
   onEditMask,
   targetLang,
-  pageTargetCache,
   isExportBusy,
-  onPageExportSourceChange,
-  exportImageFormat,
-  onExportImageFormatChange,
   onAutoOrganizeCurrentPage,
   onAutoOrganizeAllPages,
   onApplyBwContrastCurrentPage,
@@ -258,7 +254,7 @@ export function WorkspaceCanvasHost({
 
   return (
     <main
-      className={`w-full flex flex-col items-center overflow-hidden transition-all duration-300 ${
+      className={`w-full flex flex-col items-center overflow-hidden transition-opacity duration-150 ${
         isFocusMode
           ? "h-[100dvh] mt-0"
           : pages.length > 0
@@ -284,7 +280,7 @@ export function WorkspaceCanvasHost({
 
       {pages.length > 0 ? (
         <div
-          className={`w-full flex-1 min-h-0 flex flex-col items-center relative overflow-hidden transition-[padding] duration-150 ${
+          className={`w-full flex-1 min-h-0 flex flex-col items-center relative overflow-hidden ${
             isFocusMode
               ? "p-0"
               : isThumbnailsCollapsed
@@ -311,12 +307,6 @@ export function WorkspaceCanvasHost({
             cleaningError={cleaningError}
             onCleanCurrentPage={onCleanCurrentPage}
             onEditMask={onEditMask}
-            targetLang={targetLang}
-            pageTargetCache={pageTargetCache}
-            isExportBusy={isExportBusy}
-            onPageExportSourceChange={onPageExportSourceChange}
-            exportImageFormat={exportImageFormat}
-            onExportImageFormatChange={onExportImageFormatChange}
             onAutoOrganizeCurrentPage={onAutoOrganizeCurrentPage}
             onAutoOrganizeAllPages={onAutoOrganizeAllPages}
             onApplyBwContrastCurrentPage={onApplyBwContrastCurrentPage}
@@ -467,7 +457,7 @@ export function WorkspaceCanvasHost({
               />
             )}
             {onQuickExport && isFocusMode && isFocusToolbarVisible && (
-              <div className="fixed bottom-16 right-4 z-40">
+              <div className="absolute bottom-16 right-3 z-40">
                 <WorkspaceExportButtons
                   disabled={isExportBusy || pages.length === 0}
                   onExport={onQuickExport}

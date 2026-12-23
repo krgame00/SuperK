@@ -1,4 +1,4 @@
-import { Loader2, Menu, X } from "lucide-react";
+import { Loader2, Menu, Send, X } from "lucide-react";
 import { WorkspaceAdvancedTools } from "@/components/workspace/WorkspaceAdvancedTools";
 import { WorkspacePrimaryAction } from "@/components/workspace/WorkspacePrimaryAction";
 import type { WorkspaceHeaderHostProps } from "./types";
@@ -82,13 +82,16 @@ export function MobileHeaderControls({
             onClick={() => void onPublishBackToReadingView()}
             disabled={isPublishingBack}
             aria-label="ส่งคำแปลกลับไปยังหน้าอ่านบนเว็บ"
-            className="h-8.5 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm disabled:opacity-50 cursor-pointer"
+            className="h-9 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors bg-surface hover:bg-surface-hover text-foreground border border-border disabled:opacity-50 cursor-pointer"
             title="ส่งกลับหน้าอ่าน"
           >
             {isPublishingBack ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-muted" aria-hidden="true" />
             ) : (
-              <span>🚀 ส่งกลับ</span>
+              <>
+                <Send className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                <span>ส่งกลับ</span>
+              </>
             )}
           </button>
         )}
@@ -132,9 +135,9 @@ export function MobileHeaderControls({
           onClick={onToggleMobileMenu}
           aria-expanded={isMobileMenuOpen}
           aria-label={isMobileMenuOpen ? "ปิดเมนู" : "เปิดเมนู"}
-          className={`p-1.5 rounded-md transition-colors ${
+          className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
             isMobileMenuOpen
-              ? "bg-surface text-foreground"
+              ? "bg-surface text-foreground border border-border"
               : "text-muted hover:text-foreground hover:bg-surface"
           }`}
         >

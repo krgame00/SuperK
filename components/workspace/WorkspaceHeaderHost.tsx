@@ -1,6 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
+import { Redo2, Undo2 } from "lucide-react";
 import { useDismissable } from "@/hooks/useDismissable";
 import { MobileMenuDrawer } from "@/components/workspace/header/MobileMenuDrawer";
 import { HeaderSaveStatus } from "@/components/workspace/header/HeaderSaveStatus";
@@ -32,6 +33,7 @@ export function WorkspaceHeaderHost({
   workspaceLayer,
   hasCurrentTranslation,
   onToggleOriginalTranslated,
+  onLayerChange,
   viewLayout,
   onToggleViewLayout,
   isSplitView = false,
@@ -70,6 +72,10 @@ export function WorkspaceHeaderHost({
   activeBubbles,
   onRequestSinglePageExport,
   onRequestBookExport,
+  isExportBusy,
+  onPageExportSourceChange,
+  exportImageFormat,
+  onExportImageFormatChange,
   isPublishingBack,
   onPublishBackToReadingView,
   isMobileMenuOpen,
@@ -89,7 +95,7 @@ export function WorkspaceHeaderHost({
     const label = undoManager.undo();
     if (label) {
       import("react-hot-toast").then((m) =>
-        m.default(`↩️ Undo: ${label}`, { duration: 1500 })
+        m.default(`Undo: ${label}`, { duration: 1500 })
       );
     }
   };
@@ -102,29 +108,33 @@ export function WorkspaceHeaderHost({
     const label = undoManager.redo();
     if (label) {
       import("react-hot-toast").then((m) =>
-        m.default(`↪️ Redo: ${label}`, { duration: 1500 })
+        m.default(`Redo: ${label}`, { duration: 1500 })
       );
     }
   };
 
   return (
     <header
-      className={`w-full bg-background/95 backdrop-blur-md border-b border-border/80 h-12 flex justify-between items-center px-3 sm:px-4 z-[60] fixed top-0 select-none transition-transform duration-300 ${
+      className={`w-full bg-background border-b border-border h-12 flex justify-between items-center gap-3 px-3 sm:px-4 z-[60] fixed top-0 select-none transition-transform duration-150 ${
         isFocusMode ? "-translate-y-full pointer-events-none" : "translate-y-0"
       }`}
     >
-      <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+      <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/icon-512.png"
           alt="SuperK Logo"
-          className="w-7 h-7 rounded-lg shadow-sm border border-border/80 object-cover flex-shrink-0"
+          className="w-7 h-7 rounded-md border border-border object-cover flex-shrink-0"
         />
         <h1 className="text-base font-semibold tracking-tight text-foreground flex items-center">
           <span className="flex items-center gap-0.5">
             Super<span className="text-primary font-bold">K</span>
           </span>
-          <span className="text-muted text-xs font-normal hidden xl:inline-block pl-2.5 ml-2.5 border-l border-border/80 tracking-wide uppercase whitespace-nowrap">
+          <span
+            className={`text-muted text-xs font-normal hidden ${
+              pages.length === 0 ? "xl:inline-block" : "2xl:inline-block"
+            } pl-2.5 ml-2.5 border-l border-border tracking-wide uppercase whitespace-nowrap`}
+          >
             Manga Translator
           </span>
         </h1>
@@ -137,10 +147,12 @@ export function WorkspaceHeaderHost({
         />
       </div>
 
-      {/* Desktop Menu */}
+      {/* Desktop Header: 3-Group Studio Bar (Status+History | View | Act) */}
       <div
         data-workspace-header-desktop
-        className="hidden lg:flex min-w-0 items-center gap-1.5 xl:gap-2.5 flex-nowrap"
+        className={`hidden lg:flex flex-1 min-w-0 items-center ${
+          pages.length === 0 ? "justify-end" : "justify-between"
+        } gap-2 flex-nowrap`}
       >
         {pages.length === 0 ? (
           <DesktopEmptyStateControls
@@ -148,28 +160,74 @@ export function WorkspaceHeaderHost({
             onToggleSettings={onToggleSettings}
           />
         ) : (
-          /* ── Active Workspace Controls: Grouped & Unified ── */
           <>
-            {/* ── Utilities Group (Undo, Redo, Eye, Layout, Tools) ── */}
+            {/* Left-attached History controls (Undo / Redo) */}
+            <div
+              className="flex items-center gap-0.5 pl-2 border-l border-border shrink-0"
+              role="group"
+              aria-label="ประวัติการแก้ไข"
+            >
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={!canUndo}
+                aria-label="เลิกทำ (Undo, Ctrl+Z)"
+                className="h-8 w-8 rounded-md flex items-center justify-center text-muted hover:text-foreground hover:bg-surface-hover disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                title="Undo (Ctrl+Z)"
+              >
+                <Undo2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={!canRedo}
+                aria-label="ทำซ้ำ (Redo, Ctrl+Shift+Z)"
+                className="h-8 w-8 rounded-md flex items-center justify-center text-muted hover:text-foreground hover:bg-surface-hover disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                title="Redo (Ctrl+Shift+Z)"
+              >
+                <Redo2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Center View Group (Layers, Single/Scroll, Split, Text Size) */}
             <DesktopUtilitiesGroup
               pages={pages}
               currentPageUrl={currentPageUrl}
               textSizePoints={textSizePoints}
               operationBusy={operationBusy}
               currentCleaningResult={currentCleaningResult}
-              batchFailureCount={batchFailureCount}
-              contaminatedPageCount={contaminatedPageCount}
-              canOrganizeAll={canOrganizeAll}
               workspaceLayer={workspaceLayer}
               hasCurrentTranslation={hasCurrentTranslation}
               viewLayout={viewLayout}
               isSplitView={isSplitView}
-              isSettingsOpen={isSettingsOpen}
-              canUndo={canUndo}
-              canRedo={canRedo}
               onToggleOriginalTranslated={onToggleOriginalTranslated}
+              onLayerChange={onLayerChange}
               onToggleViewLayout={onToggleViewLayout}
               onToggleSplitView={onToggleSplitView}
+              onResizeSavedText={onResizeSavedText}
+            />
+
+            {/* Right Act Group (Primary Split + Run Menu, Export Menu, Overflow Menu) */}
+            <DesktopPrimaryActions
+              pages={pages}
+              currentPage={currentPage}
+              currentPageUrl={currentPageUrl}
+              currentCleaningResult={currentCleaningResult}
+              operationBusy={operationBusy}
+              batchFailureCount={batchFailureCount}
+              contaminatedPageCount={contaminatedPageCount}
+              canOrganizeAll={canOrganizeAll}
+              primaryAction={primaryAction}
+              isZipping={isZipping}
+              isChoosingExport={isChoosingExport}
+              isExportBusy={isExportBusy}
+              activeBubbles={activeBubbles}
+              workspaceLayer={workspaceLayer}
+              exportRenderProgress={exportRenderProgress}
+              exportImageFormat={exportImageFormat}
+              isPublishingBack={isPublishingBack}
+              exportTriggerRef={exportTriggerRef}
+              advancedToolsTriggerRef={advancedToolsTriggerRef}
               onToggleSettings={onToggleSettings}
               onCleanCurrentPage={onCleanCurrentPage}
               onCleanAllPages={onCleanAllPages}
@@ -187,30 +245,12 @@ export function WorkspaceHeaderHost({
               onExportProjectFile={onExportProjectFile}
               onImportProjectFile={onImportProjectFile}
               onOpenLogs={onOpenLogs}
-              advancedToolsTriggerRef={advancedToolsTriggerRef}
-              onResizeSavedText={onResizeSavedText}
-              handleUndo={handleUndo}
-              handleRedo={handleRedo}
-            />
-
-            {/* ── Primary Action Buttons ── */}
-            <DesktopPrimaryActions
-              pages={pages}
-              currentPage={currentPage}
-              operationBusy={operationBusy}
-              primaryAction={primaryAction}
-              isZipping={isZipping}
-              isChoosingExport={isChoosingExport}
-              activeBubbles={activeBubbles}
-              workspaceLayer={workspaceLayer}
-              exportRenderProgress={exportRenderProgress}
-              isPublishingBack={isPublishingBack}
-              exportTriggerRef={exportTriggerRef}
-              onTranslateBook={onTranslateBook}
               onPrimaryAction={onPrimaryAction}
               onCancelPrimaryAction={onCancelPrimaryAction}
               onRequestSinglePageExport={onRequestSinglePageExport}
               onRequestBookExport={onRequestBookExport}
+              onPageExportSourceChange={onPageExportSourceChange}
+              onExportImageFormatChange={onExportImageFormatChange}
               onPublishBackToReadingView={onPublishBackToReadingView}
             />
           </>

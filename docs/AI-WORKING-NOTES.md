@@ -1,5 +1,36 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Workspace UX/UI Reorganization (3-Group Header, Unified Run & Export Menus, Slim Canvas Bar) — 2026-12-22
+
+### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-fix-root-causes`, `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Documented approved design in `docs/superpowers/specs/2026-12-22-workspace-ui-reorg-design.md`.
+   - **3-Group Desktop Header** (`WorkspaceHeaderHost.tsx`, `DesktopUtilitiesGroup.tsx`, `DesktopPrimaryActions.tsx`, `WorkspaceRunMenu.tsx`, `WorkspaceMenu.tsx`, `WorkspacePrimaryAction.tsx`, `WorkspaceAdvancedTools.tsx`, `SavedTextSizeControls.tsx`):
+     - Left group: brand, save status, and Undo/Redo history controls.
+     - Center View group: single desktop layer switcher (`radiogroup`: ต้นฉบับ/คลีน/แปล/มาสก์ replacing the duplicate eye toggle), segmented Single/Scroll/Split view bar, and Saved Text Size popover.
+     - Right Act group: single primary split CTA attached to `WorkspaceRunMenu` (`ตัวเลือกการแปล` holding all page/book translate, clean, and retry-failed actions — detaches to a secondary `แปล` menu when `primaryAction.kind === "export"`), `WorkspaceExportMenu` (now hosting per-page export source, image format selector, all export formats, and extension publish-back instead of a competing green button), and icon-only `⋯` overflow `WorkspaceAdvancedTools` (grouped sections `ตรวจและจัดการ` and `โปรเจกต์และระบบ` including Shortcuts and Settings).
+     - Prevented `WorkspaceMenu` focus steal when internal `<select>` controls trigger parent re-renders (`prevOpenRef` transition guard).
+     - Unified outer control heights across desktop (`32px`) and mobile (`36px`) inside the `48px` header.
+   - **Slim Contextual Canvas Bar** (`CanvasTopControlsBar.tsx`, `CleaningToolbar.tsx`, `CanvasOrganizeAndBwMenus.tsx`, `CanvasFailureBanners.tsx`, `CanvasFocusAndStatusBar.tsx`, `WorkspaceCanvasHost.tsx`, `lib/workspace/buildWorkspaceLayoutProps.ts`):
+     - Removed duplicated export source/format selects from `CanvasTopControlsBar` and hid duplicated layer tabs & clean button on desktop outside Focus Mode (`desktopOwnedByHeader={!isFocusMode}`).
+     - Kept contextual page counter (`หน้า X / Y`), `แก้ Mask` (when clean result exists), Organize & B&W menus (on translated layer), review warning badge, and dock/collapse controls in a centered compact bar.
+   - **DESIGN.md Compliance, Mobile Backdrop & Focus Mode Overlap Fixes** (`MobileHeaderControls.tsx`, `MobileMenuDrawer.tsx`, `WorkspaceCanvasHost.tsx`, `PageZoomToolbar.tsx`, and touched workspace chrome):
+     - Removed `backdrop-blur`, heavy shadows (`shadow-xl`/`shadow-2xl`), competing green CTA, and raw emojis (`⚠️`, `❌`, `🚀`, `↩️`, `🔤`, `🛠️`, `👁️`, `⚙️`, `📥`, `⏱`, `⏹`) across touched chrome in favor of `lucide-react` icons and flat neutral surfaces.
+     - Fixed mobile drawer backdrop (`top-12 bottom-0 z-[59]`) so it starts beneath `<header>` (`z-[60]`) and never occludes the header close (`X`) button.
+     - Eliminated transient Focus Mode overlap between Quick Export (`WorkspaceExportButtons`) and `PageZoomToolbar` by anchoring Quick Export (`absolute bottom-16 right-3`) in the same relative canvas container and replacing layout-animating height/padding/bottom transitions with `transition-opacity duration-150`.
+   - Updated tests in `tests/workspace/WorkspaceHeaderHost.test.tsx`, `tests/workspace/WorkspaceCanvasHost.test.tsx`, and `tests/workflow/WorkspacePage.test.tsx`.
+
+2) Verification Evidence:
+   - Full-repo `vitest run`: **331 passed | 1 skipped (332), 2,686 passed | 5 skipped (2,691), 0 failed**; post-Focus-Mode-fix targeted rerun (`WorkspaceCanvasHost`, `PageZoomToolbar`, `WorkspaceFocusToolbar`): **3/3 files, 16/16 passed**.
+   - `npm run test:e2e` (`e2e/workspace.spec.mjs` against `.next/standalone/server.js`, both `laptop-lg-1024` and `desktop-xl-1440`): **8/8 passed (3.0s)**.
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors.
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings.
+   - `node scripts/check-file-size.mjs`: `419 files checked (< 600 lines)`.
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 373 files — No circular dependency found!`.
+   - `npm run build`: Next.js 16.5.2 Turbopack production build succeeded (6.6s compile, 5.1s TS) and synced `.next/standalone`.
+   - Live browser verification on built standalone app (`http://127.0.0.1:3099` with approved `public/demo/page.png`): 0 console errors; desktop `1440x900` uniform `31.6–32px` header alignment & working Run/Export/Tools menus; compact `1024x768` single-row zero-overlap header; mobile `390x844` uniform `36px` header controls and clickable drawer close button.
+
 ## Fix Off-Center Canvas, Double-Reserved Right Gap & Single-Page Focus Scroll — 2026-12-22
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)

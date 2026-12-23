@@ -769,7 +769,7 @@ describe("workspace clean-then-translate integration", () => {
 
   test("layers map to original, clean, and rendered sources in scroll view", async () => {
     await renderRestoredWorkspace();
-    fireEvent.click(screen.getByTitle("โหมดทีละหน้า"));
+    fireEvent.click(screen.getByRole("button", { name: "โหมดเลื่อนอ่าน" }));
     const scrollImage = () => screen.getByRole("img", { name: "Page 1" });
     expect(scrollImage().getAttribute("src")).toBe(ORIGINAL_URL);
 
@@ -784,16 +784,16 @@ describe("workspace clean-then-translate integration", () => {
     expect(scrollImage().getAttribute("src")).toMatch(/^(blob:|data:)/);
   });
 
-  test("Space and eye toggle between original and translated", async () => {
+  test("Space and header layer switch toggle between original and translated", async () => {
     await renderRestoredWorkspace();
     await waitFor(() => expect(toolbar().getAttribute("data-has-translated")).toBe("true"));
     fireEvent.keyDown(window, { key: " " });
     await waitFor(() => expect(toolbar().getAttribute("data-layer")).toBe("translated"));
 
-    fireEvent.click(screen.getByTitle(/^(ดูต้นฉบับ|แสดงคำแปล)$/));
+    fireEvent.click(screen.getByRole("radio", { name: "ต้นฉบับ" }));
     expect(toolbar().getAttribute("data-layer")).toBe("original");
 
-    fireEvent.click(screen.getByTitle(/^(ดูต้นฉบับ|แสดงคำแปล)$/));
+    fireEvent.click(screen.getByRole("radio", { name: "แปลแล้ว" }));
     expect(toolbar().getAttribute("data-layer")).toBe("translated");
   });
 
@@ -903,12 +903,18 @@ describe("global keyboard shortcut guards", () => {
   });
 });
 
+function openExportMenuAndGetSourceSelect(): HTMLElement {
+  const existing = screen.queryByRole("combobox", { name: "ส่งออกหน้านี้เป็น" });
+  if (existing) return existing;
+  fireEvent.click(screen.getAllByRole("button", { name: "ส่งออก" })[0]);
+  return screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" });
+}
+
 test("blank original page can select image export without readability scan", async () => {
   vi.mocked(useTranslation).mockReturnValue({ ...translationMockState, activeBubbles: [],
     bubbleCacheRef: { current: new Map() } } as never);
   await renderRestoredWorkspace();
-  fireEvent.change(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" }), { target: { value: "original" } });
-  fireEvent.click(screen.getAllByRole("button", { name: "ส่งออก" })[0]);
+  fireEvent.change(openExportMenuAndGetSourceSelect(), { target: { value: "original" } });
   const item = await screen.findByRole("menuitem", { name: "รูปภาพหน้านี้" });
   expect(item).not.toHaveAttribute("aria-disabled", "true");
   fireEvent.click(item);
@@ -933,12 +939,12 @@ test("source choice survives navigation independently of preview layer", async (
     restoreSavedSession: vi.fn().mockResolvedValue({ pages: [
       { url: ORIGINAL_URL, name: PAGE_NAME }, { url: "second-page", name: "second.png" }], currentPage: 0 }) } as never);
   await renderRestoredWorkspace();
-  fireEvent.change(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" }), { target: { value: "original" } });
+  fireEvent.change(openExportMenuAndGetSourceSelect(), { target: { value: "original" } });
   fireEvent.click(screen.getByRole("button", { name: "หน้าถัดไป (หน้า 2 จาก 2)" }));
-  expect(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" })).toHaveValue("translated");
-  fireEvent.change(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" }), { target: { value: "clean" } });
+  expect(openExportMenuAndGetSourceSelect()).toHaveValue("translated");
+  fireEvent.change(openExportMenuAndGetSourceSelect(), { target: { value: "clean" } });
   fireEvent.click(screen.getByRole("button", { name: "หน้าที่แล้ว (หน้า 1 จาก 2)" }));
-  expect(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" })).toHaveValue("original");
+  expect(openExportMenuAndGetSourceSelect()).toHaveValue("original");
   expect(vi.mocked(useTranslation).mock.calls.at(-1)?.[0].pageExportSources).toEqual(["original", "clean"]);
 });
 
@@ -950,7 +956,7 @@ test("single original export preserves blob bytes and actual MIME extension", as
     restoreSavedSession: vi.fn().mockResolvedValue({ pages: [{ url: "blob:fixture", name: PAGE_NAME, exportSource: "original" }], currentPage: 0 }) } as never);
   render(<WorkspacePage />);
   fireEvent.click(await screen.findByRole("button", { name: /คืนค่างานเดิม/ }));
-  await screen.findByRole("combobox", { name: "ส่งออกหน้านี้เป็น" });
+  await screen.findByRole("region", { name: "Cleaning toolbar" });
   fireEvent.click(screen.getAllByRole("button", { name: "ส่งออก" })[0]);
   fireEvent.click(await screen.findByRole("menuitem", { name: "รูปภาพหน้านี้" }));
   await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(raw, "SuperK_Page_001_page-one.webp", null));
@@ -986,7 +992,7 @@ test.each(["ZIP", "CBZ"])("mixed %s includes original, clean and translated byte
       { url: translatedPage, name: "translated.png" }], currentPage: 0 }) } as never);
   render(<WorkspacePage />);
   fireEvent.click(await screen.findByRole("button", { name: /คืนค่างานเดิม/ }));
-  await screen.findByRole("combobox", { name: "ส่งออกหน้านี้เป็น" });
+  await screen.findByRole("region", { name: "Cleaning toolbar" });
   fireEvent.click(screen.getAllByRole("button", { name: "ส่งออก" })[0]);
   fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp("^" + format + "$") }));
   await waitFor(() => expect(saveBlob).toHaveBeenCalled());
@@ -1017,7 +1023,7 @@ test.each(["ZIP", "CBZ"])("%s exports explicit originals and bubble-free transla
       { url: cleanOnlyPage, name: "cleanonly.png" }], currentPage: 0 }) } as never);
   render(<WorkspacePage />);
   fireEvent.click(await screen.findByRole("button", { name: /คืนค่างานเดิม/ }));
-  await screen.findByRole("combobox", { name: "ส่งออกหน้านี้เป็น" });
+  await screen.findByRole("region", { name: "Cleaning toolbar" });
   fireEvent.click(screen.getAllByRole("button", { name: "ส่งออก" })[0]);
   fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp("^" + format + "$") }));
   await screen.findByText("มีหน้าที่ต้องได้รับการยืนยันก่อน Export");
@@ -1043,7 +1049,7 @@ test("single-image export of a bubble-free page saves its clean render after rev
     restoreSavedSession: vi.fn().mockResolvedValue({ pages: [{ url: cleanOnlyPage, name: "cleanonly.png" }], currentPage: 0 }) } as never);
   render(<WorkspacePage />);
   fireEvent.click(await screen.findByRole("button", { name: /คืนค่างานเดิม/ }));
-  await screen.findByRole("combobox", { name: "ส่งออกหน้านี้เป็น" });
+  await screen.findByRole("region", { name: "Cleaning toolbar" });
   fireEvent.click(screen.getAllByRole("button", { name: "ส่งออก" })[0]);
   fireEvent.click(await screen.findByRole("menuitem", { name: "รูปภาพหน้านี้" }));
   await screen.findByText("มีหน้าที่ต้องได้รับการยืนยันก่อน Export");
@@ -1063,9 +1069,9 @@ test("navigation and selection remain frozen while readability confirmation is p
   fireEvent.click(screen.getAllByRole("button", { name: "ส่งออก" })[0]);
   fireEvent.click(await screen.findByRole("menuitem", { name: "รูปภาพหน้านี้" }));
   await screen.findByRole("dialog", { name: "รายงานก่อนส่งออก" });
-  expect(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" })).toBeDisabled();
+  expect(screen.getAllByRole("button", { name: "ส่งออก" })[0]).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "หน้าถัดไป (หน้า 2 จาก 2)" }));
-  expect(screen.getByText("หน้า 1 · ส่งออกหน้านี้เป็น")).toBeInTheDocument();
+  expect(within(toolbar()).getByText("หน้า 1 / 2")).toBeInTheDocument();
 });
 
 test("selected missing clean asset fails visibly without saving or translated fallback", async () => {
@@ -1112,8 +1118,8 @@ test.each(["ยกเลิก", "ไปที่หน้านี้"])("clean
   expect(scanPageGeometry).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: action }));
   if (action === "ยกเลิก") fireEvent.click(screen.getByRole("button", { name: "หน้าถัดไป (หน้า 2 จาก 2)" }));
-  expect(screen.getByText("หน้า 2 · ส่งออกหน้านี้เป็น")).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" })).toBeEnabled();
+  expect(within(toolbar()).getByText("หน้า 2 / 2")).toBeInTheDocument();
+  expect(openExportMenuAndGetSourceSelect()).toBeEnabled();
 });
 
 test("strip export keeps source selection locked until its image file is saved", async () => {
@@ -1139,16 +1145,17 @@ test("strip export keeps source selection locked until its image file is saved",
     fireEvent.click(await screen.findByRole("menuitem", { name: /Strip/ }));
     await waitFor(() => expect(toBlob).toHaveBeenCalled());
     expect(loaded).toContain(ORIGINAL_URL);
-    expect(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" })).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: "ส่งออก" })[0]).toBeDisabled();
     await act(async () => { completeImage(new Blob(["strip"], { type: "image/jpeg" })); });
     await waitFor(() => expect(saveBlob).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" })).toBeEnabled());
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "ส่งออก" })[0]).toBeEnabled());
+    expect(openExportMenuAndGetSourceSelect()).toBeEnabled();
   } finally { getContext.mockRestore(); toBlob.mockRestore(); vi.unstubAllGlobals(); }
 });
 
 test("export report labels chosen originals without an untranslated warning", async () => {
   await renderRestoredWorkspace();
-  fireEvent.change(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" }), { target: { value: "original" } });
+  fireEvent.change(openExportMenuAndGetSourceSelect(), { target: { value: "original" } });
   fireEvent.click(screen.getAllByRole("button", { name: "เครื่องมือ" })[0]);
   fireEvent.click(await screen.findByRole("menuitem", { name: "รายงานก่อนส่งออก" }));
   const report = await screen.findByRole("dialog", { name: "รายงานก่อนส่งออก" });
@@ -1168,12 +1175,13 @@ test("manual export report cannot release the snapshot during a deferred source 
   await waitFor(() => expect(fetch).toHaveBeenCalledWith("blob:deferred"));
   try {
     const toolsButton = screen.getAllByRole("button", { name: "เครื่องมือ" })[0];
-    expect(toolsButton).toBeDisabled();
     fireEvent.click(toolsButton);
-    expect(screen.queryByRole("menuitem", { name: "รายงานก่อนส่งออก" })).not.toBeInTheDocument();
+    const reportItem = screen.getByRole("menuitem", { name: "รายงานก่อนส่งออก" });
+    expect(reportItem).toBeDisabled();
+    fireEvent.click(reportItem);
     expect(screen.queryByRole("dialog", { name: "รายงานก่อนส่งออก" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "หน้าถัดไป (หน้า 2 จาก 2)" }));
-    expect(screen.getByText("หน้า 1 · ส่งออกหน้านี้เป็น")).toBeInTheDocument();
+    expect(within(toolbar()).getByText("หน้า 1 / 2")).toBeInTheDocument();
   } finally {
     await act(async () => { finishFetch({ ok: false } as Response); });
   }
@@ -1222,8 +1230,8 @@ test("batch translate book runs auto-organization after batch translation comple
 
   await renderRestoredWorkspace();
 
-  const toolsTrigger = screen.getAllByRole("button", { name: "เครื่องมือ" })[0];
-  fireEvent.click(toolsTrigger);
+  const runMenuTrigger = screen.getByRole("button", { name: "ตัวเลือกการแปล" });
+  fireEvent.click(runMenuTrigger);
 
   const [translateBookItem] = await screen.findAllByRole("menuitem", { name: /แปลทุกหน้า \+ คลีน|แปลทั้งเล่ม/ });
   await act(async () => {

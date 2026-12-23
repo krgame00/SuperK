@@ -48,7 +48,7 @@ export function CanvasFocusAndStatusBar({
                 ? "ซ่อนแถบเครื่องมือคลีน (Ctrl+B)"
                 : "แสดงแถบเครื่องมือคลีน (Ctrl+B)"
             }
-            className="bg-surface/90 hover:bg-surface text-foreground/80 hover:text-foreground text-xs px-3 py-1.5 rounded-full border border-border/80 shadow-lg backdrop-blur-md transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+            className="bg-surface hover:bg-surface-hover text-foreground/85 hover:text-foreground text-xs px-3 py-1.5 rounded-lg border border-border transition-colors duration-150 flex items-center gap-1.5 cursor-pointer"
             title={isFocusToolbarVisible ? "ซ่อนแถบบน (Ctrl+B)" : "แสดงแถบบน (Ctrl+B)"}
           >
             {isFocusToolbarVisible ? (
@@ -65,7 +65,7 @@ export function CanvasFocusAndStatusBar({
             type="button"
             onClick={onExitFocusMode}
             aria-label="ออกจากโหมดโฟกัส (Esc หรือ F)"
-            className="bg-surface/90 hover:bg-surface text-foreground/80 hover:text-foreground text-xs px-3 py-1.5 rounded-full border border-border/80 shadow-lg backdrop-blur-md transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+            className="bg-surface hover:bg-surface-hover text-foreground/85 hover:text-foreground text-xs px-3 py-1.5 rounded-lg border border-border transition-colors duration-150 flex items-center gap-1.5 cursor-pointer"
             title="Exit Focus Mode (Esc / F)"
           >
             <span>ออกจากโหมดโฟกัส</span>
@@ -85,7 +85,7 @@ export function CanvasFocusAndStatusBar({
           }}
           role="status"
           aria-live="polite"
-          className={`fixed left-1/2 -translate-x-1/2 z-40 bg-surface/90 backdrop-blur-md border border-primary/30 text-foreground px-4 py-1.5 rounded-full text-xs font-semibold shadow-lg animate-in fade-in duration-300 flex items-center gap-2 max-w-[90vw] truncate transition-all cursor-pointer hover:bg-surface select-none ${
+          className={`fixed left-1/2 -translate-x-1/2 z-40 bg-surface border border-primary/40 text-foreground px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 max-w-[90vw] truncate transition-colors duration-150 cursor-pointer hover:bg-surface-hover select-none ${
             isFocusMode
               ? "bottom-5 sm:bottom-6 slide-in-from-bottom-2"
               : toolbarPosition === "top"

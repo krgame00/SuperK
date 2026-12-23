@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactElement } from "react";
+import { XCircle } from "lucide-react";
 import type { WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
 import type { WorkspaceCanvasHostProps } from "./types";
 
@@ -29,11 +30,14 @@ export function CanvasFailureBanners({
         <div
           role="alert"
           data-testid="page-translation-failure-bar"
-          className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-red-500/40 bg-red-500/15 text-xs backdrop-blur-md shadow-md animate-in fade-in"
+          className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-red-500/40 bg-red-950/75 text-xs"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-red-400 font-semibold shrink-0">
-              ❌ แปลหน้านี้ไม่สำเร็จ{activeFailure.code ? ` (${activeFailure.code})` : ""}
+            <span className="inline-flex items-center gap-1.5 text-red-400 font-semibold shrink-0">
+              <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                แปลหน้านี้ไม่สำเร็จ{activeFailure.code ? ` (${activeFailure.code})` : ""}
+              </span>
             </span>
             <span className="text-muted text-[11px] truncate">
               {activeFailure.message}
@@ -51,14 +55,14 @@ export function CanvasFailureBanners({
             <button
               type="button"
               onClick={onOpenDiagnostics}
-              className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-medium text-xs transition-colors cursor-pointer shadow-sm"
+              className="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white font-medium text-xs transition-colors cursor-pointer"
             >
               ดูสาเหตุและแก้ไข
             </button>
             <button
               type="button"
               onClick={() => void onTranslateCurrentPage?.()}
-              className="px-2 py-1 rounded bg-surface-hover hover:bg-surface-active text-foreground text-xs transition-colors cursor-pointer border border-surface-hover"
+              className="px-2 py-1 rounded-md bg-surface hover:bg-surface-hover text-foreground text-xs transition-colors cursor-pointer border border-border"
             >
               ลองใหม่
             </button>
@@ -66,12 +70,13 @@ export function CanvasFailureBanners({
         </div>
       )}
       {batchFailures.length > 0 && (
-        <div className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-red-500/40 bg-red-500/15 text-xs backdrop-blur-md shadow-md animate-in fade-in">
+        <div className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-red-500/40 bg-red-950/75 text-xs">
           <div className="flex items-center gap-2">
-            <span className="text-red-400 font-semibold">
-              ❌ แปลไม่สำเร็จ {batchFailures.length} หน้า
+            <span className="inline-flex items-center gap-1.5 text-red-400 font-semibold">
+              <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>แปลไม่สำเร็จ {batchFailures.length} หน้า</span>
             </span>
-            <span className="text-muted text-[11px] hidden sm:inline">
+            <span className="text-muted text-[11px] hidden sm:inline tabular-nums">
               (หน้า{" "}
               {batchFailures
                 .map((f) => f.pageIndex + 1)
@@ -83,14 +88,14 @@ export function CanvasFailureBanners({
             <button
               type="button"
               onClick={onOpenDiagnostics}
-              className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-medium text-xs transition-colors cursor-pointer shadow-sm"
+              className="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white font-medium text-xs transition-colors cursor-pointer"
             >
               ดูสาเหตุและแก้ไข
             </button>
             <button
               type="button"
               onClick={onRetryFailedPages}
-              className="px-2 py-1 rounded bg-surface-hover hover:bg-surface-active text-foreground text-xs transition-colors cursor-pointer border border-surface-hover"
+              className="px-2 py-1 rounded-md bg-surface hover:bg-surface-hover text-foreground text-xs transition-colors cursor-pointer border border-border"
             >
               ลองใหม่
             </button>

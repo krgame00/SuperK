@@ -1,6 +1,7 @@
-import { Loader2, Zap } from "lucide-react";
+import { WorkspaceAdvancedTools } from "@/components/workspace/WorkspaceAdvancedTools";
 import { WorkspaceExportMenu } from "@/components/workspace/WorkspaceExportMenu";
 import { WorkspacePrimaryAction } from "@/components/workspace/WorkspacePrimaryAction";
+import { WorkspaceRunMenu } from "@/components/workspace/WorkspaceRunMenu";
 import { normalizePageExportSource } from "@/lib/export/pageSource";
 import type { WorkspaceHeaderHostProps } from "./types";
 
@@ -8,127 +9,240 @@ type DesktopPrimaryActionsProps = Pick<
   WorkspaceHeaderHostProps,
   | "pages"
   | "currentPage"
+  | "currentPageUrl"
+  | "currentCleaningResult"
   | "operationBusy"
+  | "batchFailureCount"
+  | "contaminatedPageCount"
+  | "canOrganizeAll"
   | "primaryAction"
   | "isZipping"
   | "isChoosingExport"
+  | "isExportBusy"
   | "activeBubbles"
   | "workspaceLayer"
   | "exportRenderProgress"
+  | "exportImageFormat"
   | "isPublishingBack"
   | "exportTriggerRef"
+  | "advancedToolsTriggerRef"
+  | "onToggleSettings"
+  | "onCleanCurrentPage"
+  | "onCleanAllPages"
+  | "onEditMask"
   | "onTranslateBook"
+  | "onTranslateAllPages"
+  | "onTranslateCurrent"
+  | "onOrganizeAllPages"
+  | "onRetryFailedPages"
+  | "onScanTranslations"
+  | "onRetranslateContaminated"
+  | "onOpenExportReport"
+  | "onOpenFindReplace"
+  | "onOpenShortcuts"
+  | "onExportProjectFile"
+  | "onImportProjectFile"
+  | "onOpenLogs"
   | "onPrimaryAction"
   | "onCancelPrimaryAction"
   | "onRequestSinglePageExport"
   | "onRequestBookExport"
+  | "onPageExportSourceChange"
+  | "onExportImageFormatChange"
   | "onPublishBackToReadingView"
 >;
 
 export function DesktopPrimaryActions({
   pages,
   currentPage,
+  currentPageUrl,
+  currentCleaningResult,
   operationBusy,
+  batchFailureCount,
+  contaminatedPageCount,
+  canOrganizeAll,
   primaryAction,
   isZipping,
   isChoosingExport,
+  isExportBusy,
   activeBubbles,
   workspaceLayer,
   exportRenderProgress,
+  exportImageFormat,
   isPublishingBack,
   exportTriggerRef,
+  advancedToolsTriggerRef,
+  onToggleSettings,
+  onCleanCurrentPage,
+  onCleanAllPages,
+  onEditMask,
   onTranslateBook,
+  onTranslateAllPages,
+  onTranslateCurrent,
+  onOrganizeAllPages,
+  onRetryFailedPages,
+  onScanTranslations,
+  onRetranslateContaminated,
+  onOpenExportReport,
+  onOpenFindReplace,
+  onOpenShortcuts,
+  onExportProjectFile,
+  onImportProjectFile,
+  onOpenLogs,
   onPrimaryAction,
   onCancelPrimaryAction,
   onRequestSinglePageExport,
   onRequestBookExport,
+  onPageExportSourceChange,
+  onExportImageFormatChange,
   onPublishBackToReadingView,
 }: DesktopPrimaryActionsProps) {
+  const activePage = pages[currentPage];
+  const exportControlsDisabled = Boolean(isExportBusy ?? (isZipping || isChoosingExport));
+
   return (
-            <div className="flex items-center gap-2">
-              {/* ── Whole-book Translate + Clean ── */}
-              {pages.length > 1 && !operationBusy && primaryAction.kind !== "busy" && (
-                <button
-                  type="button"
-                  onClick={() => void onTranslateBook()}
-                  disabled={operationBusy}
-                  className="h-8.5 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors duration-150 bg-surface hover:bg-surface-hover text-foreground border border-border active:scale-95 disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  title={`แปลทุกหน้า + คลีน ทั้งหมด ${pages.length} หน้า`}
-                  aria-label={`แปลทุกหน้า + คลีน ${pages.length} หน้า`}
-                >
-                  <Zap className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                  <span className="hidden sm:inline">แปลทุกหน้า + คลีน</span>
-                  <span className="sm:hidden">แปล+คลีน</span>
-                  <span className="text-xs bg-surface-hover text-muted px-1.5 py-0.5 rounded tabular-nums">
-                    {pages.length}
-                  </span>
-                </button>
-              )}
+    <div className="flex items-center gap-1.5" role="group" aria-label="การดำเนินการหลัก">
+      {/* Primary CTA + attached Run Menu (or detached Run Menu when Export is primary) */}
+      {primaryAction.kind === "busy" ? (
+        <WorkspacePrimaryAction
+          state={primaryAction}
+          onAction={() => void onPrimaryAction()}
+          onCancel={onCancelPrimaryAction}
+        />
+      ) : primaryAction.kind === "export" ? (
+        <WorkspaceRunMenu
+          busy={operationBusy}
+          canRunPage={Boolean(currentPageUrl)}
+          pageCount={pages.length}
+          batchFailureCount={batchFailureCount}
+          attachedToPrimary={false}
+          onTranslateCurrent={() => void onTranslateCurrent()}
+          onCleanCurrent={() => void onCleanCurrentPage()}
+          onTranslateBook={() => void onTranslateBook()}
+          onTranslateAllPages={onTranslateAllPages ? () => void onTranslateAllPages() : undefined}
+          onCleanAllPages={onCleanAllPages ? () => void onCleanAllPages() : undefined}
+          onRetryFailedPages={() => void onRetryFailedPages()}
+        />
+      ) : (
+        <div className="inline-flex items-center">
+          <WorkspacePrimaryAction
+            state={primaryAction}
+            attached
+            onAction={() => void onPrimaryAction()}
+            onCancel={onCancelPrimaryAction}
+          />
+          <WorkspaceRunMenu
+            busy={operationBusy}
+            canRunPage={Boolean(currentPageUrl)}
+            pageCount={pages.length}
+            batchFailureCount={batchFailureCount}
+            attachedToPrimary
+            onTranslateCurrent={() => void onTranslateCurrent()}
+            onCleanCurrent={() => void onCleanCurrentPage()}
+            onTranslateBook={() => void onTranslateBook()}
+            onTranslateAllPages={onTranslateAllPages ? () => void onTranslateAllPages() : undefined}
+            onCleanAllPages={onCleanAllPages ? () => void onCleanAllPages() : undefined}
+            onRetryFailedPages={() => void onRetryFailedPages()}
+          />
+        </div>
+      )}
 
-              {primaryAction.kind !== "export" && (
-                <WorkspacePrimaryAction
-                  state={primaryAction}
-                  onAction={() => void onPrimaryAction()}
-                  onCancel={onCancelPrimaryAction}
-                />
-              )}
+      {/* Export Menu (holds per-page source, file format, export formats & publish-back) */}
+      <WorkspaceExportMenu
+        triggerRef={exportTriggerRef}
+        variant={primaryAction.kind === "export" ? "primary" : "default"}
+        disabled={pages.length === 0}
+        disabledKinds={{
+          image:
+            isZipping ||
+            isChoosingExport ||
+            (normalizePageExportSource(activePage?.exportSource) ===
+              "translated" &&
+              activeBubbles.length > 0 &&
+              workspaceLayer !== "translated"),
+          pdf: isZipping || isChoosingExport || pages.length === 0,
+          strip: isZipping || isChoosingExport || pages.length === 0,
+          zip: isZipping || isChoosingExport || pages.length === 0,
+          cbz: isZipping || isChoosingExport || pages.length === 0,
+          layered: isZipping || isChoosingExport || pages.length === 0,
+        }}
+        pageSource={
+          activePage && onPageExportSourceChange
+            ? {
+                pageNumber: currentPage + 1,
+                value: activePage.exportSource,
+                cleanAvailable: Boolean(currentCleaningResult?.cleanUrl),
+                disabled: exportControlsDisabled,
+                onChange: (source) => onPageExportSourceChange(currentPage, source),
+              }
+            : undefined
+        }
+        imageFormat={
+          exportImageFormat && onExportImageFormatChange
+            ? {
+                value: exportImageFormat,
+                disabled: exportControlsDisabled,
+                onChange: onExportImageFormatChange,
+              }
+            : undefined
+        }
+        publishBack={
+          activePage?.originUrl
+            ? {
+                busy: isPublishingBack,
+                onSelect: () => void onPublishBackToReadingView(),
+              }
+            : undefined
+        }
+        onExport={(kind) => {
+          if (kind === "image") {
+            void onRequestSinglePageExport();
+          } else {
+            void onRequestBookExport(kind);
+          }
+        }}
+      />
 
-              {/* ── Export Menu Dropdown ── */}
-              <WorkspaceExportMenu
-                triggerRef={exportTriggerRef}
-                variant={primaryAction.kind === "export" ? "primary" : "default"}
-                disabled={pages.length === 0}
-                disabledKinds={{
-                  image:
-                    isZipping ||
-                    isChoosingExport ||
-                    (normalizePageExportSource(pages[currentPage]?.exportSource) ===
-                      "translated" &&
-                      activeBubbles.length > 0 &&
-                      workspaceLayer !== "translated"),
-                  pdf: isZipping || isChoosingExport || pages.length === 0,
-                  strip: isZipping || isChoosingExport || pages.length === 0,
-                  zip: isZipping || isChoosingExport || pages.length === 0,
-                  cbz: isZipping || isChoosingExport || pages.length === 0,
-                  layered: isZipping || isChoosingExport || pages.length === 0,
-                }}
-                onExport={(kind) => {
-                  if (kind === "image") {
-                    void onRequestSinglePageExport();
-                  } else {
-                    void onRequestBookExport(kind);
-                  }
-                }}
-              />
+      {/* Batch export render progress */}
+      {isZipping && exportRenderProgress && exportRenderProgress.total > 1 && (
+        <span
+          className="text-[11px] font-medium text-accent whitespace-nowrap tabular-nums"
+          role="status"
+          aria-live="polite"
+        >
+          กำลังสร้างภาพหน้า {exportRenderProgress.completed}/{exportRenderProgress.total}…
+        </span>
+      )}
 
-              {/* ── Batch export render progress ── */}
-              {isZipping && exportRenderProgress && exportRenderProgress.total > 1 && (
-                <span
-                  className="text-[11px] font-medium text-sky-300 whitespace-nowrap tabular-nums"
-                  role="status"
-                  aria-live="polite"
-                >
-                  กำลังสร้างภาพหน้า {exportRenderProgress.completed}/{exportRenderProgress.total}…
-                </span>
-              )}
-
-              {/* Send Back to Reading View (if page came from extension) */}
-              {pages[currentPage]?.originUrl && (
-                <button
-                  type="button"
-                  onClick={() => void onPublishBackToReadingView()}
-                  disabled={isPublishingBack}
-                  aria-label="ส่งคำแปลกลับไปยังหน้าอ่านบนเว็บ"
-                  className="h-8.5 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                  title={`ส่งกลับหน้าอ่าน ${pages[currentPage]?.originUrl}`}
-                >
-                  {isPublishingBack ? (
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <span>🚀 ส่งกลับหน้าอ่าน</span>
-                  )}
-                </button>
-              )}
-            </div>
+      {/* Overflow Tools & Settings Menu (⋯) */}
+      <WorkspaceAdvancedTools
+        canClean={Boolean(currentPageUrl)}
+        canEditMask={Boolean(currentCleaningResult)}
+        busy={operationBusy}
+        batchFailureCount={batchFailureCount}
+        contaminatedPageCount={contaminatedPageCount}
+        onClean={() => void onCleanCurrentPage()}
+        onCleanAllPages={onCleanAllPages ? () => void onCleanAllPages() : undefined}
+        onEditMask={onEditMask}
+        onTranslateBook={() => void onTranslateBook()}
+        onTranslateAllPages={onTranslateAllPages ? () => void onTranslateAllPages() : undefined}
+        onTranslateCurrent={() => void onTranslateCurrent()}
+        onOrganizeAllPages={() => void onOrganizeAllPages()}
+        canOrganizeAll={canOrganizeAll}
+        onRetryFailedPages={() => void onRetryFailedPages()}
+        onScanTranslations={onScanTranslations}
+        onRetranslateContaminated={() => void onRetranslateContaminated()}
+        onOpenExportReport={onOpenExportReport}
+        onOpenFindReplace={onOpenFindReplace}
+        onOpenShortcuts={onOpenShortcuts}
+        onExportProjectFile={onExportProjectFile}
+        onImportProjectFile={onImportProjectFile}
+        onOpenLogs={onOpenLogs}
+        onOpenSettings={onToggleSettings}
+        includeRunActions={false}
+        iconOnly
+        triggerRef={advancedToolsTriggerRef}
+      />
+    </div>
   );
 }

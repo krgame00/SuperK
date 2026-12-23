@@ -10,7 +10,6 @@ import type { ModelPreference } from "@/lib/translation/modelPreference";
 import type { BwContrastMode } from "@/lib/colorMatching/types";
 import type { PageCleaningResult, CleaningHookError } from "@/hooks/useCleaning";
 import type { CleaningProgress } from "@/lib/cleaning/types";
-import type { ExportImageFormat, PageExportSource } from "@/lib/export/pageSource";
 import type { WorkspaceExportPage } from "@/lib/export/types";
 import type { DiskBackupSummary } from "@/lib/storage/projectBackupClient";
 import type { BatchPageFailure, PageTranslationFailure } from "@/hooks/useTranslation";
@@ -88,13 +87,9 @@ export interface WorkspaceCanvasHostProps {
   onCleanCurrentPage: () => void;
   onEditMask: () => void;
 
-  // Export settings inside toolbar
+  // Target language & export state for canvas tools
   targetLang: string;
-  pageTargetCache: Map<string, { targetId?: string }>;
   isExportBusy: boolean;
-  onPageExportSourceChange: (pageIndex: number, source: PageExportSource) => void;
-  exportImageFormat: ExportImageFormat;
-  onExportImageFormatChange: (format: ExportImageFormat) => void;
 
   // Auto-organize menu actions
   onAutoOrganizeCurrentPage: (mode?: OrganizeTargetMode) => void;

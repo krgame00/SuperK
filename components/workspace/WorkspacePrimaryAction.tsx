@@ -8,12 +8,14 @@ export interface WorkspacePrimaryActionProps {
   state: WorkspacePrimaryActionState;
   onAction: () => void;
   onCancel?: () => void;
+  attached?: boolean;
 }
 
 export function WorkspacePrimaryAction({
   state,
   onAction,
   onCancel,
+  attached = false,
 }: WorkspacePrimaryActionProps): ReactElement {
   if (state.kind === "busy") {
     return (
@@ -26,7 +28,7 @@ export function WorkspacePrimaryAction({
           type="button"
           disabled
           aria-label={state.label}
-          className="h-8.5 min-h-[44px] sm:min-h-[34px] px-2.5 sm:px-3.5 bg-primary text-primary-content opacity-75 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs motion-reduce:animate-none cursor-not-allowed select-none whitespace-nowrap"
+          className="h-9 sm:h-8 px-2.5 sm:px-3 bg-primary text-primary-content opacity-75 rounded-lg text-xs font-semibold flex items-center gap-1.5 motion-reduce:animate-none cursor-not-allowed select-none whitespace-nowrap"
         >
           <span
             className="animate-spin h-3.5 w-3.5 border-2 border-primary-content border-t-transparent rounded-full motion-reduce:animate-none"
@@ -40,7 +42,7 @@ export function WorkspacePrimaryAction({
             type="button"
             onClick={onCancel}
             aria-label="ยกเลิก"
-            className="h-8.5 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25 border border-red-500/30 text-xs font-semibold flex items-center gap-1 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 cursor-pointer"
+            className="h-9 sm:h-8 px-2.5 rounded-lg bg-red-500/15 text-red-300 hover:bg-red-500/25 border border-red-500/30 text-xs font-semibold flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 cursor-pointer"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="max-[389px]:sr-only">ยกเลิก</span>
@@ -56,7 +58,7 @@ export function WorkspacePrimaryAction({
       onClick={onAction}
       disabled={state.disabled}
       aria-label={state.label}
-      className="h-8.5 min-h-[44px] sm:min-h-[34px] px-2.5 sm:px-3.5 bg-primary text-primary-content hover:bg-primary-hover active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background cursor-pointer shrink-0 whitespace-nowrap"
+      className={`h-9 sm:h-8 px-2.5 sm:px-3 bg-primary text-primary-content hover:bg-primary-hover disabled:opacity-40 disabled:cursor-not-allowed ${attached ? "rounded-l-lg rounded-r-none" : "rounded-lg"} text-xs font-semibold flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background cursor-pointer shrink-0 whitespace-nowrap`}
     >
       <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
       <span className="max-[389px]:sr-only">{state.label}</span>

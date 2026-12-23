@@ -72,11 +72,7 @@ function createDefaultProps(): WorkspaceCanvasHostProps {
     onEditMask: vi.fn(),
 
     targetLang: "th",
-    pageTargetCache: new Map(),
     isExportBusy: false,
-    onPageExportSourceChange: vi.fn(),
-    exportImageFormat: "auto",
-    onExportImageFormatChange: vi.fn(),
 
     onAutoOrganizeCurrentPage: vi.fn(),
     onAutoOrganizeAllPages: vi.fn(),
@@ -145,8 +141,9 @@ describe("WorkspaceCanvasHost", () => {
 
     expect(screen.getByTestId("mock-page-viewer")).toBeInTheDocument();
     expect(screen.getByTestId("mock-cleaning-toolbar")).toBeInTheDocument();
-    expect(screen.getByLabelText("ส่งออกหน้านี้เป็น")).toBeInTheDocument();
-    expect(screen.getByLabelText("สกุลไฟล์ภาพส่งออก")).toBeInTheDocument();
+    expect(screen.getByText("หน้า 1 / 2")).toBeInTheDocument();
+    expect(screen.queryByLabelText("ส่งออกหน้านี้เป็น")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("สกุลไฟล์ภาพส่งออก")).not.toBeInTheDocument();
   });
 
   it("renders workflow status pill when message is provided", () => {
@@ -185,7 +182,7 @@ describe("WorkspaceCanvasHost", () => {
     }];
     render(<WorkspaceCanvasHost {...props} />);
 
-    expect(screen.getByText("❌ แปลไม่สำเร็จ 1 หน้า")).toBeInTheDocument();
+    expect(screen.getByText("แปลไม่สำเร็จ 1 หน้า")).toBeInTheDocument();
 
     const diagBtn = screen.getByRole("button", { name: "ดูสาเหตุและแก้ไข" });
     fireEvent.click(diagBtn);

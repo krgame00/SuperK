@@ -1,7 +1,7 @@
 import type React from "react";
 import type { SavedSizeAction } from "@/components/workspace/SavedTextSizeControls";
 import type { WorkspaceLayer } from "@/components/cleaning/CleaningToolbar";
-import type { PageExportSource } from "@/lib/export/pageSource";
+import type { PageExportSource, ExportImageFormat } from "@/lib/export/pageSource";
 import type { WorkspacePrimaryActionState } from "@/lib/workspacePrimaryAction";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
@@ -33,6 +33,7 @@ export interface WorkspaceHeaderHostProps {
   workspaceLayer: WorkspaceLayer;
   hasCurrentTranslation: boolean;
   onToggleOriginalTranslated: () => void;
+  onLayerChange?: (layer: WorkspaceLayer) => void;
 
   viewLayout: "single" | "scroll";
   onToggleViewLayout: () => void;
@@ -77,6 +78,10 @@ export interface WorkspaceHeaderHostProps {
   activeBubbles: TranslatedBubble[];
   onRequestSinglePageExport: () => void | Promise<void>;
   onRequestBookExport: (kind: "strip" | "zip" | "cbz" | "pdf" | "layered") => void | Promise<void>;
+  isExportBusy?: boolean;
+  onPageExportSourceChange?: (pageIndex: number, source: PageExportSource) => void;
+  exportImageFormat?: ExportImageFormat;
+  onExportImageFormatChange?: (format: ExportImageFormat) => void;
 
   // Reading view return
   isPublishingBack: boolean;

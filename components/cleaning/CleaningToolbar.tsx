@@ -23,6 +23,8 @@ interface CleaningToolbarProps {
   position?: "top" | "bottom";
   onTogglePosition?: () => void;
   onCollapse?: () => void;
+  /** On desktop outside focus mode, header owns layer switching and clean run commands. */
+  desktopOwnedByHeader?: boolean;
   children?: React.ReactNode;
 }
 
@@ -38,7 +40,7 @@ const primaryLayers: Array<{
 ];
 
 const tabBaseClass =
-  "relative h-7.5 sm:h-8 rounded-md px-2 sm:px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-35 select-none shrink-0";
+  "relative h-7 rounded-md px-2 sm:px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-35 select-none shrink-0";
 
 export function CleaningToolbar({
   hasPage,
@@ -54,15 +56,17 @@ export function CleaningToolbar({
   position = "top",
   onTogglePosition,
   onCollapse,
+  desktopOwnedByHeader = false,
   children,
 }: CleaningToolbarProps) {
   const isRunning = Boolean(progress);
+  const hasLeadingStatus = Boolean(progress || error);
   return (
     <section
       aria-label="เครื่องมือคลีนข้อความ"
       className={
         className ??
-        "relative z-30 flex flex-wrap w-full max-w-7xl items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 rounded-lg border border-border bg-surface px-2 sm:px-3 py-1.5 shadow-sm transition-colors duration-150 overflow-visible"
+        "relative z-30 flex flex-wrap w-full max-w-7xl items-center justify-between gap-x-1.5 gap-y-1.5 sm:gap-x-2 rounded-lg border border-border bg-surface px-2 sm:px-3 py-1.5 transition-colors duration-150 overflow-visible"
       }
     >
       <div className="flex flex-wrap min-w-0 items-center gap-1.5 sm:gap-2">
@@ -72,15 +76,15 @@ export function CleaningToolbar({
           disabled={!hasPage || isRunning}
           title="คลีนข้อความออกจากภาพ (Inpainting)"
           aria-label="คลีนข้อความ"
-          className="inline-flex h-7.5 sm:h-8 items-center gap-1 sm:gap-1.5 rounded-lg bg-primary px-2.5 sm:px-3 text-xs font-semibold text-primary-content shadow-xs transition-[color,background-color,border-color,transform] duration-150 hover:bg-primary-hover active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40 shrink-0 whitespace-nowrap"
+          className={`${desktopOwnedByHeader ? "lg:hidden " : ""}inline-flex h-7.5 items-center gap-1 sm:gap-1.5 rounded-lg border border-border bg-surface-hover px-2.5 text-xs font-semibold text-foreground transition-colors duration-150 hover:bg-surface-active cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40 shrink-0 whitespace-nowrap`}
         >
           {isRunning ? (
             <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />
           ) : (
-            <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
+            <Eraser className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           )}
-          <span className="hidden lg:inline">คลีนข้อความ</span>
-          <span className="lg:hidden">คลีน</span>
+          <span className="hidden sm:inline">คลีนข้อความ</span>
+          <span className="sm:hidden">คลีน</span>
         </button>
         {progress && (
           <p className="text-xs font-medium text-foreground flex items-center gap-1.5 bg-surface-hover/80 px-2 py-0.5 rounded-md shrink-0" aria-live="polite">
@@ -115,7 +119,11 @@ export function CleaningToolbar({
           </p>
         )}
         {children && (
-          <div className="flex flex-wrap min-w-0 items-center gap-1.5 sm:gap-2 border-l border-border/80 pl-1.5 sm:pl-2">
+          <div
+            className={`flex flex-wrap min-w-0 items-center gap-1.5 sm:gap-2 border-l border-border pl-1.5 sm:pl-2 ${
+              desktopOwnedByHeader && !hasLeadingStatus ? "lg:border-l-0 lg:pl-0" : ""
+            }`}
+          >
             {children}
           </div>
         )}
@@ -123,7 +131,7 @@ export function CleaningToolbar({
 
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 ml-auto">
         <div
-          className="inline-flex items-center gap-0.5 sm:gap-1 rounded-lg bg-background/90 p-0.5 sm:p-1 border border-border/80 shrink-0"
+          className={`${desktopOwnedByHeader ? "lg:hidden " : ""}inline-flex items-center gap-0.5 rounded-lg bg-background p-0.5 border border-border shrink-0`}
           role="tablist"
           aria-label="เลือกเลเยอร์ภาพหลัก"
         >
@@ -150,8 +158,8 @@ export function CleaningToolbar({
                 disabled={isDisabled}
                 className={`${tabBaseClass} ${
                   isSelected
-                    ? "bg-primary text-primary-content font-semibold shadow-xs"
-                    : "text-muted hover:text-foreground hover:bg-surface-hover/80"
+                    ? "bg-surface-hover text-foreground font-semibold shadow-[inset_0_-2px_0_var(--primary)]"
+                    : "text-muted hover:text-foreground hover:bg-surface-hover/60"
                 }`}
               >
                 <span className="hidden lg:inline">{item.label}</span>
@@ -170,35 +178,37 @@ export function CleaningToolbar({
             disabled={!hasResult}
             className={`${tabBaseClass} ${
               layer === "mask"
-                ? "bg-primary text-primary-content font-semibold shadow-xs"
-                : "text-muted hover:text-foreground hover:bg-surface-hover/80"
+                ? "bg-surface-hover text-foreground font-semibold shadow-[inset_0_-2px_0_var(--primary)]"
+                : "text-muted hover:text-foreground hover:bg-surface-hover/60"
             }`}
           >
             {WORKSPACE_LAYER_LABELS.mask.label}
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onEditMask}
-          disabled={!hasResult}
-          aria-label="เปิดหน้าต่างแก้ไข Mask"
-          className="inline-flex h-7.5 sm:h-8 items-center gap-1 sm:gap-1.5 rounded-lg border border-border/80 bg-surface px-2 sm:px-3 text-xs font-medium text-foreground transition-[color,background-color,border-color,transform] duration-150 hover:bg-surface-hover hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-35 shrink-0"
-        >
-          <Brush className="h-3.5 w-3.5 text-muted shrink-0" aria-hidden="true" />
-          <span className="hidden lg:inline">แก้ Mask</span>
-          <span className="lg:hidden">Mask</span>
-        </button>
+        {(!desktopOwnedByHeader || hasResult) && (
+          <button
+            type="button"
+            onClick={onEditMask}
+            disabled={!hasResult}
+            aria-label="เปิดหน้าต่างแก้ไข Mask"
+            className="inline-flex h-7.5 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-surface-hover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-35 shrink-0"
+          >
+            <Brush className="h-3.5 w-3.5 text-muted shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">แก้ Mask</span>
+            <span className="sm:hidden">Mask</span>
+          </button>
+        )}
 
         {(onTogglePosition || onCollapse) && (
-          <div className="flex items-center gap-0.5 sm:gap-1 border-l border-border/80 pl-1 sm:pl-1.5 shrink-0">
+          <div className="flex items-center gap-0.5 border-l border-border pl-1.5 shrink-0">
             {onTogglePosition && (
               <button
                 type="button"
                 onClick={onTogglePosition}
                 title={position === "top" ? "ย้ายแถบไปด้านล่าง" : "ย้ายแถบไปด้านบน"}
                 aria-label={position === "top" ? "ย้ายแถบไปด้านล่าง" : "ย้ายแถบไปด้านบน"}
-                className="inline-flex h-7.5 w-7.5 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-border/80 bg-surface text-muted transition-[color,background-color,border-color,transform] duration-150 hover:bg-surface-hover hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background cursor-pointer shrink-0"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shrink-0"
               >
                 {position === "top" ? (
                   <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -214,7 +224,7 @@ export function CleaningToolbar({
                 onClick={onCollapse}
                 title="ย่อแถบเครื่องมือ (กด Ctrl+B)"
                 aria-label="ย่อแถบเครื่องมือ"
-                className="inline-flex h-7.5 w-7.5 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-border/80 bg-surface text-muted transition-[color,background-color,border-color,transform] duration-150 hover:bg-surface-hover hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background cursor-pointer shrink-0"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shrink-0"
               >
                 {position === "top" ? (
                   <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />

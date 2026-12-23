@@ -88,6 +88,7 @@ export function buildWorkspaceHeaderProps({
     workspaceLayer: toolbar.workspaceLayer,
     hasCurrentTranslation: textActions.hasCurrentTranslation,
     onToggleOriginalTranslated: textActions.toggleOriginalTranslated,
+    onLayerChange: toolbar.setWorkspaceLayer,
     viewLayout: toolbar.viewLayout,
     onToggleViewLayout: toolbar.toggleViewLayout,
     isSplitView: toolbar.isSplitView,
@@ -129,6 +130,14 @@ export function buildWorkspaceHeaderProps({
     activeBubbles: translation.activeBubbles,
     onRequestSinglePageExport: () => void exportOrch.requestSinglePageExport(),
     onRequestBookExport: (kind) => void exportOrch.requestBookExport(kind),
+    isExportBusy:
+      exportOrch.isZipping ||
+      exportOrch.isChoosingExport ||
+      Boolean(exportOrch.pendingExportAction) ||
+      Boolean(exportOrch.pendingReadabilityExport),
+    onPageExportSourceChange: doc.handlePageExportSourceChange,
+    exportImageFormat: exportOrch.exportImageFormat,
+    onExportImageFormatChange: exportOrch.setExportImageFormat,
     isPublishingBack: extension.isPublishingBack,
     onPublishBackToReadingView: () => void extension.handlePublishBackToReadingView(),
     isMobileMenuOpen: toolbar.isMobileMenuOpen,
@@ -219,15 +228,11 @@ export function buildWorkspaceCanvasProps({
     onCleanCurrentPage: () => void cleaning.handleCleanCurrentPage(),
     onEditMask: () => modals.openMaskEditor(),
     targetLang: translation.targetLang,
-    pageTargetCache: translation.pageTargetCacheRef?.current ?? new Map(),
     isExportBusy:
       exportOrch.isZipping ||
       exportOrch.isChoosingExport ||
       Boolean(exportOrch.pendingExportAction) ||
       Boolean(exportOrch.pendingReadabilityExport),
-    onPageExportSourceChange: doc.handlePageExportSourceChange,
-    exportImageFormat: exportOrch.exportImageFormat,
-    onExportImageFormatChange: exportOrch.setExportImageFormat,
     onAutoOrganizeCurrentPage: (mode) => void translation.handleAutoOrganizeCurrentPage(mode),
     onAutoOrganizeAllPages: (mode) => void translation.handleAutoOrganizeAllPages(mode),
     onApplyBwContrastCurrentPage: (mode) => void translation.handleApplyBwContrastCurrentPage(mode),

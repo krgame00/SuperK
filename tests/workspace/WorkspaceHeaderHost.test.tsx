@@ -36,6 +36,7 @@ function createDefaultProps(): WorkspaceHeaderHostProps {
     workspaceLayer: "translated",
     hasCurrentTranslation: false,
     onToggleOriginalTranslated: vi.fn(),
+    onLayerChange: vi.fn(),
 
     viewLayout: "single",
     onToggleViewLayout: vi.fn(),
@@ -71,6 +72,10 @@ function createDefaultProps(): WorkspaceHeaderHostProps {
     activeBubbles: [],
     onRequestSinglePageExport: vi.fn(),
     onRequestBookExport: vi.fn(),
+    isExportBusy: false,
+    onPageExportSourceChange: vi.fn(),
+    exportImageFormat: "jpg",
+    onExportImageFormatChange: vi.fn(),
 
     isPublishingBack: false,
     onPublishBackToReadingView: vi.fn(),
@@ -144,23 +149,28 @@ describe("WorkspaceHeaderHost", () => {
     fireEvent.click(redoBtn);
     expect(props.onRedo).toHaveBeenCalledTimes(1);
 
-    // Layer toggle
-    const layerBtn = screen.getByTitle("ดูต้นฉบับ");
-    fireEvent.click(layerBtn);
-    expect(props.onToggleOriginalTranslated).toHaveBeenCalledTimes(1);
+    // Layer radio group (single source of truth on desktop)
+    const originalRadio = screen.getByRole("radio", { name: "ต้นฉบับ" });
+    fireEvent.click(originalRadio);
+    expect(props.onLayerChange).toHaveBeenCalledWith("original");
 
-    // Layout toggle
-    const layoutBtn = screen.getByTitle("โหมดทีละหน้า");
-    fireEvent.click(layoutBtn);
+    // Layout segmented group
+    const scrollBtn = screen.getByRole("button", { name: "โหมดเลื่อนอ่าน" });
+    fireEvent.click(scrollBtn);
     expect(props.onToggleViewLayout).toHaveBeenCalledTimes(1);
 
-    // Shortcuts helper (?)
-    const shortcutsBtn = screen.getByRole("button", { name: "ดูปุ่มลัดคีย์บอร์ด (?)" });
-    fireEvent.click(shortcutsBtn);
+    // Overflow tools menu exposes shortcuts & settings
+    const desktop = document.querySelector("[data-workspace-header-desktop]") as HTMLElement;
+    const overflowToolsBtn = within(desktop).getByRole("button", { name: "เครื่องมือ" });
+    fireEvent.click(overflowToolsBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: "คู่มือคีย์ลัด (?)" }));
     expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
 
+    fireEvent.click(overflowToolsBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: "ตั้งค่า API, ฟอนต์, คำศัพท์" }));
+    expect(props.onToggleSettings).toHaveBeenCalledTimes(1);
+
     // Primary Action
-    const desktop = document.querySelector("[data-workspace-header-desktop]") as HTMLElement;
     const primaryBtn = within(desktop).getByRole("button", { name: /แปลหน้านี้/i });
     fireEvent.click(primaryBtn);
     expect(props.onPrimaryAction).toHaveBeenCalledTimes(1);
@@ -184,7 +194,7 @@ describe("WorkspaceHeaderHost", () => {
     expect(onRetrySaveSession).toHaveBeenCalledTimes(1);
   });
 
-  it("renders extension send-back button when originUrl is present and invokes callback", () => {
+  it("exposes publish-back inside desktop Export menu and on mobile header when originUrl is present", () => {
     const onPublishBackToReadingView = vi.fn();
     const props: WorkspaceHeaderHostProps = {
       ...createDefaultProps(),
@@ -195,11 +205,47 @@ describe("WorkspaceHeaderHost", () => {
 
     render(<WorkspaceHeaderHost {...props} />);
 
-    const sendBackBtns = screen.getAllByRole("button", { name: /ส่งคำแปลกลับไปยังหน้าอ่านบนเว็บ/i });
-    expect(sendBackBtns.length).toBeGreaterThan(0);
+    // Desktop puts publish-back inside the Export menu rather than as a competing green CTA
+    const desktop = document.querySelector("[data-workspace-header-desktop]") as HTMLElement;
+    expect(within(desktop).queryByRole("button", { name: /ส่งคำแปลกลับไปยังหน้าอ่านบนเว็บ/i })).not.toBeInTheDocument();
 
-    fireEvent.click(sendBackBtns[0]);
+    fireEvent.click(within(desktop).getByRole("button", { name: "ส่งออก" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "ส่งคำแปลกลับไปยังหน้าอ่านบนเว็บ" }));
     expect(onPublishBackToReadingView).toHaveBeenCalledTimes(1);
+
+    // Mobile header still offers a restrained send-back button
+    const mobileHeader = document.querySelector("[data-workspace-header-mobile]") as HTMLElement;
+    fireEvent.click(within(mobileHeader).getByRole("button", { name: /ส่งคำแปลกลับไปยังหน้าอ่านบนเว็บ/i }));
+    expect(onPublishBackToReadingView).toHaveBeenCalledTimes(2);
+  });
+
+  it("hosts per-page export source and image format controls inside the Export menu", () => {
+    const onPageExportSourceChange = vi.fn();
+    const onExportImageFormatChange = vi.fn();
+    const props: WorkspaceHeaderHostProps = {
+      ...createDefaultProps(),
+      pages: [{ url: "blob:page-1", name: "Page 1", exportSource: "translated" }],
+      currentPage: 0,
+      currentPageUrl: "blob:page-1",
+      exportImageFormat: "jpg",
+      onPageExportSourceChange,
+      onExportImageFormatChange,
+    };
+
+    render(<WorkspaceHeaderHost {...props} />);
+
+    const desktop = document.querySelector("[data-workspace-header-desktop]") as HTMLElement;
+    fireEvent.click(within(desktop).getByRole("button", { name: "ส่งออก" }));
+
+    fireEvent.change(screen.getByRole("combobox", { name: "ส่งออกหน้านี้เป็น" }), {
+      target: { value: "original" },
+    });
+    expect(onPageExportSourceChange).toHaveBeenCalledWith(0, "original");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "สกุลไฟล์ภาพส่งออก" }), {
+      target: { value: "png" },
+    });
+    expect(onExportImageFormatChange).toHaveBeenCalledWith("png");
   });
 
   it("renders mobile header controls and toggles mobile drawer", () => {
@@ -253,6 +299,11 @@ describe("WorkspaceHeaderHost", () => {
     const nsfwBtn = screen.getByRole("button", { name: /18\+ Bypass Mode/i });
     fireEvent.click(nsfwBtn);
     expect(onToggleNsfwBypassMode).toHaveBeenCalledTimes(1);
+
+    // Backdrop starts below the header (top-12, z-[59]) so the header close button stays clickable
+    const backdrop = screen.getByTestId("mobile-menu-backdrop");
+    expect(backdrop.className).toContain("top-12");
+    expect(backdrop.className).toContain("z-[59]");
   });
 
   it("renders translation progress in mobile drawer when isTranslatingAll is true", () => {
@@ -284,44 +335,7 @@ describe("WorkspaceHeaderHost", () => {
     expect(onCancelPrimaryAction).toHaveBeenCalledTimes(1);
   });
 
-  it("renders Translate+Clean all pages button when multiple pages exist and triggers onTranslateBook", () => {
-    const onTranslateBook = vi.fn();
-    const props: WorkspaceHeaderHostProps = {
-      ...createDefaultProps(),
-      pages: [
-        { url: "blob:page-1", name: "Page 1" },
-        { url: "blob:page-2", name: "Page 2" },
-      ],
-      currentPage: 0,
-      currentPageUrl: "blob:page-1",
-      onTranslateBook,
-    };
-
-    render(<WorkspaceHeaderHost {...props} />);
-
-    const translateAndCleanBtn = screen.getByRole("button", { name: /แปลทุกหน้า \+ คลีน 2 หน้า/ });
-    expect(translateAndCleanBtn).toBeInTheDocument();
-    expect(translateAndCleanBtn).toHaveTextContent("แปลทุกหน้า + คลีน");
-    expect(translateAndCleanBtn).toHaveTextContent("2");
-
-    fireEvent.click(translateAndCleanBtn);
-    expect(onTranslateBook).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not render Translate+Clean all pages button on desktop header when only 1 page exists", () => {
-    const props: WorkspaceHeaderHostProps = {
-      ...createDefaultProps(),
-      pages: [{ url: "blob:page-1", name: "Page 1" }],
-      currentPage: 0,
-      currentPageUrl: "blob:page-1",
-    };
-
-    render(<WorkspaceHeaderHost {...props} />);
-
-    expect(screen.queryByRole("button", { name: /แปลทุกหน้า \+ คลีน/ })).not.toBeInTheDocument();
-  });
-
-  it("replaces One-Click menu item with Translate+Clean, Translate All, and Clean All actions", () => {
+  it("consolidates whole-book Translate+Clean, Translate All, and Clean All inside the primary split Run Menu", () => {
     const onTranslateBook = vi.fn();
     const onTranslateAllPages = vi.fn();
     const onCleanAllPages = vi.fn();
@@ -340,20 +354,46 @@ describe("WorkspaceHeaderHost", () => {
 
     render(<WorkspaceHeaderHost {...props} />);
 
-    const toolsTrigger = screen.getAllByRole("button", { name: "เครื่องมือ" })[0];
-    fireEvent.click(toolsTrigger);
+    const desktop = document.querySelector("[data-workspace-header-desktop]") as HTMLElement;
+    // No separate top-level Translate+Clean button duplicating the primary CTA
+    expect(within(desktop).queryByRole("button", { name: /แปลทุกหน้า \+ คลีน/ })).not.toBeInTheDocument();
 
+    const runMenuTrigger = within(desktop).getByRole("button", { name: "ตัวเลือกการแปล" });
+    fireEvent.click(runMenuTrigger);
     expect(screen.queryByRole("menuitem", { name: /จบทั้งเล่มในคลิกเดียว/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("menuitem", { name: "แปลทุกหน้า + คลีน" }));
     expect(onTranslateBook).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(toolsTrigger);
+    fireEvent.click(runMenuTrigger);
     fireEvent.click(screen.getByRole("menuitem", { name: "แปลทุกหน้า" }));
     expect(onTranslateAllPages).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(toolsTrigger);
+    fireEvent.click(runMenuTrigger);
     fireEvent.click(screen.getByRole("menuitem", { name: "คลีนทุกหน้า" }));
     expect(onCleanAllPages).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders a detached Run Menu alongside primary Export menu when primaryAction is export", () => {
+    const onTranslateBook = vi.fn();
+    const props: WorkspaceHeaderHostProps = {
+      ...createDefaultProps(),
+      pages: [{ url: "blob:page-1", name: "Page 1" }],
+      currentPage: 0,
+      currentPageUrl: "blob:page-1",
+      primaryAction: { kind: "export", label: "ส่งออก", disabled: false, cancellable: false },
+      onTranslateBook,
+    };
+
+    render(<WorkspaceHeaderHost {...props} />);
+
+    const desktop = document.querySelector("[data-workspace-header-desktop]") as HTMLElement;
+    const exportBtn = within(desktop).getByRole("button", { name: "ส่งออก" });
+    expect(exportBtn.className).toContain("bg-primary");
+
+    const runBtn = within(desktop).getByRole("button", { name: "แปล" });
+    fireEvent.click(runBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: "แปลทุกหน้า + คลีน" }));
+    expect(onTranslateBook).toHaveBeenCalledTimes(1);
   });
 });

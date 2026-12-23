@@ -46,7 +46,7 @@ export function HeaderSaveStatus({
             )}
             {saveStatus === "error" && (
               <div
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] text-amber-500 dark:text-amber-400 font-medium bg-amber-500/10 border border-amber-500/30 rounded-full shadow-xs"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] text-amber-500 dark:text-amber-400 font-medium bg-amber-500/10 border border-amber-500/30 rounded-full"
                 role="alert"
               >
                 <AlertCircle className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />

@@ -64,7 +64,7 @@ export function CanvasOrganizeAndBwMenus({
     <>
       <div
         ref={organizeMenuRef}
-        className="relative inline-flex items-center rounded-lg border border-primary/40 bg-primary/10 shadow-xs shrink-0"
+        className="relative inline-flex items-center rounded-lg border border-border bg-background shrink-0"
       >
         <button
           type="button"
@@ -75,13 +75,13 @@ export function CanvasOrganizeAndBwMenus({
           disabled={operationBusy}
           aria-label="จัดระเบียบข้อความออโต้"
           title="จัดระเบียบบับเบิลหน้านี้ให้อัตโนมัติ (Auto-Fit & De-overlap)"
-          className="inline-flex h-7 sm:h-7.5 items-center gap-1 hover:bg-primary/20 active:bg-primary/30 px-2 text-xs font-semibold text-primary transition-all duration-150 cursor-pointer select-none rounded-l-lg disabled:opacity-40 disabled:cursor-not-allowed"
+          className="inline-flex h-7 items-center gap-1.5 hover:bg-surface-hover active:bg-surface-active px-2 text-xs font-medium text-foreground transition-colors duration-150 cursor-pointer select-none rounded-l-lg disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Sparkles
-            className="h-3 w-3 text-primary shrink-0"
+            className="h-3.5 w-3.5 text-primary shrink-0"
             aria-hidden="true"
           />
-          <span className="hidden xl:inline">จัดระเบียบ</span>
+          <span className="hidden xl:inline">จัดบอลลูน</span>
         </button>
         <button
           type="button"
@@ -92,9 +92,9 @@ export function CanvasOrganizeAndBwMenus({
           disabled={operationBusy}
           aria-label="ตัวเลือกจัดระเบียบบับเบิล"
           title="ตัวเลือกจัดระเบียบหน้านี้ หรือทุกหน้า"
-          className="inline-flex h-7 sm:h-7.5 items-center px-1 border-l border-primary/30 hover:bg-primary/20 active:bg-primary/30 text-primary transition-all duration-150 cursor-pointer rounded-r-lg disabled:opacity-40 disabled:cursor-not-allowed"
+          className="inline-flex h-7 items-center px-1 border-l border-border hover:bg-surface-hover active:bg-surface-active text-muted hover:text-foreground transition-colors duration-150 cursor-pointer rounded-r-lg disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          <ChevronDown className="h-3 w-3 shrink-0" />
+          <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
         </button>
         {isOrganizeMenuOpen && (
           <div
@@ -104,7 +104,7 @@ export function CanvasOrganizeAndBwMenus({
               toolbarPosition === "bottom"
                 ? "bottom-full mb-1.5"
                 : "top-full mt-1.5"
-            } right-0 sm:left-0 z-50 min-w-[235px] py-1 bg-surface border border-border rounded-lg shadow-2xl text-xs font-medium`}
+            } right-0 sm:left-0 z-50 min-w-[235px] py-1 bg-surface border border-border rounded-lg shadow-lg text-xs font-medium`}
           >
             <button
               type="button"
@@ -179,7 +179,7 @@ export function CanvasOrganizeAndBwMenus({
 
       <div
         ref={bwContrastMenuRef}
-        className="relative inline-flex items-center rounded-lg border border-border/80 bg-background/90 shadow-xs shrink-0"
+        className="relative inline-flex items-center rounded-lg border border-border bg-background shrink-0"
       >
         <button
           type="button"
@@ -190,10 +190,10 @@ export function CanvasOrganizeAndBwMenus({
           disabled={operationBusy}
           aria-label="ปรับข้อความขาว-ดำให้อ่านง่าย"
           title="ปรับหน้านี้เป็นโหมด ดำ-ขาว (ตัวดำ ขอบขาวหนา) ให้อ่านง่ายบนพื้นหลังมืด/เทา"
-          className="inline-flex h-7 sm:h-7.5 items-center gap-1 hover:bg-surface-hover active:bg-surface-active px-2 text-xs font-semibold text-foreground transition-all duration-150 cursor-pointer select-none rounded-l-lg disabled:opacity-40 disabled:cursor-not-allowed"
+          className="inline-flex h-7 items-center gap-1.5 hover:bg-surface-hover active:bg-surface-active px-2 text-xs font-medium text-foreground transition-colors duration-150 cursor-pointer select-none rounded-l-lg disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Contrast
-            className="h-3 w-3 text-foreground shrink-0"
+            className="h-3.5 w-3.5 text-muted shrink-0"
             aria-hidden="true"
           />
           <span className="hidden xl:inline">ขาว-ดำ</span>
@@ -207,9 +207,9 @@ export function CanvasOrganizeAndBwMenus({
           disabled={operationBusy}
           aria-label="ตัวเลือกโหมดสีขาว-ดำ"
           title="เลือกโหมดสี ขาว-ดำ / ดำ-ขาว สำหรับหน้านี้หรือทุกหน้า"
-          className="inline-flex h-7 sm:h-7.5 items-center px-1 border-l border-border/60 hover:bg-surface-hover active:bg-surface-active text-foreground transition-all duration-150 cursor-pointer rounded-r-lg disabled:opacity-40 disabled:cursor-not-allowed"
+          className="inline-flex h-7 items-center px-1 border-l border-border hover:bg-surface-hover active:bg-surface-active text-muted hover:text-foreground transition-colors duration-150 cursor-pointer rounded-r-lg disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          <ChevronDown className="h-3 w-3 shrink-0" />
+          <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
         </button>
         {isBwContrastMenuOpen && (
           <div
@@ -219,7 +219,7 @@ export function CanvasOrganizeAndBwMenus({
               toolbarPosition === "bottom"
                 ? "bottom-full mb-1.5"
                 : "top-full mt-1.5"
-            } right-0 sm:left-0 z-50 min-w-[240px] py-1.5 bg-surface border border-border rounded-lg shadow-2xl text-xs font-medium`}
+            } right-0 sm:left-0 z-50 min-w-[240px] py-1.5 bg-surface border border-border rounded-lg shadow-lg text-xs font-medium`}
           >
             <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
               หน้านี้ (หน้า {currentPage + 1})

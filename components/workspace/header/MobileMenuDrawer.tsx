@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Clock,
   Columns,
   Download,
   Eraser,
@@ -16,6 +17,7 @@ import {
   ScanSearch,
   Settings,
   Sparkles,
+  Square,
   Undo2,
   Zap,
 } from "lucide-react";
@@ -122,14 +124,15 @@ export function MobileMenuDrawer({
   return (
         <>
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[60] lg:hidden animate-in fade-in duration-200"
+            data-testid="mobile-menu-backdrop"
+            className="fixed inset-x-0 top-12 bottom-0 bg-black/70 z-[59] lg:hidden"
             onClick={onCloseMobileMenu}
           />
-          <div className="fixed top-[60px] right-3 left-3 sm:right-6 sm:w-80 sm:left-auto bg-background border border-surface shadow-2xl rounded-xl p-3.5 pb-6 z-[61] lg:hidden flex flex-col gap-3 max-h-[calc(100dvh-76px)] overflow-y-auto overscroll-contain animate-in fade-in slide-in-from-top-2 duration-200">
-            {/* ── Section: 🔤 การแปล ── */}
+          <div className="fixed top-[56px] right-3 left-3 sm:right-6 sm:w-80 sm:left-auto bg-background border border-border shadow-lg rounded-lg p-3.5 pb-6 z-[61] lg:hidden flex flex-col gap-3 max-h-[calc(100dvh-72px)] overflow-y-auto overscroll-contain">
+            {/* Section: Translation */}
             <div>
-              <div className="text-[10px] font-bold text-muted uppercase tracking-wider px-1 mb-1.5 flex items-center gap-1.5">
-                🔤 การแปล
+              <div className="text-[11px] font-semibold text-muted uppercase tracking-wider px-1 mb-1.5">
+                การแปล
               </div>
               {isTranslatingAll ? (
                 <div className="flex flex-col gap-2 p-2.5 bg-primary/5 rounded-lg border border-primary/15">
@@ -165,9 +168,10 @@ export function MobileMenuDrawer({
                     </span>
                   )}
                   {translateAllProgress && (
-                    <div className="flex items-center justify-between gap-3 text-[10px] text-muted tabular-nums">
-                      <span>
-                        ⏱ หน้านี้{" "}
+                    <div className="flex items-center justify-between gap-3 text-[11px] text-muted tabular-nums">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" aria-hidden="true" />
+                        หน้านี้{" "}
                         {formatStopwatchTime(
                           translateAllProgress.pageElapsedMs
                         )}
@@ -181,9 +185,10 @@ export function MobileMenuDrawer({
                   <button
                     type="button"
                     onClick={onCancelPrimaryAction}
-                    className="w-full bg-red-500/15 text-red-400 hover:bg-red-500/25 px-4 py-2 rounded-md text-sm font-semibold flex justify-center items-center gap-2 transition-all"
+                    className="w-full bg-red-500/15 text-red-400 hover:bg-red-500/25 px-4 py-2 rounded-md text-sm font-semibold flex justify-center items-center gap-2 transition-colors"
                   >
-                    ⏹ หยุดแปล
+                    <Square className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>หยุดแปล</span>
                   </button>
                 </div>
               ) : (
@@ -249,10 +254,10 @@ export function MobileMenuDrawer({
               )}
             </div>
 
-            {/* ── Section: 🛠️ เครื่องมือ ── */}
+            {/* Section: Tools */}
             <div>
-              <div className="text-[10px] font-bold text-muted uppercase tracking-wider px-1 mb-1.5 flex items-center gap-1.5">
-                🛠️ เครื่องมือ
+              <div className="text-[11px] font-semibold text-muted uppercase tracking-wider px-1 mb-1.5">
+                เครื่องมือ
               </div>
               <div className="flex flex-col gap-1.5">
                 <button
@@ -308,10 +313,10 @@ export function MobileMenuDrawer({
               </div>
             </div>
 
-            {/* ── Section: 👁️ การแสดงผล ── */}
+            {/* Section: Display */}
             <div>
-              <div className="text-[10px] font-bold text-muted uppercase tracking-wider px-1 mb-1.5 flex items-center gap-1.5">
-                👁️ การแสดงผล
+              <div className="text-[11px] font-semibold text-muted uppercase tracking-wider px-1 mb-1.5">
+                การแสดงผล
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -381,10 +386,10 @@ export function MobileMenuDrawer({
               </div>
             </div>
 
-            {/* ── Section: ⚙️ ตั้งค่า ── */}
+            {/* Section: Settings */}
             <div>
-              <div className="text-[10px] font-bold text-muted uppercase tracking-wider px-1 mb-1.5 flex items-center gap-1.5">
-                ⚙️ ตั้งค่า
+              <div className="text-[11px] font-semibold text-muted uppercase tracking-wider px-1 mb-1.5">
+                ตั้งค่า
               </div>
               <div className="flex flex-col gap-1.5">
                 <button
@@ -393,9 +398,9 @@ export function MobileMenuDrawer({
                     onToggleNsfwBypassMode();
                     onCloseMobileMenu();
                   }}
-                  className={`w-full p-2.5 rounded-lg text-sm font-medium flex items-center gap-3 transition-all duration-150 border ${
+                  className={`w-full p-2.5 rounded-lg text-sm font-medium flex items-center gap-3 transition-colors duration-150 border ${
                     nsfwBypassMode
-                      ? "text-red-400 bg-red-500/10 border-red-500/20 shadow-[0_0_10px_rgba(239,68,68,0.1)]"
+                      ? "text-red-400 bg-red-500/10 border-red-500/25"
                       : "bg-surface text-foreground border-transparent"
                   }`}
                 >
@@ -422,7 +427,7 @@ export function MobileMenuDrawer({
               </div>
             </div>
 
-            {/* ── Section: ↩️ ย้อนกลับ ── */}
+            {/* Section: History */}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -442,10 +447,10 @@ export function MobileMenuDrawer({
               </button>
             </div>
 
-            {/* ── Section: 📥 ดาวน์โหลด ── */}
-            <div className="bg-surface/50 p-2.5 rounded-lg border border-surface-hover">
-              <div className="text-[10px] font-bold text-muted uppercase tracking-wider px-1 mb-2 flex items-center gap-1.5">
-                📥 ดาวน์โหลด
+            {/* Section: Export */}
+            <div className="bg-surface/50 p-2.5 rounded-lg border border-border">
+              <div className="text-[11px] font-semibold text-muted uppercase tracking-wider px-1 mb-2">
+                ดาวน์โหลด
               </div>
               <button
                 type="button"
