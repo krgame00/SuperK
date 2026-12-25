@@ -158,7 +158,7 @@ export function CleaningToolbar({
                 disabled={isDisabled}
                 className={`${tabBaseClass} ${
                   isSelected
-                    ? "bg-surface-hover text-foreground font-semibold shadow-[inset_0_-2px_0_var(--primary)]"
+                    ? "bg-surface-hover text-foreground font-semibold"
                     : "text-muted hover:text-foreground hover:bg-surface-hover/60"
                 }`}
               >
@@ -178,7 +178,7 @@ export function CleaningToolbar({
             disabled={!hasResult}
             className={`${tabBaseClass} ${
               layer === "mask"
-                ? "bg-surface-hover text-foreground font-semibold shadow-[inset_0_-2px_0_var(--primary)]"
+                ? "bg-surface-hover text-foreground font-semibold"
                 : "text-muted hover:text-foreground hover:bg-surface-hover/60"
             }`}
           >

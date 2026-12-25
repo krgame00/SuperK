@@ -118,6 +118,7 @@ export function WorkspaceCanvasHost({
   onBatchApplyTypography,
   dockedRemnantPanel,
   openRemnantCount = 0,
+  leftPageRail,
 }: WorkspaceCanvasHostProps): ReactElement {
   const [activeStudioTool, setActiveStudioTool] = useState<StudioTool>("select");
   const [isInspectorExpanded, setIsInspectorExpanded] = useState(false);
@@ -280,14 +281,17 @@ export function WorkspaceCanvasHost({
 
       {pages.length > 0 ? (
         <div
-          className={`w-full flex-1 min-h-0 flex flex-col items-center relative overflow-hidden ${
+          className={`w-full flex-1 min-h-0 flex relative overflow-hidden ${
             isFocusMode
               ? "p-0"
               : isThumbnailsCollapsed
-                ? "px-1 pb-9"
-                : "px-1 pb-29 sm:pb-31"
+                ? "px-1 pb-9 lg:px-0 lg:pb-0"
+                : "px-1 pb-29 sm:pb-31 lg:px-0 lg:pb-0"
           }`}
         >
+          {leftPageRail}
+          {/* Center Studio Column: Top Controls + Full-Height Canvas */}
+          <div className="flex-1 min-w-0 h-full flex flex-col items-center relative overflow-hidden">
           <CanvasTopControlsBar
             isFocusMode={isFocusMode}
             isFocusToolbarVisible={isFocusToolbarVisible}
@@ -320,11 +324,9 @@ export function WorkspaceCanvasHost({
             activePage={activePage}
           />
 
-          {/* 2-Column Studio Stage: Canvas (flex-1) + Docked Right Studio Pane */}
-          <div className="flex-1 min-h-0 w-full h-full flex overflow-hidden">
-          <div className="flex-1 min-w-0 h-full relative flex justify-center items-center overflow-hidden">
+          <div className="flex-1 min-w-0 w-full h-full relative flex justify-center items-center overflow-hidden">
             {onOpenFindReplace && onOpenShortcuts && !isFocusMode && (
-              <div className="fixed left-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex flex-col gap-2">
+              <div className="absolute left-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex flex-col gap-2">
                 <StudioToolbar
                   activeTool={activeStudioTool}
                   onSelectTool={setActiveStudioTool}
@@ -517,6 +519,7 @@ export function WorkspaceCanvasHost({
               hasDockedRightPane={!isFocusMode}
             />
           </div>
+          </div>
           <RightStudioPane
             isOpen={isRightPaneOpen}
             onOpenChange={setIsRightPaneOpen}
@@ -539,7 +542,6 @@ export function WorkspaceCanvasHost({
             inspectorContent={<CanvasStudioInspectorDrawer {...inspectorDrawerProps} mode="docked" isInspectorExpanded={true} />}
             remnantsContent={dockedRemnantPanel}
           />
-          </div>
 
           {/* Hidden container for offscreen rendering */}
           <div

@@ -66,26 +66,26 @@ export function usePageZoom({
     height: containerRef.current?.clientHeight || 1000,
   }));
 
-  // Track container size via ResizeObserver outside of render phase
+  // Track container size via ResizeObserver (+ window resize fallback) outside of render phase
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-
     const updateDimensions = () => {
-      setContainerDimensions({
-        width: container.clientWidth || 800,
-        height: container.clientHeight || 1000,
-      });
+      const nextWidth = container.clientWidth || 800;
+      const nextHeight = container.clientHeight || 1000;
+      setContainerDimensions((prev) =>
+        prev.width === nextWidth && prev.height === nextHeight ? prev : { width: nextWidth, height: nextHeight },
+      );
     };
-
     updateDimensions();
-
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(updateDimensions);
-      observer.observe(container);
-      return () => observer.disconnect();
-    }
-  }, [containerRef]);
+    window.addEventListener("resize", updateDimensions);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateDimensions) : null;
+    observer?.observe(container);
+    return () => {
+      window.removeEventListener("resize", updateDimensions);
+      observer?.disconnect();
+    };
+  }, [containerRef, viewLayout]);
 
   // Compute available dimensions per pane (accounting for 2-column split with p-2 and gap-3)
   const availableDimensions = useMemo(
@@ -119,6 +119,7 @@ export function usePageZoom({
     scale: fitScale,
     pan: fitPan,
   });
+  const [isFitLocked, setIsFitLocked] = useState(true);
 
   const [isPanning, setIsPanning] = useState(false);
   const [isSpacePressed, setIsSpacePressed] = useState(false);
@@ -143,18 +144,10 @@ export function usePageZoom({
   }, []);
 
   // Cleanup inertia and wheel timers on unmount
-  useEffect(() => {
-    return () => {
-      if (inertiaRafRef.current !== null) {
-        cancelAnimationFrame(inertiaRafRef.current);
-      }
-      if (panRafRef.current !== null) {
-        cancelAnimationFrame(panRafRef.current);
-      }
-      if (wheelTimerRef.current) {
-        clearTimeout(wheelTimerRef.current);
-      }
-    };
+  useEffect(() => () => {
+    if (inertiaRafRef.current !== null) cancelAnimationFrame(inertiaRafRef.current);
+    if (panRafRef.current !== null) cancelAnimationFrame(panRafRef.current);
+    if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
   }, []);
 
   // Synchronize state when props change using React's official previous-render state pattern
@@ -163,14 +156,22 @@ export function usePageZoom({
   if (prevFitScale !== fitScale || prevFitPan.x !== fitPan.x || prevFitPan.y !== fitPan.y) {
     setPrevFitScale(fitScale);
     setPrevFitPan(fitPan);
-    if (Math.abs(zoomState.scale - prevFitScale) < 0.01) {
+    if (isFitLocked || Math.abs(zoomState.scale - prevFitScale) < 0.02) {
       setZoomState({ scale: fitScale, pan: fitPan });
+    } else {
+      const nextPan = clampZoomPan(
+        zoomState.pan, zoomState.scale, containerRef.current, imageNaturalWidth, imageNaturalHeight, isSplitView,
+      );
+      if (nextPan.x !== zoomState.pan.x || nextPan.y !== zoomState.pan.y) {
+        setZoomState((prev) => ({ ...prev, pan: nextPan }));
+      }
     }
   }
 
   const [prevPage, setPrevPage] = useState(currentPage);
   if (prevPage !== currentPage) {
     setPrevPage(currentPage);
+    setIsFitLocked(true);
     setZoomState({ scale: fitScale, pan: fitPan });
   }
 
@@ -178,6 +179,7 @@ export function usePageZoom({
   if (prevLayout !== viewLayout) {
     setPrevLayout(viewLayout);
     if (viewLayout !== "scroll") {
+      setIsFitLocked(true);
       setZoomState({ scale: fitScale, pan: fitPan });
     }
   }
@@ -185,6 +187,7 @@ export function usePageZoom({
   const [prevSplitView, setPrevSplitView] = useState(isSplitView);
   if (prevSplitView !== isSplitView) {
     setPrevSplitView(isSplitView);
+    setIsFitLocked(true);
     setZoomState({ scale: fitScale, pan: fitPan });
   }
 
@@ -206,6 +209,7 @@ export function usePageZoom({
     (targetScale: number, focalPoint?: { x: number; y: number }) => {
       stopInertia();
       const clampedTarget = clampZoomScale(targetScale, fitScale);
+      setIsFitLocked(Math.abs(clampedTarget - fitScale) < 0.01);
       setZoomState((prev) =>
         computeFocalZoomState(
           prev,
@@ -224,6 +228,7 @@ export function usePageZoom({
   const zoomIn = useCallback(
     (focalPoint?: { x: number; y: number }) => {
       stopInertia();
+      setIsFitLocked(false);
       setZoomState((prev) => {
         const nextPreset = ZOOM_PRESETS.find((p) => p > prev.scale + 0.05);
         const clampedTarget = clampZoomScale(nextPreset ?? prev.scale * 1.25, fitScale);
@@ -244,6 +249,7 @@ export function usePageZoom({
   const zoomOut = useCallback(
     (focalPoint?: { x: number; y: number }) => {
       stopInertia();
+      setIsFitLocked(false);
       setZoomState((prev) => {
         const prevPreset = [...ZOOM_PRESETS].reverse().find((p) => p < prev.scale - 0.05);
         const clampedTarget = clampZoomScale(prevPreset ?? prev.scale / 1.25, fitScale);
@@ -263,6 +269,7 @@ export function usePageZoom({
 
   const resetToFit = useCallback(() => {
     stopInertia();
+    setIsFitLocked(true);
     setZoomState({ scale: fitScale, pan: fitPan });
   }, [fitScale, fitPan, stopInertia]);
 

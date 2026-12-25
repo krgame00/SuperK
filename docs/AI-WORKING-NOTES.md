@@ -1,5 +1,37 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Left Vertical Page Filmstrip Rail (Full-Height Desktop Canvas & Responsive Bottom Strip) — 2026-12-26
+
+### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-fix-root-causes`, `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes & Implementation:
+   - Documented approved Option 1 design in `docs/superpowers/specs/2026-12-26-left-page-filmstrip-design.md`.
+   - **Single-Instance Responsive `PageFilmstrip` (`PageFilmstrip.tsx`, `PageFilmstripItem.tsx`)**:
+     - Added `layout?: "bottom" | "left-rail" | "responsive"` (default `"bottom"` for standalone compatibility; `src/app/page.tsx` uses `"responsive"`).
+     - Extracted thumbnail card/badge/delete rendering into `components/workspace/PageFilmstripItem.tsx` so all source files stay comfortably under the 600-line guard.
+     - On desktop (`lg+`), docks on the far left edge (`w-[104px]` expanded, `w-10` collapsed, `w-0 opacity-0 pointer-events-none` in Focus Mode) with full workspace height (`h-full`), stacked header (`1 / N`, collapse button, `พร้อม X/Y`, `ภาพซ้ำ N`), vertical scrollable thumbnails, and bottom-pinned `เพิ่ม` / `ล้าง` footer.
+     - Uses `clientY` vertical drag-and-drop reorder (with top/bottom drop bar) and native vertical scrolling when vertical, while keeping `clientX` drag reorder and wheel-to-horizontal scrolling in bottom mode (`< lg`).
+     - Auto-scrolls the active thumbnail into view on `currentPage` change and removes `backdrop-blur-md` to match `DESIGN.md`.
+   - **3-Column Desktop Studio Stage & Full-Height Bottom Clearance (`WorkspaceCanvasHost.tsx`, `WorkspaceBottomStripHost.tsx`, `src/app/page.tsx`, `canvas/types.ts`, `PageZoomToolbar.tsx`, `CanvasTopControlsBar.tsx`, `CanvasFocusAndStatusBar.tsx`, `KeyboardShortcutsDialog.tsx`, `FindReplaceDialog.tsx`)**:
+     - Mounted the single responsive `PageFilmstrip` inside `WorkspaceCanvasHost`'s 3-column desktop stage (`leftPageRail` slot) and passed `suppressFilmstrip` to `WorkspaceBottomStripHost` (zero duplicate IDs, upload inputs, or thumbnail decodes).
+     - Removed desktop bottom padding (`lg:px-0 lg:pb-0`) while keeping mobile bottom padding (`pb-9` / `pb-29 sm:pb-31`), shifted desktop bottom chrome (`PageZoomToolbar` `lg:bottom-3`/`lg:bottom-4`, bottom-docked `CanvasTopControlsBar` `lg:bottom-3`, status pill `lg:bottom-4`), anchored `StudioToolbar` (`absolute left-3`) inside the center canvas column, and shifted left-anchored dialogs (`KeyboardShortcutsDialog`, `FindReplaceDialog`) to `lg:left-48` to clear both the left rail and `StudioToolbar`.
+   - **Viewport Resize Fit-Lock Fix (`hooks/usePageZoom.ts`)**:
+     - Live browser QA uncovered that resizing across viewports could detach `zoomState` from `fitScale`/`fitPan` when `|zoomState.scale - prevFitScale|` exceeded `0.01` despite `isFit` (`< 0.02`) being true, leaving the page off-center behind `RightStudioPane` or past the right edge on mobile.
+     - Added explicit `isFitLocked` state, `window` resize fallback + `viewLayout` dependency on the `ResizeObserver` effect, and pan re-clamping for zoomed states.
+   - **Flat Active Segmented Controls (`DesktopUtilitiesGroup.tsx`, `CleaningToolbar.tsx`)**:
+     - Removed `shadow-[inset_0_-2px_0_var(--primary)]` bottom inset bar from active layer and view-mode segmented buttons per user preference and `DESIGN.md` flat dark surface styling.
+   - Added unit and E2E tests in `tests/workflow/PageFilmstrip.test.tsx`, `tests/workspace/WorkspaceCanvasHost.test.tsx`, `tests/workspace/WorkspaceBottomStripHost.test.tsx`, `tests/workspace/usePageZoom.test.ts`, and `e2e/workspace.spec.mjs` (Test 5).
+
+2) Verification Evidence:
+   - Full-repo `vitest run --maxWorkers=4`: **331 passed | 1 skipped (332), 2,692 passed | 3 skipped (2,695), 0 failed**; post-`usePageZoom`-fix rerun (8 suites incl. `usePageZoom`, `PageFilmstrip`, `WorkspaceCanvasHost`, `WorkspaceBottomStripHost`, `PageZoomToolbar`, `WorkflowMessageNotification`, `WorkspaceToolbarDocking`): **8/8 files, 54/54 tests passed**.
+   - `npm run test:e2e` (`e2e/workspace.spec.mjs` against isolated `next dev` on port `3099`, both `laptop-lg-1024` and `desktop-xl-1440`): **10/10 passed (6.3s)**, including Test 5 verifying left-rail geometry, full-height bottom clearance, collapse width/toolbar shift, and zero overlap.
+   - `npm run typecheck` (`tsc --noEmit`): 0 errors.
+   - `npm run lint` (`eslint`): 0 errors, 0 warnings.
+   - `node scripts/check-file-size.mjs`: `420 files checked (< 600 lines)`.
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 374 files — No circular dependency found!`.
+   - `npm run build`: Next.js 16.5.2 Turbopack production build succeeded (5.2s compile, 6.4s TS, 22/22 static pages) and synced `.next/standalone` assets and env cleanly.
+   - Live browser visual QA on `http://127.0.0.1:3099` with `public/demo/page.png`: 0 console/page errors; verified `1440x900` (expanded `104px` + collapsed `40px` left rail), `1024x768`, and `390x844` mobile bottom-strip fallback.
+
 ## Workspace UX/UI Reorganization (3-Group Header, Unified Run & Export Menus, Slim Canvas Bar) — 2026-12-22
 
 ### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-fix-root-causes`, `principle-laziness-protocol`, `principle-prove-it-works`)

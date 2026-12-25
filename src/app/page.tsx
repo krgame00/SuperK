@@ -2,6 +2,7 @@
 
 import { Toaster } from "react-hot-toast";
 import { RemnantReviewPanel } from "@/components/cleaning/RemnantReviewPanel";
+import { PageFilmstrip } from "@/components/workspace/PageFilmstrip";
 import { WorkspaceHeaderHost } from "@/components/workspace/WorkspaceHeaderHost";
 import { WorkspaceCanvasHost } from "@/components/workspace/WorkspaceCanvasHost";
 import { WorkspaceBottomStripHost } from "@/components/workspace/WorkspaceBottomStripHost";
@@ -83,6 +84,28 @@ export default function WorkspacePage() {
     />
   );
 
+  const leftPageRail = (
+    <PageFilmstrip
+      layout="responsive"
+      pages={bottomStripProps.pages}
+      currentPage={bottomStripProps.currentPage}
+      onSelectPage={bottomStripProps.onSelectPage}
+      onDeletePage={bottomStripProps.onDeletePage}
+      onReorderPages={bottomStripProps.onReorderPages}
+      onAddImages={bottomStripProps.onAddImages}
+      onClearAll={bottomStripProps.onClearAll}
+      isCollapsed={bottomStripProps.isThumbnailsCollapsed}
+      onToggleCollapse={bottomStripProps.onToggleCollapse}
+      isFocusMode={bottomStripProps.isFocusMode}
+      pageTranslationFailures={bottomStripProps.pageTranslationFailures}
+      pageTranslationSuccesses={bottomStripProps.pageTranslationSuccesses}
+      duplicateInfoByIndex={bottomStripProps.duplicateInfoByIndex}
+      onOpenDuplicateModal={bottomStripProps.onOpenDuplicateModal}
+      readinessSummary={bottomStripProps.readinessSummary}
+      onOpenReadinessModal={bottomStripProps.onOpenReadinessModal}
+    />
+  );
+
   return (
     <div
       className="min-h-dvh bg-background text-foreground flex flex-col font-sans"
@@ -125,14 +148,16 @@ export default function WorkspacePage() {
       {/* Main Workspace */}
       <WorkspaceCanvasHost
         {...canvasProps}
+        leftPageRail={leftPageRail}
         dockedRemnantPanel={dockedRemnantPanel}
         openRemnantCount={openRemnantCount}
       />
 
-      {/* Bottom Thumbnail Strip (floating RemnantReviewPanel suppressed on desktop lg+) */}
+      {/* Modals & Mobile Remnant Panel (PageFilmstrip mounted responsively inside WorkspaceCanvasHost) */}
       <WorkspaceBottomStripHost
         {...bottomStripProps}
         suppressFloatingRemnantPanel
+        suppressFilmstrip
       />
 
       {/* Modals & Dialogs */}

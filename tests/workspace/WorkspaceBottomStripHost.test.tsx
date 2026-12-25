@@ -129,4 +129,12 @@ describe("WorkspaceBottomStripHost", () => {
       props.currentCleaningResult?.regions[0],
     );
   });
+
+  it("suppresses PageFilmstrip when mounted responsively inside WorkspaceCanvasHost", () => {
+    const props = createDefaultProps();
+    render(<WorkspaceBottomStripHost {...props} suppressFilmstrip />);
+
+    expect(screen.queryByTestId("mock-page-filmstrip")).not.toBeInTheDocument();
+    expect(screen.getByTestId("mock-remnant-review-panel")).toBeInTheDocument();
+  });
 });

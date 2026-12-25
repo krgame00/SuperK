@@ -207,4 +207,22 @@ describe("WorkspaceCanvasHost", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu", { name: "เมนูตัวเลือกจัดระเบียบบับเบิล" })).not.toBeInTheDocument();
   });
+
+  it("mounts leftPageRail in the 3-column desktop stage, clears desktop bottom padding, and anchors StudioToolbar inside the canvas", () => {
+    const props = createDefaultProps();
+    props.pages = [{ url: "blob:page1", name: "01.png" }];
+    props.onOpenFindReplace = vi.fn();
+    props.onOpenShortcuts = vi.fn();
+    props.leftPageRail = <nav data-testid="mock-left-page-rail">Left Rail</nav>;
+
+    render(<WorkspaceCanvasHost {...props} />);
+
+    const rail = screen.getByTestId("mock-left-page-rail");
+    expect(rail).toBeInTheDocument();
+    expect(rail.parentElement?.className).toContain("lg:pb-0");
+
+    const toolbar = screen.getByRole("toolbar", { name: "แถบเครื่องมือสตูดิโอ" });
+    expect(toolbar.parentElement?.className).toContain("absolute");
+    expect(toolbar.parentElement?.className).not.toContain("fixed");
+  });
 });

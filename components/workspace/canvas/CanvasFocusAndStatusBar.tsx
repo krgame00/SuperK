@@ -90,8 +90,8 @@ export function CanvasFocusAndStatusBar({
               ? "bottom-5 sm:bottom-6 slide-in-from-bottom-2"
               : toolbarPosition === "top"
                 ? isThumbnailsCollapsed
-                  ? "bottom-12 sm:bottom-12 slide-in-from-bottom-2"
-                  : "bottom-32 sm:bottom-34 slide-in-from-bottom-2"
+                  ? "bottom-12 sm:bottom-12 lg:bottom-4 slide-in-from-bottom-2"
+                  : "bottom-32 sm:bottom-34 lg:bottom-4 slide-in-from-bottom-2"
                 : "top-16 sm:top-18 slide-in-from-top-2"
           }`}
           title="คลิกเพื่อปิดการแจ้งเตือน"

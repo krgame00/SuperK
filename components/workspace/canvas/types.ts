@@ -132,4 +132,6 @@ export interface WorkspaceCanvasHostProps {
   /** Optional docked RemnantReviewPanel node rendered inside the unified RightStudioPane on desktop. */
   dockedRemnantPanel?: React.ReactNode;
   openRemnantCount?: number;
+  /** Optional responsive PageFilmstrip rendered as a left vertical rail on desktop lg+ (bottom strip on <lg). */
+  leftPageRail?: React.ReactNode;
 }

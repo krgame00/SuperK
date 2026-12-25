@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
 import { PageFilmstrip } from "@/components/workspace/PageFilmstrip";
@@ -64,5 +64,138 @@ describe("PageFilmstrip", () => {
     fireEvent.wheel(filmstrip!, { deltaY: 120 });
 
     expect(filmstrip!.scrollLeft).toBe(120);
+  });
+
+  test("renders as a collapsible vertical left rail with native vertical scrolling and clientY drag reorder", () => {
+    const onReorderPages = vi.fn();
+    const onSelectPage = vi.fn();
+    const pages = [
+      { url: "/page-1.png", name: "Page 1" },
+      { url: "/page-2.png", name: "Page 2" },
+      { url: "/page-3.png", name: "Page 3" },
+    ];
+
+    const { rerender } = render(
+      <PageFilmstrip
+        layout="left-rail"
+        pages={pages}
+        currentPage={0}
+        onSelectPage={onSelectPage}
+        onDeletePage={vi.fn()}
+        onReorderPages={onReorderPages}
+        onAddImages={vi.fn()}
+        onClearAll={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+      />,
+    );
+
+    const nav = screen.getByRole("region", {
+      name: "รายการหน้ามังงะและเครื่องมือจัดการหน้า",
+    });
+    expect(nav).toHaveClass("w-[104px]", "border-r", "h-full");
+
+    const scroller = document.querySelector<HTMLDivElement>("#page-filmstrip");
+    expect(scroller).toHaveClass("flex-col", "overflow-y-auto");
+
+    // Vertical layout must not hijack vertical wheel events into horizontal scrollLeft
+    Object.defineProperties(scroller!, {
+      clientWidth: { configurable: true, value: 104 },
+      scrollWidth: { configurable: true, value: 400 },
+    });
+    fireEvent.wheel(scroller!, { deltaY: 120 });
+    expect(scroller!.scrollLeft).toBe(0);
+
+    // Drag page 1 onto the bottom half of page 2 using clientY
+    const page1Btn = screen.getByRole("button", { name: /หน้า 1 จาก 3/ });
+    const page2Btn = screen.getByRole("button", { name: /หน้า 2 จาก 3/ });
+    page2Btn.getBoundingClientRect = () =>
+      ({
+        top: 100,
+        bottom: 200,
+        left: 0,
+        right: 90,
+        width: 90,
+        height: 100,
+        x: 0,
+        y: 100,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    fireEvent.dragStart(page1Btn, { dataTransfer: { effectAllowed: "" } });
+    const dragOverEvent = createEvent.dragOver(page2Btn);
+    Object.defineProperty(dragOverEvent, "clientY", { value: 180 });
+    Object.defineProperty(dragOverEvent, "clientX", { value: 10 });
+    fireEvent(page2Btn, dragOverEvent);
+    fireEvent.drop(page2Btn);
+
+    expect(onReorderPages).toHaveBeenCalledWith([pages[1], pages[0], pages[2]]);
+    expect(onSelectPage).toHaveBeenCalledWith(1);
+
+    // Collapsed left rail shrinks to w-10 and Focus Mode collapses to w-0
+    rerender(
+      <PageFilmstrip
+        layout="left-rail"
+        pages={pages}
+        currentPage={0}
+        onSelectPage={onSelectPage}
+        onDeletePage={vi.fn()}
+        onReorderPages={onReorderPages}
+        onAddImages={vi.fn()}
+        onClearAll={vi.fn()}
+        isCollapsed={true}
+        onToggleCollapse={vi.fn()}
+      />,
+    );
+    expect(nav).toHaveClass("w-10");
+
+    rerender(
+      <PageFilmstrip
+        layout="left-rail"
+        pages={pages}
+        currentPage={0}
+        onSelectPage={onSelectPage}
+        onDeletePage={vi.fn()}
+        onReorderPages={onReorderPages}
+        onAddImages={vi.fn()}
+        onClearAll={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        isFocusMode={true}
+      />,
+    );
+    expect(nav).toHaveClass("w-0", "opacity-0", "pointer-events-none");
+  });
+
+  test("responsive layout docks left on lg+ with a single file upload input", () => {
+    render(
+      <PageFilmstrip
+        layout="responsive"
+        pages={[
+          { url: "/page-1.png", name: "Page 1" },
+          { url: "/page-2.png", name: "Page 2" },
+        ]}
+        currentPage={0}
+        onSelectPage={vi.fn()}
+        onDeletePage={vi.fn()}
+        onReorderPages={vi.fn()}
+        onAddImages={vi.fn()}
+        onClearAll={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+      />,
+    );
+
+    const nav = screen.getByRole("region", {
+      name: "รายการหน้ามังงะและเครื่องมือจัดการหน้า",
+    });
+    expect(nav).toHaveClass("lg:static", "lg:w-[104px]", "lg:border-r");
+    expect(document.querySelector("#page-filmstrip")).toHaveClass(
+      "lg:flex-col",
+      "lg:overflow-y-auto",
+    );
+    expect(
+      document.querySelectorAll('input[aria-label="เลือกไฟล์มังงะเพื่อเพิ่ม"]'),
+    ).toHaveLength(1);
   });
 });

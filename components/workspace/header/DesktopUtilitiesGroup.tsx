@@ -96,7 +96,7 @@ export function DesktopUtilitiesGroup({
               onClick={() => handleSelectLayer(item)}
               className={`h-6.5 rounded-md px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer select-none whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-35 ${
                 isSelected
-                  ? "bg-surface-hover text-foreground font-semibold shadow-[inset_0_-2px_0_var(--primary)]"
+                  ? "bg-surface-hover text-foreground font-semibold"
                   : "text-muted hover:text-foreground hover:bg-surface-hover/60"
               }`}
             >
@@ -123,7 +123,7 @@ export function DesktopUtilitiesGroup({
           title="โหมดทีละหน้า"
           className={`h-6.5 w-7 rounded-md flex items-center justify-center transition-colors duration-150 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
             viewLayout === "single"
-              ? "bg-surface-hover text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
+              ? "bg-surface-hover text-foreground"
               : "text-muted hover:text-foreground hover:bg-surface-hover/60"
           }`}
         >
@@ -141,7 +141,7 @@ export function DesktopUtilitiesGroup({
           title="โหมดเลื่อนอ่าน"
           className={`h-6.5 w-7 rounded-md flex items-center justify-center transition-colors duration-150 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
             viewLayout === "scroll"
-              ? "bg-surface-hover text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
+              ? "bg-surface-hover text-foreground"
               : "text-muted hover:text-foreground hover:bg-surface-hover/60"
           }`}
         >
@@ -168,7 +168,7 @@ export function DesktopUtilitiesGroup({
               }
               className={`h-6.5 w-7 rounded-md flex items-center justify-center transition-colors duration-150 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isSplitView
-                  ? "bg-surface-hover text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
+                  ? "bg-surface-hover text-foreground"
                   : "text-muted hover:text-foreground hover:bg-surface-hover/60"
               }`}
             >

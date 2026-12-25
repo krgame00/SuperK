@@ -640,4 +640,36 @@ describe("usePageZoom", () => {
     expect(result.current.scale).toBeCloseTo(0.125, 4);
     expect(result.current.isFit).toBe(true);
   });
+
+  test("stays fit and re-centers pan when the canvas container resizes across breakpoints", () => {
+    const container = createMockContainer(988, 810);
+    const containerRef = { current: container };
+
+    const { result } = renderHook(() =>
+      usePageZoom({
+        currentPage: 0,
+        workspaceLayer: "original",
+        viewLayout: "single",
+        containerRef,
+        imageNaturalWidth: 1280,
+        imageNaturalHeight: 1811,
+      }),
+    );
+
+    expect(result.current.isFit).toBe(true);
+    expect(result.current.pan.x).toBeCloseTo((988 - 1280 * (810 / 1811)) / 2, 1);
+
+    // Simulate resizing to mobile (382x560): width-constrained fit must re-center to x=0
+    Object.defineProperty(container, "clientWidth", { value: 382, configurable: true });
+    Object.defineProperty(container, "clientHeight", { value: 560, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    const expectedMobileScale = 382 / 1280;
+    expect(result.current.isFit).toBe(true);
+    expect(result.current.scale).toBeCloseTo(expectedMobileScale, 4);
+    expect(result.current.pan.x).toBeCloseTo(0, 1);
+    expect(result.current.pan.y).toBeCloseTo((560 - 1811 * expectedMobileScale) / 2, 1);
+  });
 });

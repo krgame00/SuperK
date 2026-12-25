@@ -97,8 +97,8 @@ export function CanvasTopControlsBar({
               isFocusMode
                 ? "bottom-3 sm:bottom-4"
                 : isThumbnailsCollapsed
-                  ? "bottom-12 sm:bottom-12"
-                  : "bottom-32 sm:bottom-34"
+                  ? "bottom-12 sm:bottom-12 lg:bottom-3"
+                  : "bottom-32 sm:bottom-34 lg:bottom-3"
             } left-1/2 -translate-x-1/2`
       } ${
         isFocusMode && !isFocusToolbarVisible

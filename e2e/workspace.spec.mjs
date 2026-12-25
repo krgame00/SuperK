@@ -5,6 +5,11 @@ const TINY_PNG_BUFFER = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC",
   "base64",
 );
+// Distinct 1x1 black PNG so multi-page tests do not trigger DuplicatePagesModal
+const TINY_BLACK_PNG_BUFFER = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+  "base64",
+);
 
 function rectsOverlap(a, b) {
   if (!a || !b) return false;
@@ -103,5 +108,51 @@ test.describe("SuperK Workspace Real-Browser UI & Layout Invariants", () => {
     expect(zoomBox).not.toBeNull();
     expect(exportBox).not.toBeNull();
     expect(rectsOverlap(zoomBox, exportBox)).toBe(false);
+  });
+
+  test("5. desktop docks PageFilmstrip as a full-height left vertical rail clear of StudioToolbar", async ({ page }) => {
+    await page.goto("/");
+    const fileInput = page.locator('input[type="file"]').first();
+    await fileInput.setInputFiles([
+      { name: "e2e-left-01.png", mimeType: "image/png", buffer: TINY_PNG_BUFFER },
+      { name: "e2e-left-02.png", mimeType: "image/png", buffer: TINY_BLACK_PNG_BUFFER },
+    ]);
+
+    await expect(page.locator("#pageContainer img")).toBeVisible();
+
+    const rail = page.getByRole("region", { name: "รายการหน้ามังงะและเครื่องมือจัดการหน้า" });
+    const studioToolbar = page.getByLabel("แถบเครื่องมือสตูดิโอ");
+    await expect(rail).toBeVisible();
+    await expect(studioToolbar).toBeVisible();
+
+    const viewport = page.viewportSize();
+    const railBox = await rail.boundingBox();
+    const toolbarBox = await studioToolbar.boundingBox();
+    expect(railBox).not.toBeNull();
+    expect(toolbarBox).not.toBeNull();
+
+    // Left-edge vertical rail extending full workspace height to bottom edge
+    expect(railBox.x).toBeLessThan(4);
+    expect(railBox.height).toBeGreaterThan(railBox.width * 3);
+    expect(railBox.y + railBox.height).toBeGreaterThanOrEqual(viewport.height - 2);
+
+    // StudioToolbar sits cleanly to the right of the left rail with zero overlap
+    expect(toolbarBox.x).toBeGreaterThanOrEqual(railBox.x + railBox.width - 1);
+    expect(rectsOverlap(railBox, toolbarBox)).toBe(false);
+
+    // Zoom toolbar sits right near the bottom edge (no bottom filmstrip eating height)
+    const zoomToolbar = page.getByRole("toolbar", { name: "เครื่องมือซูมและย่อขยายภาพ" });
+    const zoomBox = await zoomToolbar.boundingBox();
+    expect(zoomBox).not.toBeNull();
+    expect(zoomBox.y + zoomBox.height).toBeGreaterThanOrEqual(viewport.height - 40);
+
+    // Collapsing the left rail narrows it and shifts StudioToolbar left cleanly
+    await page.getByRole("button", { name: "ซ่อนแถบหน้าตัวอย่าง" }).click();
+    await page.waitForTimeout(200);
+    const collapsedRailBox = await rail.boundingBox();
+    const shiftedToolbarBox = await studioToolbar.boundingBox();
+    expect(collapsedRailBox.width).toBeLessThan(railBox.width - 40);
+    expect(shiftedToolbarBox.x).toBeLessThan(toolbarBox.x - 40);
+    expect(rectsOverlap(collapsedRailBox, shiftedToolbarBox)).toBe(false);
   });
 });

@@ -81,6 +81,8 @@ export interface WorkspaceBottomStripHostProps {
   onCloseReadinessModal?: () => void;
   /** Hide desktop floating RemnantReviewPanel when it is docked inside RightStudioPane. */
   suppressFloatingRemnantPanel?: boolean;
+  /** Suppress rendering PageFilmstrip here when mounted as a responsive left rail inside WorkspaceCanvasHost. */
+  suppressFilmstrip?: boolean;
 }
 
 export function WorkspaceBottomStripHost({
@@ -125,30 +127,32 @@ export function WorkspaceBottomStripHost({
   onOpenReadinessModal,
   onCloseReadinessModal,
   suppressFloatingRemnantPanel = false,
+  suppressFilmstrip = false,
 }: WorkspaceBottomStripHostProps): ReactElement {
   const activePage = pages[currentPage];
 
   return (
     <>
-      {/* Bottom Thumbnail Strip */}
-      <PageFilmstrip
-        pages={pages}
-        currentPage={currentPage}
-        onSelectPage={onSelectPage}
-        onDeletePage={onDeletePage}
-        onReorderPages={onReorderPages}
-        onAddImages={onAddImages}
-        onClearAll={onClearAll}
-        isCollapsed={isThumbnailsCollapsed}
-        onToggleCollapse={onToggleCollapse}
-        isFocusMode={isFocusMode}
-        pageTranslationFailures={pageTranslationFailures}
-        pageTranslationSuccesses={pageTranslationSuccesses}
-        duplicateInfoByIndex={duplicateInfoByIndex}
-        onOpenDuplicateModal={onOpenDuplicateModal}
-        readinessSummary={readinessSummary}
-        onOpenReadinessModal={onOpenReadinessModal}
-      />
+      {!suppressFilmstrip && (
+        <PageFilmstrip
+          pages={pages}
+          currentPage={currentPage}
+          onSelectPage={onSelectPage}
+          onDeletePage={onDeletePage}
+          onReorderPages={onReorderPages}
+          onAddImages={onAddImages}
+          onClearAll={onClearAll}
+          isCollapsed={isThumbnailsCollapsed}
+          onToggleCollapse={onToggleCollapse}
+          isFocusMode={isFocusMode}
+          pageTranslationFailures={pageTranslationFailures}
+          pageTranslationSuccesses={pageTranslationSuccesses}
+          duplicateInfoByIndex={duplicateInfoByIndex}
+          onOpenDuplicateModal={onOpenDuplicateModal}
+          readinessSummary={readinessSummary}
+          onOpenReadinessModal={onOpenReadinessModal}
+        />
+      )}
 
       {readinessSummary && onCloseReadinessModal && (
         <BookReadinessSummaryModal

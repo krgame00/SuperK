@@ -5,25 +5,34 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type DragEvent,
   type ReactElement,
   type WheelEvent,
 } from "react";
-import { AlertCircle, Check, ChevronDown, ChevronUp, Circle, ClipboardCheck, Copy, Sparkles, Trash2, Upload } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  ClipboardCheck,
+  Copy,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { generateThumbnail } from "@/lib/thumbnail";
 import type {
   PageTranslationFailure,
   PageTranslationSuccess,
 } from "@/hooks/useTranslation";
 import type { PageDuplicateInfo } from "@/lib/workspace/duplicateImageDetector";
+import type { BookReadinessSummary } from "@/lib/workspace/pageReadiness";
 import {
-  PAGE_READINESS_META,
-  type BookReadinessSummary,
-} from "@/lib/workspace/pageReadiness";
+  PageFilmstripItem,
+  type PageFilmstripLayout,
+  type WorkspacePageItem,
+} from "./PageFilmstripItem";
 
-export interface WorkspacePageItem {
-  url: string;
-  name: string;
-}
+export type { PageFilmstripLayout, WorkspacePageItem };
 
 export interface PageFilmstripProps {
   pages: WorkspacePageItem[];
@@ -36,6 +45,8 @@ export interface PageFilmstripProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isFocusMode?: boolean;
+  /** "bottom" (default horizontal bar), "left-rail" (vertical desktop rail), or "responsive" (bottom <lg, left rail lg+). */
+  layout?: PageFilmstripLayout;
   pageTranslationFailures?: Record<string, PageTranslationFailure>;
   pageTranslationSuccesses?: Record<string, PageTranslationSuccess>;
   duplicateInfoByIndex?: Record<number, PageDuplicateInfo>;
@@ -55,6 +66,7 @@ export function PageFilmstrip({
   isCollapsed,
   onToggleCollapse,
   isFocusMode = false,
+  layout = "bottom",
   pageTranslationFailures,
   pageTranslationSuccesses,
   duplicateInfoByIndex,
@@ -65,15 +77,23 @@ export function PageFilmstrip({
   const thumbnailContainerRef = useRef<HTMLDivElement>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [dragPosition, setDragPosition] = useState<"left" | "right" | null>(
-    null,
-  );
-  // Downscaled thumbnails (~160px) instead of decoding full-res multi-MB
-  // pages for 72px strip items — the big memory sink for long books.
+  const [dragPosition, setDragPosition] = useState<"before" | "after" | null>(null);
+  const [isVerticalDrag, setIsVerticalDrag] = useState(layout === "left-rail");
   const [thumbnailSrcs, setThumbnailSrcs] = useState<Map<string, string>>(
     () => new Map(),
   );
   const thumbnailSrcsRef = useRef(thumbnailSrcs);
+
+  const isVerticalLayoutActive = (): boolean => {
+    if (layout === "left-rail") return true;
+    if (layout === "bottom") return false;
+    if (typeof window !== "undefined") {
+      if (window.matchMedia?.("(min-width: 1024px)").matches) return true;
+      const el = thumbnailContainerRef.current;
+      if (el && window.getComputedStyle?.(el).flexDirection === "column") return true;
+    }
+    return false;
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -94,7 +114,6 @@ export function PageFilmstrip({
       for (const page of pages) {
         if (cancelled) return;
         if (thumbnailSrcsRef.current.has(page.url)) continue;
-        // Resolves with the source URL on failure — graceful fallback.
         const thumb = await generateThumbnail(page.url);
         if (cancelled) return;
         const next = new Map(thumbnailSrcsRef.current);
@@ -109,14 +128,23 @@ export function PageFilmstrip({
     };
   }, [pages]);
 
+  useEffect(() => {
+    const container = thumbnailContainerRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLButtonElement>(
+      `button[data-page-index="${currentPage}"]`,
+    );
+    if (activeEl && typeof activeEl.scrollIntoView === "function") {
+      activeEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [currentPage]);
+
   const handleThumbnailWheel = (event: WheelEvent<HTMLDivElement>): void => {
+    if (isVerticalLayoutActive()) return;
     if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
 
     const container = event.currentTarget;
-    const maxScrollLeft = Math.max(
-      0,
-      container.scrollWidth - container.clientWidth,
-    );
+    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
     const nextScrollLeft = Math.min(
       maxScrollLeft,
       Math.max(0, container.scrollLeft + event.deltaY),
@@ -128,328 +156,379 @@ export function PageFilmstrip({
     }
   };
 
+  const handleItemDragStart = (index: number, e: DragEvent<HTMLButtonElement>): void => {
+    setDragIndex(index);
+    setIsVerticalDrag(isVerticalLayoutActive());
+    e.dataTransfer.effectAllowed = "move";
+    e.stopPropagation();
+  };
+
+  const handleItemDragOver = (index: number, e: DragEvent<HTMLButtonElement>): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    const vertical = isVerticalLayoutActive();
+    setIsVerticalDrag(vertical);
+    setDragOverIndex(index);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const isAfter = vertical
+      ? e.clientY - rect.top > rect.height / 2
+      : e.clientX - rect.left > rect.width / 2;
+    setDragPosition(isAfter ? "after" : "before");
+  };
+
+  const handleItemDragLeave = (): void => {
+    setDragOverIndex(null);
+    setDragPosition(null);
+  };
+
+  const handleItemDrop = (index: number, e: DragEvent<HTMLButtonElement>): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (dragIndex !== null) {
+      const targetIndex = dragPosition === "after" ? index + 1 : index;
+      if (dragIndex !== targetIndex && dragIndex !== targetIndex - 1) {
+        const updated = [...pages];
+        const [moved] = updated.splice(dragIndex, 1);
+        const finalIndex = dragIndex < targetIndex ? targetIndex - 1 : targetIndex;
+        updated.splice(finalIndex, 0, moved);
+        onReorderPages(updated);
+        if (currentPage === dragIndex) {
+          onSelectPage(finalIndex);
+        } else if (dragIndex < currentPage && finalIndex >= currentPage) {
+          onSelectPage(currentPage - 1);
+        } else if (dragIndex > currentPage && finalIndex <= currentPage) {
+          onSelectPage(currentPage + 1);
+        }
+      }
+    }
+    setDragIndex(null);
+    setDragOverIndex(null);
+    setDragPosition(null);
+  };
+
+  const handleItemDragEnd = (): void => {
+    setDragIndex(null);
+    setDragOverIndex(null);
+    setDragPosition(null);
+  };
+
   if (pages.length === 0) return null;
+
+  const isLeftRail = layout === "left-rail";
+  const isResponsive = layout === "responsive";
+  const duplicateCount = duplicateInfoByIndex
+    ? Object.values(duplicateInfoByIndex).filter((d) => !d.isCanonical).length
+    : 0;
+  const hasDuplicates =
+    Boolean(duplicateInfoByIndex) && Object.keys(duplicateInfoByIndex ?? {}).length > 0;
+
+  const navClass = isLeftRail
+    ? `relative z-20 flex h-full min-h-0 min-w-0 shrink-0 flex-col border-r border-border bg-background transition-[width,opacity] duration-150 ease-out ${
+        isFocusMode
+          ? "w-0 overflow-hidden border-r-0 opacity-0 pointer-events-none"
+          : isCollapsed
+            ? "w-10 items-center"
+            : "w-[104px] items-stretch"
+      }`
+    : isResponsive
+      ? `fixed right-0 bottom-0 left-0 z-30 flex min-w-0 flex-col items-center border-t border-border bg-background transition-all duration-150 ease-out lg:static lg:inset-auto lg:z-20 lg:h-full lg:min-h-0 lg:shrink-0 lg:border-t-0 lg:border-r lg:border-border lg:bg-background lg:translate-y-0 ${
+          isFocusMode
+            ? "translate-y-[150%] opacity-0 pointer-events-none lg:w-0 lg:overflow-hidden lg:border-r-0 lg:opacity-0 lg:pointer-events-none"
+            : isCollapsed
+              ? "translate-y-[calc(100%_-_2.25rem)] lg:w-10 lg:items-center"
+              : "translate-y-0 lg:w-[104px] lg:items-stretch"
+        }`
+      : `fixed right-0 bottom-0 left-0 z-30 flex min-w-0 flex-col items-center border-t border-border bg-background transition-all duration-150 ease-out ${
+          isFocusMode
+            ? "translate-y-[150%] opacity-0 pointer-events-none"
+            : isCollapsed
+              ? "translate-y-[calc(100%_-_2.25rem)]"
+              : "translate-y-0"
+        }`;
+
+  const headerClass = isLeftRail
+    ? isCollapsed
+      ? "flex h-full w-full shrink-0 flex-col items-center justify-start gap-2.5 bg-surface px-1 py-2.5"
+      : "grid w-full shrink-0 grid-cols-[1fr_auto] items-center gap-x-1 gap-y-1.5 border-b border-border/80 bg-surface px-2 py-2"
+    : isResponsive
+      ? isCollapsed
+        ? "flex h-9 w-full shrink-0 items-center gap-2 border-b border-border/60 px-3 sm:px-4 lg:h-full lg:flex-col lg:items-center lg:justify-start lg:gap-2.5 lg:border-b-0 lg:bg-surface lg:px-1 lg:py-2.5"
+        : "flex h-9 w-full shrink-0 items-center gap-2 border-b border-border/60 px-3 sm:px-4 lg:grid lg:h-auto lg:grid-cols-[1fr_auto] lg:items-center lg:gap-x-1 lg:gap-y-1.5 lg:border-b lg:border-border/80 lg:bg-surface lg:px-2 lg:py-2"
+      : "flex h-9 w-full shrink-0 items-center gap-2 border-b border-border/60 px-3 sm:px-4";
+
+  const bodyWrapperClass = isLeftRail
+    ? isCollapsed
+      ? "hidden"
+      : "flex flex-1 min-h-0 w-full flex-col items-stretch"
+    : isResponsive
+      ? isCollapsed
+        ? "flex h-24 w-full min-w-0 items-center sm:h-28 lg:hidden"
+        : "flex h-24 w-full min-w-0 items-center sm:h-28 lg:h-auto lg:flex-1 lg:min-h-0 lg:flex-col lg:items-stretch"
+      : "flex h-24 w-full min-w-0 items-center sm:h-28";
+
+  const scrollerClass = isLeftRail
+    ? "flex flex-1 min-h-0 w-full max-w-full min-w-0 touch-pan-y flex-col items-stretch gap-2 overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 py-2 [scrollbar-width:thin]"
+    : isResponsive
+      ? "flex h-full flex-1 w-full max-w-full min-w-0 touch-pan-x items-center gap-3 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:thin] lg:h-auto lg:min-h-0 lg:touch-pan-y lg:flex-col lg:items-stretch lg:gap-2 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-y-contain lg:px-2 lg:py-2"
+      : "flex h-full flex-1 w-full max-w-full min-w-0 touch-pan-x items-center gap-3 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:thin]";
+
+  const actionsClass = isLeftRail
+    ? "flex w-full shrink-0 flex-col gap-1 border-t border-border/80 bg-surface p-1.5"
+    : isResponsive
+      ? "flex shrink-0 items-center gap-2 border-l border-border/60 px-2.5 lg:w-full lg:flex-col lg:gap-1 lg:border-l-0 lg:border-t lg:border-border/80 lg:bg-surface lg:p-1.5"
+      : "flex shrink-0 items-center gap-2 border-l border-border/60 px-2.5";
 
   return (
     <nav
       role="region"
       aria-label="รายการหน้ามังงะและเครื่องมือจัดการหน้า"
-      className={`fixed right-0 bottom-0 left-0 z-30 flex min-w-0 flex-col items-center border-t border-surface-hover/80 bg-background/95 backdrop-blur-md transition-all duration-200 ease-out ${
-        isFocusMode
-          ? "translate-y-[150%] opacity-0 pointer-events-none"
-          : isCollapsed
-            ? "translate-y-[calc(100%_-_2.25rem)]"
-            : "translate-y-0"
-      }`}
+      data-filmstrip-layout={layout}
+      data-collapsed={isCollapsed ? "true" : "false"}
+      className={navClass}
     >
-      <div className="flex h-9 w-full shrink-0 items-center justify-between border-b border-border/50 px-3 sm:px-4">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium text-muted">
-            หน้า {currentPage + 1} / {pages.length}
+      <div className={headerClass}>
+        <span
+          className={`text-[11px] font-medium text-muted tabular-nums whitespace-nowrap ${
+            isLeftRail
+              ? isCollapsed
+                ? "order-2 [writing-mode:vertical-rl]"
+                : "order-1 font-semibold text-foreground"
+              : isResponsive
+                ? isCollapsed
+                  ? "lg:order-2 lg:[writing-mode:vertical-rl]"
+                  : "lg:order-1 lg:font-semibold lg:text-foreground"
+                : ""
+          }`}
+        >
+          <span className={isLeftRail ? "hidden" : isResponsive ? "lg:hidden" : ""}>
+            หน้า{" "}
           </span>
-          {readinessSummary && readinessSummary.totalPages > 0 && (
-            <button
-              type="button"
-              data-testid="filmstrip-readiness-summary"
-              onClick={onOpenReadinessModal}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-                readinessSummary.counts.ready === readinessSummary.totalPages
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                  : "border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25"
-              }`}
-              title={`พร้อมส่งออก ${readinessSummary.counts.ready}/${readinessSummary.totalPages} หน้า · กดดูสรุปทั้งเล่ม`}
+          {currentPage + 1} / {pages.length}
+        </span>
+
+        {readinessSummary && readinessSummary.totalPages > 0 && (
+          <button
+            type="button"
+            data-testid="filmstrip-readiness-summary"
+            onClick={onOpenReadinessModal}
+            className={`inline-flex items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              readinessSummary.counts.ready === readinessSummary.totalPages
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                : "border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25"
+            } ${
+              isLeftRail
+                ? isCollapsed
+                  ? "order-3 mt-auto h-7 w-7 rounded-md p-0"
+                  : "col-span-2 order-3 w-full rounded-md px-1.5"
+                : isResponsive
+                  ? isCollapsed
+                    ? "lg:order-3 lg:mt-auto lg:h-7 lg:w-7 lg:rounded-md lg:p-0"
+                    : "lg:col-span-2 lg:order-3 lg:w-full lg:rounded-md lg:px-1.5"
+                  : ""
+            }`}
+            title={`พร้อมส่งออก ${readinessSummary.counts.ready}/${readinessSummary.totalPages} หน้า · กดดูสรุปทั้งเล่ม`}
+          >
+            <ClipboardCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span
+              className={
+                isCollapsed
+                  ? isLeftRail
+                    ? "sr-only"
+                    : isResponsive
+                      ? "lg:sr-only"
+                      : ""
+                  : ""
+              }
             >
-              <ClipboardCheck className="h-3 w-3" aria-hidden="true" />
-              <span>
-                พร้อม {readinessSummary.counts.ready}/{readinessSummary.totalPages}
-              </span>
-            </button>
-          )}
-          {duplicateInfoByIndex && Object.keys(duplicateInfoByIndex).length > 0 && (
-            <button
-              type="button"
-              data-testid="filmstrip-duplicate-summary"
-              onClick={onOpenDuplicateModal}
-              className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/25"
-              title="พบภาพซ้ำในเล่ม — กดเพื่อจัดการ"
+              พร้อม {readinessSummary.counts.ready}/{readinessSummary.totalPages}
+            </span>
+          </button>
+        )}
+
+        {hasDuplicates && (
+          <button
+            type="button"
+            data-testid="filmstrip-duplicate-summary"
+            onClick={onOpenDuplicateModal}
+            className={`inline-flex items-center justify-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/25 cursor-pointer ${
+              isLeftRail
+                ? isCollapsed
+                  ? "order-4 h-7 w-7 rounded-md p-0"
+                  : "col-span-2 order-4 w-full rounded-md px-1.5"
+                : isResponsive
+                  ? isCollapsed
+                    ? "lg:order-4 lg:h-7 lg:w-7 lg:rounded-md lg:p-0"
+                    : "lg:col-span-2 lg:order-4 lg:w-full lg:rounded-md lg:px-1.5"
+                  : ""
+            }`}
+            title="พบภาพซ้ำในเล่ม · กดเพื่อจัดการ"
+          >
+            <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span
+              className={
+                isCollapsed
+                  ? isLeftRail
+                    ? "sr-only"
+                    : isResponsive
+                      ? "lg:sr-only"
+                      : ""
+                  : ""
+              }
             >
-              <Copy className="h-3 w-3" aria-hidden="true" />
-              <span>
-                ภาพซ้ำ {Object.values(duplicateInfoByIndex).filter((d) => !d.isCanonical).length} หน้า
+              ภาพซ้ำ {duplicateCount}
+              <span className={isLeftRail ? "hidden" : isResponsive ? "lg:hidden" : ""}>
+                {" "}
+                หน้า
               </span>
-            </button>
-          )}
-        </div>
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           aria-expanded={!isCollapsed}
           aria-controls="page-filmstrip"
-          aria-label={isCollapsed ? `แสดงหน้าตัวอย่าง ทั้งหมด ${pages.length} หน้า` : "ซ่อนแถบหน้าตัวอย่าง"}
+          aria-label={
+            isCollapsed
+              ? `แสดงหน้าตัวอย่าง ทั้งหมด ${pages.length} หน้า`
+              : "ซ่อนแถบหน้าตัวอย่าง"
+          }
           onClick={onToggleCollapse}
-          className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          title={isCollapsed ? "Show Thumbnails" : "Hide Thumbnails"}
+          className={`flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${
+            isLeftRail
+              ? isCollapsed
+                ? "order-1 h-7 w-7 px-0"
+                : "order-2 h-6 w-6 px-0"
+              : isResponsive
+                ? isCollapsed
+                  ? "ml-auto h-7 px-2.5 lg:ml-0 lg:order-1 lg:h-7 lg:w-7 lg:px-0"
+                  : "ml-auto h-7 px-2.5 lg:ml-0 lg:order-2 lg:h-6 lg:w-6 lg:px-0"
+                : "ml-auto h-7 px-2.5"
+          }`}
+          title={isCollapsed ? "แสดงรางหน้าตัวอย่าง" : "ซ่อนรางหน้าตัวอย่าง"}
         >
-          {isCollapsed ? (
+          {isLeftRail ? (
+            isCollapsed ? (
+              <ChevronRight className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+            )
+          ) : isResponsive ? (
+            isCollapsed ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5 text-muted lg:hidden" aria-hidden="true" />
+                <ChevronRight className="hidden h-3.5 w-3.5 text-muted lg:block" aria-hidden="true" />
+                <span className="lg:hidden">แสดงหน้าตัวอย่าง</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5 text-muted lg:hidden" aria-hidden="true" />
+                <ChevronLeft className="hidden h-3.5 w-3.5 text-muted lg:block" aria-hidden="true" />
+                <span className="lg:hidden">ซ่อนหน้าตัวอย่าง</span>
+              </>
+            )
+          ) : isCollapsed ? (
             <>
-              <ChevronUp className="h-3.5 w-3.5 text-muted" />
+              <ChevronUp className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
               <span>แสดงหน้าตัวอย่าง</span>
             </>
           ) : (
             <>
-              <ChevronDown className="h-3.5 w-3.5 text-muted" />
+              <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
               <span>ซ่อนหน้าตัวอย่าง</span>
             </>
           )}
         </button>
       </div>
 
-      <div
-        id="page-filmstrip"
-        ref={thumbnailContainerRef}
-        onWheel={handleThumbnailWheel}
-        className="flex h-24 w-full max-w-full min-w-0 touch-pan-x items-center gap-3 overflow-x-auto overscroll-x-contain px-4 sm:h-28 [scrollbar-width:thin]"
-      >
-        {pages.map((page, i) => {
-          const isSelected = i === currentPage;
-          return (
-            <div
-              key={i}
-              className={`group relative flex flex-col items-center gap-1 flex-shrink-0 ${
-                dragOverIndex === i && dragIndex !== i
-                  ? dragPosition === "left"
-                    ? "before:absolute before:-left-1.5 before:inset-y-1 before:z-20 before:w-0.5 before:rounded-full before:bg-primary"
-                    : "after:absolute after:-right-1.5 after:inset-y-1 after:z-20 after:w-0.5 after:rounded-full after:bg-primary"
-                  : ""
-              }`}
-            >
-              <button
-                type="button"
-                draggable
-                data-page-index={i}
-                aria-label={`หน้า ${i + 1} จาก ${pages.length}: ${page.name}${isSelected ? ", หน้าที่เลือกอยู่" : ""}`}
-                aria-current={isSelected ? "page" : undefined}
-                onFocus={(e) => {
-                  e.currentTarget.scrollIntoView({
-                    behavior: "smooth",
-                    inline: "nearest",
-                    block: "nearest",
-                  });
-                }}
-                onDragStart={(e) => {
-                  setDragIndex(i);
-                  e.dataTransfer.effectAllowed = "move";
-                  e.stopPropagation();
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setDragOverIndex(i);
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setDragPosition(
-                    e.clientX - rect.left > rect.width / 2 ? "right" : "left",
-                  );
-                }}
-                onDragLeave={() => {
-                  setDragOverIndex(null);
-                  setDragPosition(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (dragIndex !== null) {
-                    const targetIndex = dragPosition === "right" ? i + 1 : i;
-
-                    if (dragIndex !== targetIndex && dragIndex !== targetIndex - 1) {
-                      const updated = [...pages];
-                      const [moved] = updated.splice(dragIndex, 1);
-                      const finalIndex =
-                        dragIndex < targetIndex ? targetIndex - 1 : targetIndex;
-                      updated.splice(finalIndex, 0, moved);
-                      onReorderPages(updated);
-                      if (currentPage === dragIndex) {
-                        onSelectPage(finalIndex);
-                      } else if (
-                        dragIndex < currentPage &&
-                        finalIndex >= currentPage
-                      ) {
-                        onSelectPage(currentPage - 1);
-                      } else if (
-                        dragIndex > currentPage &&
-                        finalIndex <= currentPage
-                      ) {
-                        onSelectPage(currentPage + 1);
-                      }
-                    }
-                  }
-                  setDragIndex(null);
-                  setDragOverIndex(null);
-                  setDragPosition(null);
-                }}
-                onDragEnd={() => {
-                  setDragIndex(null);
-                  setDragOverIndex(null);
-                  setDragPosition(null);
-                }}
-                onClick={() => {
-                  onSelectPage(i);
-                }}
-                className={`relative flex-shrink-0 min-w-[48px] sm:min-w-[56px] cursor-grab overflow-hidden rounded-lg border transition-all duration-150 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none ${
-                  isSelected
-                    ? "border-primary ring-2 ring-primary ring-offset-2 ring-offset-background shadow-md opacity-100"
-                    : "border-border opacity-80 hover:opacity-100 hover:border-muted"
-                } ${dragIndex === i ? "scale-90 opacity-30" : ""}`}
-                title={`${page.name} (หน้า ${i + 1}/${pages.length}) — ลากเพื่อสลับหน้า`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={thumbnailSrcs.get(page.url) ?? page.url}
-                  alt={`หน้า ${i + 1}: ${page.name}`}
-                  loading="lazy"
-                  decoding="async"
-                  className="pointer-events-none h-14 w-auto object-cover sm:h-[72px]"
-                />
-
-                {/* Selected Checkmark Badge (Non-color reliant state) */}
-                {isSelected && (
-                  <span
-                    className="absolute top-1 left-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-content shadow-xs"
-                    aria-hidden="true"
-                  >
-                    <Check className="h-3 w-3 stroke-[3]" />
-                  </span>
-                )}
-
-                {/* Per-page Readiness Status Badge (4-level derived status) */}
-                {readinessSummary?.byIndex[i] && !pageTranslationFailures?.[page.url] && (() => {
-                  const readiness = readinessSummary.byIndex[i];
-                  const meta = PAGE_READINESS_META[readiness.status];
-                  return (
-                    <span
-                      data-testid={`page-readiness-badge-${i}`}
-                      data-readiness-status={readiness.status}
-                      className={`absolute top-1 ${isSelected ? "right-1" : "left-1"} flex h-4 w-4 items-center justify-center rounded-full shadow-xs ${meta.badgeClassName}`}
-                      title={`${readiness.label} — ${readiness.pendingSummary}`}
-                      aria-label={`หน้า ${i + 1}: ${readiness.label}`}
-                    >
-                      {readiness.status === "ready" && <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden="true" />}
-                      {readiness.status === "cleaned_pending_review" && <AlertCircle className="h-2.5 w-2.5 stroke-[2.5]" aria-hidden="true" />}
-                      {readiness.status === "translated_uncleaned" && <Sparkles className="h-2.5 w-2.5 stroke-[2.5]" aria-hidden="true" />}
-                      {readiness.status === "untranslated" && <Circle className="h-2 w-2 stroke-[2.5]" aria-hidden="true" />}
-                    </span>
-                  );
-                })()}
-
-                {/* Translated Badge (per-page status, checklist P2-3). Kept when readinessSummary is not passed. */}
-                {!readinessSummary &&
-                  pageTranslationSuccesses?.[page.url] &&
-                  !pageTranslationFailures?.[page.url] && (
-                    <span
-                      data-testid={`page-translated-badge-${i}`}
-                      className={`absolute top-1 ${isSelected ? "right-1" : "left-1"} flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs`}
-                      title={`แปลแล้ว (${pageTranslationSuccesses[page.url].ladderStep || "full"}${pageTranslationSuccesses[page.url].model ? ` · ${pageTranslationSuccesses[page.url].model}` : ""})`}
-                      aria-label={`หน้า ${i + 1} แปลแล้ว`}
-                    >
-                      <Check className="h-3 w-3 stroke-[3]" />
-                    </span>
-                  )}
-
-                {/* Translation Failure Badge */}
-                {pageTranslationFailures?.[page.url] && (
-                  <span
-                    data-testid={`page-failure-badge-${i}`}
-                    className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-white shadow-xs font-bold text-[10px]"
-                    title={`แปลหน้านี้ไม่สำเร็จ (${pageTranslationFailures[page.url].code || "ERROR"}): ${pageTranslationFailures[page.url].message}`}
-                    aria-label={`การแปลหน้า ${i + 1} ล้มเหลว`}
-                  >
-                    !
-                  </span>
-                )}
-
-                {/* Duplicate Image Badge (visible immediately on thumbnail strip) */}
-                {duplicateInfoByIndex?.[i] && (
-                  <span
-                    data-testid={`page-duplicate-badge-${i}`}
-                    className={`absolute bottom-5 left-0.5 flex items-center gap-0.5 rounded px-1 py-0.25 text-[9px] font-bold shadow-xs ${duplicateInfoByIndex[i].hasTranslationDrift ? "bg-red-600 text-white" : "bg-amber-500 text-black"}`}
-                    title={
-                      duplicateInfoByIndex[i].hasTranslationDrift
-                        ? `ภาพซ้ำกับหน้า ${duplicateInfoByIndex[i].peerPageNumbers.join(", ")} (คำแปลเริ่มต่างกัน)`
-                        : `ภาพซ้ำกับหน้า ${duplicateInfoByIndex[i].peerPageNumbers.join(", ")}${duplicateInfoByIndex[i].policy === "shared" ? " · ใช้คำแปลร่วมกัน" : duplicateInfoByIndex[i].policy === "independent" ? " · แยกแปลอิสระ" : ""}`
-                    }
-                    aria-label={`หน้า ${i + 1} ภาพซ้ำกับหน้า ${duplicateInfoByIndex[i].peerPageNumbers.join(", ")}`}
-                  >
-                    <Copy className="h-2.5 w-2.5" aria-hidden="true" />
-                    <span>ซ้ำ</span>
-                  </span>
-                )}
-
-                {/* High-Contrast Page Number Caption */}
-                <span
-                  className={`absolute inset-x-0 bottom-0 py-0.5 px-1 text-center text-xs font-semibold tracking-wider ${
-                    isSelected
-                      ? "bg-primary text-primary-content font-bold"
-                      : "bg-black/85 text-foreground border-t border-black/50 group-hover:text-white"
-                  }`}
-                >
-                  {i + 1}
-                </span>
-              </button>
-
-              {/* Dedicated non-overlapping delete zone below the thumbnail click/drag area */}
-              <div className="flex h-4 w-full items-center justify-center">
-                <button
-                  type="button"
-                  data-testid={`page-delete-btn-${i}`}
-                  aria-label={`ลบหน้า ${i + 1}: ${page.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeletePage(i);
-                  }}
-                  className="inline-flex h-4 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium text-muted opacity-0 transition-opacity duration-150 hover:bg-red-600/20 hover:text-red-400 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400 motion-reduce:transition-none cursor-pointer"
-                  title={`ลบหน้า ${i + 1}`}
-                >
-                  <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />
-                  <span>ลบ</span>
-                </button>
-              </div>
-            </div>
-          );
-        })}
-
-        {/* Add more pages button */}
-        <label
-          className="flex h-15 min-w-[52px] flex-shrink-0 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-border border-dashed bg-surface/50 text-foreground transition-colors duration-150 hover:border-primary hover:text-primary focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2"
-          title="Add more pages"
-          aria-label="เพิ่มรูปภาพมังงะ"
+      <div className={bodyWrapperClass}>
+        <div
+          id="page-filmstrip"
+          ref={thumbnailContainerRef}
+          onWheel={handleThumbnailWheel}
+          className={scrollerClass}
         >
-          <Upload className="mb-0.5 h-4 w-4 text-muted" aria-hidden="true" />
-          <span className="text-[10px] font-medium">Add</span>
-          <input
-            type="file"
-            multiple
-            accept="image/*,.zip,.cbz,.pdf"
-            className="sr-only"
-            aria-label="เลือกไฟล์มังงะเพื่อเพิ่ม"
-            onChange={onAddImages}
-          />
-        </label>
+          {pages.map((page, i) => (
+            <PageFilmstripItem
+              key={i}
+              page={page}
+              index={i}
+              totalPages={pages.length}
+              isSelected={i === currentPage}
+              thumbnailSrc={thumbnailSrcs.get(page.url) ?? page.url}
+              layout={layout}
+              isDraggingThis={dragIndex === i}
+              dropIndicator={dragOverIndex === i && dragIndex !== i ? dragPosition : null}
+              isVerticalDrag={isVerticalDrag}
+              readiness={readinessSummary?.byIndex[i]}
+              showTranslatedFallback={!readinessSummary}
+              translationSuccess={pageTranslationSuccesses?.[page.url]}
+              translationFailure={pageTranslationFailures?.[page.url]}
+              duplicateInfo={duplicateInfoByIndex?.[i]}
+              onSelect={onSelectPage}
+              onDelete={onDeletePage}
+              onDragStart={handleItemDragStart}
+              onDragOver={handleItemDragOver}
+              onDragLeave={handleItemDragLeave}
+              onDrop={handleItemDrop}
+              onDragEnd={handleItemDragEnd}
+            />
+          ))}
+        </div>
 
-        {/* Clear All button */}
-        {pages.length > 1 && (
-          <button
-            type="button"
-            onClick={() => {
-              if (confirm("ลบรูปภาพทั้งหมดใช่ไหม?")) {
-                onClearAll();
-              }
-            }}
-            aria-label="ลบรูปภาพมังงะทั้งหมดในโปรเจกต์"
-            className="flex h-15 min-w-[52px] flex-shrink-0 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-border border-dashed bg-surface/50 text-muted transition-colors duration-150 hover:border-red-500/80 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
-            title="ลบรูปทั้งหมด"
+        <div className={actionsClass}>
+          <label
+            className={`flex flex-shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors duration-150 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-1 ${
+              isLeftRail
+                ? "h-7 w-full flex-row gap-1 border border-border bg-background px-2 hover:border-primary hover:bg-surface-hover hover:text-primary"
+                : isResponsive
+                  ? "h-15 min-w-[52px] flex-col border-2 border-dashed border-border bg-surface/50 hover:border-primary hover:text-primary lg:h-7 lg:min-w-0 lg:w-full lg:flex-row lg:gap-1 lg:border lg:border-solid lg:bg-background lg:px-2 lg:hover:bg-surface-hover"
+                  : "h-15 min-w-[52px] flex-col border-2 border-dashed border-border bg-surface/50 hover:border-primary hover:text-primary"
+            }`}
+            title="เพิ่มหน้ามังงะ"
+            aria-label="เพิ่มรูปภาพมังงะ"
           >
-            <Trash2 className="mb-0.5 h-4 w-4" aria-hidden="true" />
-            <span className="text-[10px] font-medium">Clear</span>
-          </button>
-        )}
+            <Upload
+              className={`h-3.5 w-3.5 text-muted ${isLeftRail ? "" : isResponsive ? "mb-0.5 lg:mb-0" : "mb-0.5"}`}
+              aria-hidden="true"
+            />
+            <span className="text-[11px] font-medium">เพิ่ม</span>
+            <input
+              type="file"
+              multiple
+              accept="image/*,.zip,.cbz,.pdf"
+              className="sr-only"
+              aria-label="เลือกไฟล์มังงะเพื่อเพิ่ม"
+              onChange={onAddImages}
+            />
+          </label>
+
+          {pages.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm("ลบรูปภาพทั้งหมดใช่ไหม?")) {
+                  onClearAll();
+                }
+              }}
+              aria-label="ลบรูปภาพมังงะทั้งหมดในโปรเจกต์"
+              className={`flex flex-shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1 ${
+                isLeftRail
+                  ? "h-6.5 w-full flex-row gap-1 bg-transparent px-2 text-red-400/90 hover:bg-red-500/10 hover:text-red-300"
+                  : isResponsive
+                    ? "h-15 min-w-[52px] flex-col border-2 border-dashed border-border bg-surface/50 text-muted hover:border-red-500/80 hover:text-red-400 lg:h-6.5 lg:min-w-0 lg:w-full lg:flex-row lg:gap-1 lg:border-0 lg:bg-transparent lg:px-2 lg:text-red-400/90 lg:hover:bg-red-500/10 lg:hover:text-red-300"
+                    : "h-15 min-w-[52px] flex-col border-2 border-dashed border-border bg-surface/50 text-muted hover:border-red-500/80 hover:text-red-400"
+              }`}
+              title="ลบรูปทั้งหมด"
+            >
+              <Trash2
+                className={`h-3.5 w-3.5 ${isLeftRail ? "" : isResponsive ? "mb-0.5 lg:mb-0" : "mb-0.5"}`}
+                aria-hidden="true"
+              />
+              <span className="text-[11px] font-medium">ล้าง</span>
+            </button>
+          )}
+        </div>
       </div>
     </nav>
   );
