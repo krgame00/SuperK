@@ -14,12 +14,15 @@ import {
 } from "lucide-react";
 import {
   COLAB_OCR_NOTEBOOK_URL,
+  REMOTE_CLEANER_CHANGE_EVENT,
   clearRemoteCleanerConfig,
   loadRemoteCleanerConfig,
   normalizeCleanerEndpointUrl,
   probeCleanerStatus,
+  saveRemoteCleanerAutoFallback,
   saveRemoteCleanerConfig,
   type CleanerProbeResult,
+  type RemoteCleanerConfig,
 } from "@/lib/cleaning/cleanerEndpoint";
 
 export interface SettingsRemoteCleanerCardProps {
@@ -61,40 +64,110 @@ export function SettingsRemoteCleanerCard({
   const urlErrorId = useId();
   const secretInputId = useId();
   const secretHintId = useId();
+  const fallbackInputId = useId();
+  const fallbackHintId = useId();
 
   const urlInputRef = useRef<HTMLInputElement>(null);
+  const activeProbeRef = useRef<AbortController | null>(null);
+  const savedConfigRef = useRef<{ url: string; secret: string }>({ url: "", secret: "" });
   const [urlInput, setUrlInput] = useState("");
   const [secretInput, setSecretInput] = useState("");
   const [savedUrl, setSavedUrl] = useState("");
+  const [autoFallback, setAutoFallback] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [hasEditedUrl, setHasEditedUrl] = useState(false);
   const [probeState, setProbeState] = useState<ProbeState>({ kind: "idle" });
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const saved = loadRemoteCleanerConfig();
-    setUrlInput(saved.url);
-    setSecretInput(saved.secret);
-    setSavedUrl(saved.url);
-    setUrlError(null);
-    setHasEditedUrl(false);
-    setProbeState({ kind: "idle" });
-  }, [isOpen]);
+  const runProbe = async (config: RemoteCleanerConfig, signal?: AbortSignal) => {
+    activeProbeRef.current?.abort();
+    const localController = signal ? null : new AbortController();
+    const effectiveSignal = signal ?? localController?.signal;
+    if (localController) {
+      activeProbeRef.current = localController;
+    }
 
-  const runProbe = async (config: { url: string; secret: string }) => {
     setProbeState({ kind: "checking" });
     try {
-      const res = await probeCleanerStatus(config);
+      const res = await probeCleanerStatus(config, effectiveSignal);
+      if (effectiveSignal?.aborted) return;
       if (res.ok) {
         setProbeState({ kind: "connected", result: res });
       } else {
         setProbeState({ kind: "error", message: res.message });
       }
-    } catch {
+    } catch (error) {
+      if (effectiveSignal?.aborted || (error instanceof Error && error.name === "AbortError")) {
+        return;
+      }
       setProbeState({ kind: "error", message: "การตรวจสอบการเชื่อมต่อถูกยกเลิก" });
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) {
+      activeProbeRef.current?.abort();
+      activeProbeRef.current = null;
+      return;
+    }
+    const saved = loadRemoteCleanerConfig();
+    savedConfigRef.current = { url: saved.url, secret: saved.secret };
+    setUrlInput(saved.url);
+    setSecretInput(saved.secret);
+    setSavedUrl(saved.url);
+    setAutoFallback(Boolean(saved.autoFallback));
+    setUrlError(null);
+    setHasEditedUrl(false);
+
+    if (!saved.url) {
+      setProbeState({ kind: "idle" });
+      return;
+    }
+
+    const controller = new AbortController();
+    activeProbeRef.current = controller;
+    setProbeState({ kind: "checking" });
+    void probeCleanerStatus(saved, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if (res.ok) {
+          setProbeState({ kind: "connected", result: res });
+        } else {
+          setProbeState({ kind: "error", message: res.message });
+        }
+      })
+      .catch(() => {
+        // Ignore aborted auto-probe on close/unmount.
+      });
+
+    return () => {
+      controller.abort();
+      if (activeProbeRef.current === controller) {
+        activeProbeRef.current = null;
+      }
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncFromStorage = () => {
+      const saved = loadRemoteCleanerConfig();
+      const endpointChanged =
+        saved.url !== savedConfigRef.current.url ||
+        saved.secret !== savedConfigRef.current.secret;
+      savedConfigRef.current = { url: saved.url, secret: saved.secret };
+      setSavedUrl(saved.url);
+      setAutoFallback(Boolean(saved.autoFallback));
+      if (isOpen && endpointChanged) {
+        setUrlInput(saved.url);
+        setSecretInput(saved.secret);
+        setUrlError(null);
+        setHasEditedUrl(false);
+      }
+    };
+    window.addEventListener(REMOTE_CLEANER_CHANGE_EVENT, syncFromStorage);
+    return () => window.removeEventListener(REMOTE_CLEANER_CHANGE_EVENT, syncFromStorage);
+  }, [isOpen]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -105,10 +178,15 @@ export function SettingsRemoteCleanerCard({
       return;
     }
     setUrlError(null);
-    const saved = saveRemoteCleanerConfig({ url: urlInput, secret: secretInput });
+    const saved = saveRemoteCleanerConfig({
+      url: urlInput,
+      secret: secretInput,
+      autoFallback,
+    });
     setUrlInput(saved.url);
     setSecretInput(saved.secret);
     setSavedUrl(saved.url);
+    setAutoFallback(Boolean(saved.autoFallback));
     await runProbe(saved);
   };
 
@@ -117,9 +195,15 @@ export function SettingsRemoteCleanerCard({
     setUrlInput("");
     setSecretInput("");
     setSavedUrl("");
+    setAutoFallback(false);
     setUrlError(null);
     setHasEditedUrl(false);
-    await runProbe({ url: "", secret: "" });
+    await runProbe({ url: "", secret: "", autoFallback: false });
+  };
+
+  const handleAutoFallbackChange = (checked: boolean) => {
+    setAutoFallback(checked);
+    saveRemoteCleanerAutoFallback(checked);
   };
 
   const isRemoteActive = Boolean(savedUrl);
@@ -151,7 +235,7 @@ export function SettingsRemoteCleanerCard({
 
       <div className="mb-2.5 flex items-center justify-between gap-2 text-[10px] text-muted">
         <span className="leading-relaxed">
-          เชื่อมต่อเซิร์ฟเวอร์คลีนบน Google Colab (T4 GPU ฟรี) หรือ Modal ได้ทันทีโดยไม่ต้องรีสตาร์ตแอป
+          เชื่อมต่อเซิร์ฟเวอร์คลีนบน Google Colab (T4 GPU ฟรี) หรือ Modal ได้ทันที — รองรับ Fixed Domain และลิงก์เชื่อมต่อ 1-คลิกจาก Colab
         </span>
         <a
           href={COLAB_OCR_NOTEBOOK_URL}
@@ -170,7 +254,7 @@ export function SettingsRemoteCleanerCard({
             Remote / Colab Cleaner URL
           </label>
           <p id={urlHintId} className="text-[10px] text-muted">
-            วางลิงก์ HTTPS จาก Colab Tunnel (เช่น https://xxxx.trycloudflare.com) หรือเว้นว่างเพื่อใช้เครื่องนี้
+            วางลิงก์ HTTPS จาก Colab Tunnel (เช่น โดเมนคงที่ ngrok/Cloudflare หรือ trycloudflare.com) หรือเว้นว่างเพื่อใช้เครื่องนี้
           </p>
           <input
             ref={urlInputRef}
@@ -216,7 +300,7 @@ export function SettingsRemoteCleanerCard({
             Cleaner Secret (รหัสลับ)
           </label>
           <p id={secretHintId} className="text-[10px] text-muted">
-            คัดลอกค่า SUPERK_CLEANER_SECRET ที่แสดงใน Colab (เว้นว่างได้หากเซิร์ฟเวอร์ไม่ได้ตั้งรหัสลับ)
+            คัดลอกค่า SUPERK_CLEANER_SECRET ที่แสดงใน Colab หรือใช้รหัสคงที่จาก Colab Secrets
           </p>
           <div className="flex items-center gap-1.5">
             <input
@@ -248,6 +332,28 @@ export function SettingsRemoteCleanerCard({
               )}
             </button>
           </div>
+        </div>
+
+        <div className="rounded-lg border border-border/60 bg-surface/50 px-2.5 py-2">
+          <label htmlFor={fallbackInputId} className="flex cursor-pointer items-start gap-2">
+            <input
+              id={fallbackInputId}
+              name="remoteCleanerAutoFallback"
+              type="checkbox"
+              checked={autoFallback}
+              onChange={(event) => handleAutoFallbackChange(event.target.checked)}
+              aria-describedby={fallbackHintId}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-primary"
+            />
+            <span className="min-w-0">
+              <span className="block text-[11px] font-medium text-foreground">
+                สลับกลับเซิร์ฟเวอร์หลักอัตโนมัติเมื่อ Colab ปิด (Auto-Fallback)
+              </span>
+              <span id={fallbackHintId} className="mt-0.5 block text-[10px] leading-relaxed text-muted">
+                หาก Colab หลุดหรือไม่ได้เปิด (HTTP 530/503) จะส่งงานกลับไปคลีนที่เครื่องนี้ (127.0.0.1:8765) หรือ SUPERK_CLEANER_URL อัตโนมัติ
+              </span>
+            </span>
+          </label>
         </div>
 
         <div className="flex items-center gap-2 pt-0.5">

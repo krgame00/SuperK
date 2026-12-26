@@ -7,6 +7,7 @@ import { WorkspaceHeaderHost } from "@/components/workspace/WorkspaceHeaderHost"
 import { WorkspaceCanvasHost } from "@/components/workspace/WorkspaceCanvasHost";
 import { WorkspaceBottomStripHost } from "@/components/workspace/WorkspaceBottomStripHost";
 import { WorkspaceModalsHost } from "@/components/workspace/WorkspaceModalsHost";
+import { ColabMagicConnectHost } from "@/components/workspace/ColabMagicConnectHost";
 import { useWorkspaceController } from "@/hooks/useWorkspaceController";
 
 export default function WorkspacePage() {
@@ -162,6 +163,7 @@ export default function WorkspacePage() {
 
       {/* Modals & Dialogs */}
       <WorkspaceModalsHost {...modalsProps} />
+      <ColabMagicConnectHost />
     </div>
   );
 }

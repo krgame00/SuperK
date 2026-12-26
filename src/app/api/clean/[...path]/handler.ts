@@ -6,6 +6,10 @@ const DEFAULT_CLEANER_URL = "http://127.0.0.1:8765";
 export const MAX_PROXY_BODY_BYTES = 80 * 1024 * 1024;
 export const CLEANER_URL_HEADER = "x-superk-cleaner-url";
 export const CLEANER_SECRET_HEADER = "x-superk-cleaner-secret";
+export const CLEANER_FALLBACK_HEADER = "x-superk-cleaner-fallback";
+export const CLEANER_FALLBACK_USED_HEADER = "x-superk-cleaner-fallback-used";
+
+const FALLBACK_TRIGGER_STATUSES = new Set([502, 503, 504, 530]);
 
 interface CleanRouteContext {
   params: Promise<{ path: string[] }>;
@@ -30,6 +34,23 @@ export async function DELETE(
   context: CleanRouteContext,
 ): Promise<Response> {
   return forward(request, context, false);
+}
+
+function buildProxyResponse(upstream: Response, fallbackUsed: boolean): Response {
+  const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.set("cache-control", "no-store");
+  if (fallbackUsed) {
+    responseHeaders.set(CLEANER_FALLBACK_USED_HEADER, "1");
+  }
+  responseHeaders.delete("connection");
+  responseHeaders.delete("transfer-encoding");
+  responseHeaders.delete("content-encoding");
+  responseHeaders.delete("content-length");
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders,
+  });
 }
 
 async function forward(
@@ -64,6 +85,7 @@ async function forward(
   const encodedPath = path.map(encodeURIComponent).join("/");
 
   const requestedOverrideUrl = request.headers.get(CLEANER_URL_HEADER)?.trim() ?? "";
+  const defaultBase = (process.env.SUPERK_CLEANER_URL ?? DEFAULT_CLEANER_URL).replace(/\/+$/, "");
   let base: string;
   let isCustomOverride = false;
   if (requestedOverrideUrl) {
@@ -77,19 +99,20 @@ async function forward(
     base = validated.baseUrl;
     isCustomOverride = true;
   } else {
-    base = (process.env.SUPERK_CLEANER_URL ?? DEFAULT_CLEANER_URL).replace(/\/+$/, "");
+    base = defaultBase;
   }
 
+  const requestSearch = new URL(request.url).search;
   const target = new URL(`${base}/${encodedPath}`);
-  target.search = new URL(request.url).search;
+  target.search = requestSearch;
   // Defense in depth: re-verify the normalized upstream path stayed in scope.
   const basePath = new URL(base).pathname.replace(/\/+$/, "");
   if (!target.pathname.startsWith(`${basePath}/v1/`)) {
     return outOfScope();
   }
 
-  const headers = new Headers();
   const contentType = request.headers.get("content-type");
+  const headers = new Headers();
   if (contentType) headers.set("content-type", contentType);
 
   // Never leak server SUPERK_CLEANER_SECRET (e.g. Modal secret) to a user-supplied URL.
@@ -101,7 +124,43 @@ async function forward(
     headers.set("ngrok-skip-browser-warning", "1");
   }
 
+  const allowFallback =
+    isCustomOverride &&
+    request.headers.get(CLEANER_FALLBACK_HEADER) === "1" &&
+    base !== defaultBase;
+
+  const tryDefaultFallback = async (reason: string): Promise<Response | null> => {
+    if (!allowFallback) return null;
+    const fallbackTarget = new URL(`${defaultBase}/${encodedPath}`);
+    fallbackTarget.search = requestSearch;
+    const fallbackBasePath = new URL(defaultBase).pathname.replace(/\/+$/, "");
+    if (!fallbackTarget.pathname.startsWith(`${fallbackBasePath}/v1/`)) {
+      return null;
+    }
+    const fallbackHeaders = new Headers();
+    if (contentType) fallbackHeaders.set("content-type", contentType);
+    if (serverSecret) fallbackHeaders.set(CLEANER_SECRET_HEADER, serverSecret);
+    try {
+      const fallbackUpstream = await fetch(fallbackTarget.toString(), {
+        method: request.method,
+        headers: fallbackHeaders,
+        body,
+        cache: "no-store",
+        redirect: "error",
+      });
+      writeServerLog({
+        level: "warn",
+        category: "clean",
+        message: `Remote cleaner unavailable (${reason}); fell back to default cleaner for ${fallbackTarget.pathname}`,
+      });
+      return buildProxyResponse(fallbackUpstream, true);
+    } catch {
+      return null;
+    }
+  };
+
   const attempts = request.method === "GET" ? 3 : 1;
+  let lastBadGatewayResponse: Response | null = null;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const upstream = await fetch(target.toString(), {
@@ -111,22 +170,26 @@ async function forward(
         cache: "no-store",
         redirect: "error",
       });
-      const responseHeaders = new Headers(upstream.headers);
-      responseHeaders.set("cache-control", "no-store");
-      responseHeaders.delete("connection");
-      responseHeaders.delete("transfer-encoding");
-      responseHeaders.delete("content-encoding");
-      responseHeaders.delete("content-length");
-      return new Response(upstream.body, {
-        status: upstream.status,
-        statusText: upstream.statusText,
-        headers: responseHeaders,
-      });
+      if (allowFallback && FALLBACK_TRIGGER_STATUSES.has(upstream.status)) {
+        lastBadGatewayResponse = upstream;
+        break;
+      }
+      return buildProxyResponse(upstream, false);
     } catch {
       if (attempt < attempts - 1) {
         await new Promise((resolve) => setTimeout(resolve, 600));
       }
     }
+  }
+
+  const fallbackResponse = await tryDefaultFallback(
+    lastBadGatewayResponse ? `HTTP ${lastBadGatewayResponse.status}` : "network error",
+  );
+  if (fallbackResponse) {
+    return fallbackResponse;
+  }
+  if (lastBadGatewayResponse) {
+    return buildProxyResponse(lastBadGatewayResponse, false);
   }
 
   writeServerLog({

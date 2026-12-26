@@ -199,3 +199,88 @@ test("rejects SSRF / blocked x-superk-cleaner-url with HTTP 400 before calling f
   const body = (await response.json()) as { code?: string };
   expect(body.code).toBe("HTTPS_REQUIRED");
 });
+
+test("falls back to default cleaner on HTTP 530 and network error only when x-superk-cleaner-fallback: 1 is set", async () => {
+  process.env.SUPERK_CLEANER_SECRET = "server-default-secret";
+  const dns = await import("node:dns/promises");
+  vi.spyOn(dns.default, "lookup").mockResolvedValue([
+    { address: "104.21.10.20", family: 4 },
+  ] as never);
+
+  try {
+    // 1. Without opt-in header, HTTP 530 returns directly without fallback
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response("Tunnel offline", { status: 530 }),
+    );
+    const noFallbackRes = await POST(
+      new Request("http://localhost/api/clean/v1/jobs", {
+        method: "POST",
+        body: new Uint8Array([9, 8, 7]),
+        headers: {
+          "content-type": "multipart/form-data; boundary=test",
+          "x-superk-cleaner-url": "https://offline-colab.trycloudflare.com",
+          "x-superk-cleaner-secret": "colab-secret",
+        },
+      }),
+      { params: Promise.resolve({ path: ["v1", "jobs"] }) },
+    );
+    expect(noFallbackRes.status).toBe(530);
+    expect(noFallbackRes.headers.get("x-superk-cleaner-fallback-used")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 2. With x-superk-cleaner-fallback: 1, HTTP 530 falls back to default cleaner with server secret ONLY
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(new Response("Tunnel offline", { status: 530 }))
+      .mockResolvedValueOnce(
+        Response.json({ job_id: "fallback-job", status: "queued" }, { status: 202 }),
+      );
+
+    const fallbackRes = await POST(
+      new Request("http://localhost/api/clean/v1/jobs", {
+        method: "POST",
+        body: new Uint8Array([4, 5, 6]),
+        headers: {
+          "content-type": "multipart/form-data; boundary=test",
+          "x-superk-cleaner-url": "https://offline-colab.trycloudflare.com",
+          "x-superk-cleaner-secret": "colab-secret",
+          "x-superk-cleaner-fallback": "1",
+        },
+      }),
+      { params: Promise.resolve({ path: ["v1", "jobs"] }) },
+    );
+    expect(fallbackRes.status).toBe(202);
+    expect(fallbackRes.headers.get("x-superk-cleaner-fallback-used")).toBe("1");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://offline-colab.trycloudflare.com/v1/jobs");
+    expect(fetchMock.mock.calls[1][0]).toBe("http://127.0.0.1:8765/v1/jobs");
+    const fallbackHeaders = fetchMock.mock.calls[1][1]?.headers as Headers;
+    expect(fallbackHeaders.get("x-superk-cleaner-secret")).toBe("server-default-secret");
+
+    // 3. With x-superk-cleaner-fallback: 1, network error also falls back to default cleaner
+    fetchMock.mockReset();
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(
+        Response.json({ job_id: "fallback-net-job", status: "queued" }, { status: 202 }),
+      );
+
+    const netFallbackRes = await POST(
+      new Request("http://localhost/api/clean/v1/jobs", {
+        method: "POST",
+        body: new Uint8Array([1, 2]),
+        headers: {
+          "content-type": "multipart/form-data; boundary=test",
+          "x-superk-cleaner-url": "https://dead-colab.trycloudflare.com",
+          "x-superk-cleaner-fallback": "1",
+        },
+      }),
+      { params: Promise.resolve({ path: ["v1", "jobs"] }) },
+    );
+    expect(netFallbackRes.status).toBe(202);
+    expect(netFallbackRes.headers.get("x-superk-cleaner-fallback-used")).toBe("1");
+    expect(fetchMock.mock.calls[1][0]).toBe("http://127.0.0.1:8765/v1/jobs");
+  } finally {
+    delete process.env.SUPERK_CLEANER_SECRET;
+  }
+});

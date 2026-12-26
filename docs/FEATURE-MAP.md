@@ -26,7 +26,7 @@ Quick 1-page index of where each SuperK feature lives. Check this file before sc
 
 ## 4. Mask Editor & Remnant Review (Frontend)
 - Proxy route & SSRF guard: `src/app/api/clean/[...path]/route.ts`, `src/app/api/clean/[...path]/handler.ts`, `lib/server/cleanerUrlGuard.ts`
-- Remote / Google Colab cleaner: `lib/cleaning/cleanerEndpoint.ts`, `components/workspace/settings/SettingsRemoteCleanerCard.tsx`, `notebooks/SuperK_Colab_OCR.ipynb`, `docs/DEPLOY-COLAB.md`
+- Remote / Google Colab cleaner: `lib/cleaning/cleanerEndpoint.ts`, `components/workspace/settings/SettingsRemoteCleanerCard.tsx`, `components/workspace/ColabMagicConnectHost.tsx`, `notebooks/SuperK_Colab_OCR.ipynb`, `docs/DEPLOY-COLAB.md`
 - Mask Editor: `components/cleaning/MaskEditor.tsx`, `components/cleaning/maskEditor/useMaskEditorSubmissions.ts`, `components/cleaning/maskEditor/MaskEditorCanvasStage.tsx`
 - Remnant Review Panel: `components/cleaning/RemnantReviewPanel.tsx`, `components/cleaning/RemnantCandidateCard.tsx`, `components/cleaning/RemnantUnverifiedBanner.tsx`
 - AI Mask Audit: `lib/cleaning/aiMaskInspector.ts`, `src/app/api/mask-review/route.ts`

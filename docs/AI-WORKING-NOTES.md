@@ -1,5 +1,28 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Google Colab Auto-Connect (Fixed Domain + Colab Secrets, 1-Click Magic Link, Auto-Check & Auto-Fallback) & Live Tesla T4 Verification — 2026-12-26
+
+### Status: VERIFIED WORKING
+
+1) Real Tesla T4 Live Colab Verification (`SuperK_Colab_OCR.ipynb`, Drive File ID `1xMvfrrgILJiQY0FlDLfYQKIS7fMdevRL`):
+   - **Cell 1 (5.6s):** `PyTorch 2.14.1+cu130`, `torch.cuda.is_available() == True` on **Tesla T4 GPU** (`_jit_load` compatibility verified on both PyTorch 2.14.1+cu130 and local 2.16.0+cpu).
+   - **Cell 2 (64s):** Google Drive mounted, Drive overlay patch (`MyDrive/SuperK-OCR/ocr-service-patch.tar.gz`) applied cleanly, and all 3 SHA-256-verified models (**291.6 MB**: `anime-manga-big-lama.pt` 196.2 MB, `ctd.onnx` 73.5 MB, `aot_folded.onnx` 21.9 MB) cached in `MyDrive/SuperK-OCR/models`.
+   - **Cell 3 Self-Test (12.7s):** ONNX Runtime executed on `CUDAExecutionProvider`, `AnimeLamaCleaner` executed on `cuda`, pipeline loaded in `3.0s`, cleaned real `public/demo/page.png` (10 regions) in **`6.42s`** (`detect 1.17s` + `clean 4.42s`, ~5× faster than ~32.5s CPU baseline) with clean visual before/after output.
+
+2) Auto-Connect Implementation:
+   - **Magic Connect Hash Codec & Auto-Fallback Store (`lib/cleaning/cleanerEndpoint.ts`)**: Added `#superk-cleaner=<base64url>` encode/decode (`encodeCleanerMagicConnectHash`, `parseCleanerMagicConnectHash`, `clearCleanerMagicConnectHashFromLocation`), `REMOTE_CLEANER_CHANGE_EVENT` live sync, opt-in `autoFallback` persistence (`x-superk-cleaner-fallback: 1`), Cloudflare `530`/`502` Thai messages, and direct remote probing (`autoFallback: false` inside `probeCleanerStatus`).
+   - **Proxy Opt-in Auto-Fallback (`src/app/api/clean/[...path]/handler.ts`)**: Added `tryDefaultFallback()` triggered ONLY when `x-superk-cleaner-fallback: 1` is set and the remote cleaner fails with a network error or HTTP `502`/`503`/`504`/`530`; retries default cleaner once with server secret isolation and marks responses with `x-superk-cleaner-fallback-used: 1`.
+   - **1-Click Magic Connect Modal & Startup Auto-Check (`components/workspace/ColabMagicConnectHost.tsx`, `src/app/page.tsx`, `src/app/globals.css`)**: Reads `#superk-cleaner=...` on load/`hashchange`, immediately strips the hash via `history.replaceState`, prompts explicit host confirmation in a native `<dialog>` (with `overscroll-behavior: contain`), saves + probes + toasts on confirm, and performs a single silent startup probe only when a saved remote URL exists.
+   - **Settings Auto-Check & Auto-Fallback Toggle (`components/workspace/settings/SettingsRemoteCleanerCard.tsx`)**: Auto-probes saved remote URL on open (zero extra traffic when default), syncs live on external Magic Connect changes while preserving unsaved URL drafts during toggle changes, and exposes the accessible Auto-Fallback checkbox.
+   - **Notebook & Docs (`notebooks/SuperK_Colab_OCR.ipynb`, `docs/DEPLOY-COLAB.md`, `docs/FEATURE-MAP.md`)**: Upgraded Cell 1 with `google.colab.userdata` Colab Secrets (`SUPERK_CLEANER_SECRET`, `NGROK_AUTHTOKEN`, `NGROK_DOMAIN`, `CLOUDFLARE_TUNNEL_TOKEN`, `CLOUDFLARE_PUBLIC_URL`, `SUPERK_APP_URL`), added Cell 3 `SKIP_SELF_TEST` toggle, and upgraded Cell 4 with ngrok Free Static Domain, Cloudflare Named Tunnel, and a clickable HTML 1-Click Magic Connect button.
+   - **Tests**: Added `tests/workspace/ColabMagicConnectHost.test.tsx`; extended `tests/cleaning/proxy.test.ts` and `tests/workspace/SettingsRemoteCleanerCard.test.tsx`.
+
+3) Verification Evidence:
+   - Notebook & Interop: Validated nbformat 4 JSON and `ast.parse()` across all 5 code cells; verified Python Cell 4 `base64.urlsafe_b64encode` -> TypeScript `#superk-cleaner=` decoder round-trip.
+   - Static & Architecture Guards: `npm run typecheck` (0 errors), `npm run lint` (0 errors, 0 warnings), `node scripts/check-file-size.mjs` (`424 files checked (< 600 lines)`), `npx madge --circular` (`378 files — No circular dependency found!`).
+   - Vitest: `tests/cleaning`, `tests/server`, `tests/workspace`, and `tests/workflow` passed (**107/107 files, 938/938 tests passed, 0 failed**).
+   - Build & E2E: `npm run build` succeeded (22/22 static pages, standalone synced); `CI=true npm run test:e2e` (**10/10 passed**).
+
 ## Google Colab GPU Cleaner Support (`Remote / Colab Cleaner` UI, SSRF-Safe Proxy, PyTorch CUDA `AnimeLamaCleaner` & Colab Notebook) — 2026-12-26
 
 ### Status: VERIFIED WORKING
