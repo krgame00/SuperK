@@ -41,6 +41,31 @@ export interface LoadedProjectSession {
   hasUnrecoverableSources: boolean;
 }
 
+// Keep multi-page manga restores out of V8's string heap (ADR 0013).
+// Below 8 MB (tiny sessions & unit tests), data: URLs preserve exact URL identity.
+export const LARGE_SESSION_SOURCE_BYTES_THRESHOLD = 8 * 1024 * 1024;
+export const MAX_EAGER_TRANSLATED_PAGES = 12;
+export const MAX_EAGER_TRANSLATED_BYTES = 32 * 1024 * 1024;
+
+function assetToBlob(asset: StoredAsset | StoredSourceAsset): Blob | undefined {
+  if ("bytes" in asset && asset.bytes) {
+    const view = asset.bytes;
+    const part: BlobPart =
+      view.buffer instanceof ArrayBuffer
+        ? view.byteOffset === 0 && view.byteLength === view.buffer.byteLength
+          ? view.buffer
+          : view.slice()
+        : Uint8Array.from(view);
+    return new Blob([part], { type: asset.mimeType || "image/png" });
+  }
+  if ("blob" in asset && asset.blob) {
+    return asset.blob instanceof Blob
+      ? asset.blob
+      : new Blob([asset.blob as BlobPart], { type: asset.mimeType || "image/png" });
+  }
+  return undefined;
+}
+
 export const loadProjectSession = async (): Promise<LoadedProjectSession | null> => {
   let db: IDBDatabase | undefined;
   try {
@@ -57,52 +82,79 @@ export const loadProjectSession = async (): Promise<LoadedProjectSession | null>
     const data = migrateSessionData(rawData);
 
     const translatedImageCache = new Map<string, string>();
-    const sourceAssets: Array<{
-      page: SessionData["pages"][number];
-      asset?: StoredSourceAsset | StoredAsset;
-    }> = [];
+    const sourceById = new Map<string, Blob>();
+    let totalSourceBytes = 0;
 
     for (const page of data.pages) {
-      if (!page.sourceAssetId) continue;
+      if (!page.sourceAssetId || !page.id) continue;
       const asset = await requestResult<StoredSourceAsset | StoredAsset | undefined>(
         assetStore.get(page.sourceAssetId),
       );
-      sourceAssets.push({ page, asset });
+      const blob = asset ? assetToBlob(asset) : undefined;
+      if (blob) {
+        sourceById.set(page.id, blob);
+        totalSourceBytes += blob.size;
+      }
     }
+
+    // Prioritize translated renders around currentPage within strict page/byte caps
+    // so opening a 40+ page (1 GB+) book never explodes WebView2's V8 string heap.
+    const pageIndexByKey = new Map<string, number>();
+    data.pages.forEach((page, index) => {
+      const id = page.id ?? legacyPageId(page.url, index);
+      pageIndexByKey.set(id, index);
+      pageIndexByKey.set(page.url, index);
+    });
+    const activeIndex = Math.max(0, Math.min(data.currentPage || 0, data.pages.length - 1));
+    const orderedTranslatedIds = [...(data.translatedAssetIds ?? [])].sort(([keyA], [keyB]) => {
+      const idxA = pageIndexByKey.get(keyA) ?? Number.MAX_SAFE_INTEGER;
+      const idxB = pageIndexByKey.get(keyB) ?? Number.MAX_SAFE_INTEGER;
+      return Math.abs(idxA - activeIndex) - Math.abs(idxB - activeIndex);
+    });
 
     const rawAssets: Array<{
       pageUrl: string;
-      asset?: StoredAsset | StoredSourceAsset;
+      blob: Blob;
+      mimeType: string;
     }> = [];
 
     // Finish all IndexedDB reads before converting a Blob. FileReader yields
     // to the event loop, which can close an otherwise idle transaction.
-    if (data.translatedAssetIds && data.translatedAssetIds.length > 0) {
-      for (const [pageUrl, assetId] of data.translatedAssetIds) {
-        const asset = await requestResult<StoredAsset | StoredSourceAsset | undefined>(
-          assetStore.get(assetId),
-        );
-        rawAssets.push({ pageUrl, asset });
+    let eagerTranslatedBytes = 0;
+    for (const [pageUrl, assetId] of orderedTranslatedIds) {
+      if (rawAssets.length >= MAX_EAGER_TRANSLATED_PAGES) break;
+      const asset = await requestResult<StoredAsset | StoredSourceAsset | undefined>(
+        assetStore.get(assetId),
+      );
+      const blob = asset ? assetToBlob(asset) : undefined;
+      if (!blob) continue;
+      if (
+        rawAssets.length > 0 &&
+        eagerTranslatedBytes + blob.size > MAX_EAGER_TRANSLATED_BYTES
+      ) {
+        continue;
       }
+      eagerTranslatedBytes += blob.size;
+      rawAssets.push({ pageUrl, blob, mimeType: asset?.mimeType || blob.type || "image/png" });
     }
 
-    const sourceById = new Map<string, Blob>();
-    for (const { page, asset } of sourceAssets) {
-      if (page.id && asset) {
-        const blob = "bytes" in asset && asset.bytes
-          ? new Blob([Uint8Array.from(asset.bytes)], { type: asset.mimeType })
-          : "blob" in asset ? asset.blob : undefined;
-        if (blob) sourceById.set(page.id, blob);
-      }
-    }
+    const useObjectUrlsForSources =
+      totalSourceBytes > LARGE_SESSION_SOURCE_BYTES_THRESHOLD &&
+      typeof URL !== "undefined" &&
+      typeof URL.createObjectURL === "function";
 
     const processedPages: ProjectSessionPage[] = [];
     const pageUrlById = new Map<string, string>();
     for (const [index, page] of data.pages.entries()) {
       const id = page.id ?? legacyPageId(page.url, index);
       const sourceBlob = sourceById.get(id);
-      const url = sourceBlob ? await blobToDataUrl(sourceBlob, sourceBlob.type) : page.url;
       if (sourceBlob) pageBlobStore.set(id, sourceBlob, sourceBlob.type);
+      const url = sourceBlob
+        ? (useObjectUrlsForSources
+            ? pageBlobStore.getOrCreateObjectUrl(id)
+            : null) ?? (await blobToDataUrl(sourceBlob, sourceBlob.type))
+        : page.url;
+      sourceById.delete(id);
       const unrecoverableSource = page.sourceAssetId
         ? !sourceBlob
         : typeof url === "string" && url.startsWith("blob:");
@@ -122,20 +174,13 @@ export const loadProjectSession = async (): Promise<LoadedProjectSession | null>
       pageUrlById.set(id, url);
     }
 
-    // Convert blobs to Data URLs after all IndexedDB requests have completed.
-    for (const { pageUrl, asset } of rawAssets) {
-      if (asset && ("bytes" in asset || "blob" in asset)) {
-        const blobObj =
-          "bytes" in asset && asset.bytes
-            ? new Blob([Uint8Array.from(asset.bytes)], { type: asset.mimeType })
-            : "blob" in asset && asset.blob instanceof Blob
-              ? asset.blob
-              : new Blob([("blob" in asset ? asset.blob : undefined) as BlobPart], {
-                  type: asset.mimeType || "image/png",
-                });
-        const dataUrl = await blobToDataUrl(blobObj, asset.mimeType);
-        translatedImageCache.set(pageUrlById.get(pageUrl) ?? pageUrl, dataUrl);
-      }
+    // Convert bounded warm translated blobs to Data URLs after IDB reads finish.
+    for (let i = 0; i < rawAssets.length; i += 1) {
+      const item = rawAssets[i];
+      if (!item) continue;
+      const dataUrl = await blobToDataUrl(item.blob, item.mimeType);
+      translatedImageCache.set(pageUrlById.get(item.pageUrl) ?? item.pageUrl, dataUrl);
+      rawAssets[i] = undefined as unknown as (typeof rawAssets)[number];
     }
 
     // 3. Fallback to legacy Data URLs (V2 schema backwards compatibility)

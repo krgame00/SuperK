@@ -401,7 +401,7 @@ export function useTranslationSessionPersistence({
       restoredImages.set(pageUrl, dataUrl);
     }
     translatedImageCacheRef.current = restoredImages;
-    setTranslatedImages(new Map(saved.translatedImageCache));
+    setTranslatedImages(new Map(restoredImages));
     // Restored assets are already persisted under the same deterministic ids
     initialSavePendingRef.current = false;
     pageRevisionsRef.current.clear();

@@ -1,5 +1,28 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Fix WebView2 Out-of-Memory Crash on 1 GB+ Projects (Rolling Backup Loop & Eager Base64 Restore) — 2026-12-26
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Root Cause (Observed on 1,038 MB WebView2 IndexedDB with 17.3 GB free OS RAM):
+   - **Killer #1 — Unbounded rolling backup tight retry loop (`lib/storage/projectBackupClient.ts`, `lib/projectStore.ts`)**: `pushRollingProjectBackup()` only updated `lastBackupAt` when `response.ok` was true. Once a book exceeded Next.js's 10 MB proxy body cap, every single 1-second debounced autosave immediately re-called `exportPortableProjectBundle()` -> `loadProjectSession()` -> base64-encoded every source, translated render, and 4 cleaning masks per page -> `JSON.stringify(bundle)` (> 1.4 GB contiguous V8 string), crashing WebView2 with `Error code: Out of Memory`.
+   - **Killer #2 — Eager base64 hydration on reload (`lib/storage/projectStoreRead.ts`, `hooks/useTranslationSessionPersistence.ts`)**: `loadProjectSession()` duplicated every `Uint8Array` via `Uint8Array.from()`, converted every source page to base64 `data:` strings instead of `pageBlobStore` `blob:` URLs, eagerly base64-decoded every persisted `translated_*` image regardless of book size, and `restoreSavedSession()` wrote the unbounded `saved.translatedImageCache` directly into React state instead of the bounded `LRUMap`.
+
+2) Fixes Implemented:
+   - `lib/storage/projectBackupClient.ts`: Added `MAX_AUTO_BACKUP_RAW_BYTES` (`6 MB`) cap passed to `exportPortableProjectBundle({ maxRawBytes })` and 5-minute backoff (`AUTO_BACKUP_FAILURE_BACKOFF_MS`) on oversized skips, HTTP errors, or exceptions.
+   - `lib/projectStore.ts`: Added optional `maxRawBytes` pre-flight (`pageBlobStore.getTotalSizeBytes()`) and streaming byte-budget abort inside `exportPortableProjectBundle()` before allocating large base64 strings.
+   - `lib/storage/projectStoreRead.ts`: Removed redundant `Uint8Array.from()` copies in `assetToBlob()`, switched restored source pages to `pageBlobStore.getOrCreateObjectUrl(id)` (`blob:` URLs) when total source bytes exceed `8 MB` (`LARGE_SESSION_SOURCE_BYTES_THRESHOLD`), prioritized `translatedAssetIds` around `currentPage`, capped eager hydration at `12` pages / `32 MB`, and released temporary references during iteration.
+   - `hooks/useTranslationSessionPersistence.ts`: Passed `new Map(restoredImages)` (bounded by `TRANSLATED_IMAGE_CACHE_LIMIT`) to `setTranslatedImages()`.
+   - Added 4 regression tests in `tests/storage/projectMemoryGuard.test.ts`.
+
+3) Verification Evidence:
+   - Vitest (8 suites: `projectMemoryGuard`, `projectStore`, `projectStore.characterization`, `projectStore.cleaningBundle`, `projectStore.migrations`, `projectStore.savedSize`, `projectBackupStore`, `CanvasEmptyUploadState.diskBackup`): **8/8 files, 60/60 tests passed (4.03s)**.
+   - `node scripts/check-file-size.mjs`: `424 files checked (< 600 lines)`.
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 378 files — No circular dependency found!`.
+   - `npm run typecheck`: 0 errors.
+   - `eslint` on all 5 touched files: 0 errors, 0 warnings.
+   - `npm run build`: Next.js 16.5.2 Turbopack production build succeeded (6.9s compile, 9.1s TS, 22/22 static pages) and synced `.next/standalone` assets and env cleanly.
+
 ## Google Colab Auto-Connect (Fixed Domain + Colab Secrets, 1-Click Magic Link, Auto-Check & Auto-Fallback) & Live Tesla T4 Verification — 2026-12-26
 
 ### Status: VERIFIED WORKING

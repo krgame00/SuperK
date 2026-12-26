@@ -64,9 +64,27 @@ export {
   type StoredCleaningResult,
 };
 
-export const exportPortableProjectBundle = async (): Promise<PortableProjectBundle | null> => {
+export interface ExportPortableBundleOptions {
+  /** Abort before encoding base64 strings if estimated raw payload exceeds this byte cap. */
+  maxRawBytes?: number;
+}
+
+export const exportPortableProjectBundle = async (
+  options: ExportPortableBundleOptions = {},
+): Promise<PortableProjectBundle | null> => {
+  const maxRawBytes = options.maxRawBytes;
+  if (typeof maxRawBytes === "number" && pageBlobStore.getTotalSizeBytes() > maxRawBytes) {
+    return null;
+  }
+
   const session = await loadProjectSession();
   if (!session || session.pages.length === 0) return null;
+
+  let accumulatedRawBytes = 0;
+  const exceedsBudget = (addedBytes: number): boolean => {
+    accumulatedRawBytes += addedBytes;
+    return typeof maxRawBytes === "number" && accumulatedRawBytes > maxRawBytes;
+  };
 
   const portablePages: PortableProjectBundle["pages"] = [];
   const urlRemap = new Map<string, string>();
@@ -76,8 +94,11 @@ export const exportPortableProjectBundle = async (): Promise<PortableProjectBund
     if (durableUrl.startsWith("blob:") && page.id && pageBlobStore.has(page.id)) {
       const blob = pageBlobStore.get(page.id);
       if (blob) {
+        if (exceedsBudget(blob.size)) return null;
         durableUrl = await blobToDataUrl(blob, blob.type);
       }
+    } else if (durableUrl.startsWith("data:")) {
+      if (exceedsBudget(Math.round(durableUrl.length * 0.75))) return null;
     }
     urlRemap.set(page.url, durableUrl);
     portablePages.push({
@@ -113,6 +134,7 @@ export const exportPortableProjectBundle = async (): Promise<PortableProjectBund
   const translatedImageCache: [string, string][] = [];
   for (const [pageUrl, dataUrl] of session.translatedImageCache.entries()) {
     if (typeof dataUrl === "string" && dataUrl.startsWith("data:")) {
+      if (exceedsBudget(Math.round(dataUrl.length * 0.75))) return null;
       translatedImageCache.push([urlRemap.get(pageUrl) ?? pageUrl, dataUrl]);
     }
   }
@@ -135,18 +157,22 @@ export const exportPortableProjectBundle = async (): Promise<PortableProjectBund
         metadata: { ...metadata, pageUrl: mappedUrl },
       };
       if (assets.cleanBlob && assets.cleanBlob.size > 0) {
+        if (exceedsBudget(assets.cleanBlob.size)) return null;
         entry.cleanDataUrl = await blobToDataUrl(assets.cleanBlob, assets.cleanBlob.type || "image/png");
       }
       if (assets.maskBlob && assets.maskBlob.size > 0) {
+        if (exceedsBudget(assets.maskBlob.size)) return null;
         entry.maskDataUrl = await blobToDataUrl(assets.maskBlob, assets.maskBlob.type || "image/png");
       }
       if (assets.reviewMaskBlob && assets.reviewMaskBlob.size > 0) {
+        if (exceedsBudget(assets.reviewMaskBlob.size)) return null;
         entry.reviewMaskDataUrl = await blobToDataUrl(
           assets.reviewMaskBlob,
           assets.reviewMaskBlob.type || "image/png",
         );
       }
       if (assets.protectedMaskBlob && assets.protectedMaskBlob.size > 0) {
+        if (exceedsBudget(assets.protectedMaskBlob.size)) return null;
         entry.protectedMaskDataUrl = await blobToDataUrl(
           assets.protectedMaskBlob,
           assets.protectedMaskBlob.type || "image/png",

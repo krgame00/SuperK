@@ -1,34 +1,54 @@
 import { exportPortableProjectBundle, importPortableProjectBundle, type LoadedProjectSession } from "../projectStore";
 
 const AUTO_BACKUP_MIN_INTERVAL_MS = 30_000;
+const AUTO_BACKUP_FAILURE_BACKOFF_MS = 5 * 60_000;
+// Base64 expands raw bytes by ~1.33x; 6 MB raw stays under Next.js's 10 MB body cap
+// and prevents WebView2 V8 heap OOM on multi-hundred-MB / 1 GB+ manga volumes.
+export const MAX_AUTO_BACKUP_RAW_BYTES = 6 * 1024 * 1024;
 
 let backupInFlight = false;
-let lastBackupAt = 0;
+let nextAllowedBackupAt = 0;
+
+/** Test helper to reset module-level throttle/backoff state. */
+export function resetRollingProjectBackupState(): void {
+  backupInFlight = false;
+  nextAllowedBackupAt = 0;
+}
 
 /**
  * Triggers a best-effort, non-blocking rolling backup to `/api/system/project-backup`.
- * Serialized and throttled (30s) so frequent autosaves never overlap multi-MB uploads.
+ * Bounded by `MAX_AUTO_BACKUP_RAW_BYTES` and backed off on failure so large books
+ * never loop base64 JSON serialization and OOM-crash the browser tab.
  */
 export async function pushRollingProjectBackup(force = false): Promise<boolean> {
   if (typeof window === "undefined" || typeof fetch !== "function") return false;
   if (!force && typeof process !== "undefined" && process.env?.NODE_ENV === "test") return false;
   if (backupInFlight) return false;
   const now = Date.now();
-  if (!force && now - lastBackupAt < AUTO_BACKUP_MIN_INTERVAL_MS) return false;
+  if (!force && now < nextAllowedBackupAt) return false;
 
   backupInFlight = true;
   try {
-    const bundle = await exportPortableProjectBundle();
-    if (!bundle) return false;
+    const bundle = await exportPortableProjectBundle({
+      maxRawBytes: MAX_AUTO_BACKUP_RAW_BYTES,
+    });
+    if (!bundle) {
+      nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
+      return false;
+    }
     const response = await fetch("/api/system/project-backup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(bundle),
     });
-    if (!response.ok) return false;
-    lastBackupAt = Date.now();
+    if (!response.ok) {
+      nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
+      return false;
+    }
+    nextAllowedBackupAt = Date.now() + AUTO_BACKUP_MIN_INTERVAL_MS;
     return true;
   } catch {
+    nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
     return false;
   } finally {
     backupInFlight = false;
