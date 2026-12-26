@@ -7,9 +7,11 @@ import {
   requestOpenAICompatible,
   clearKeyCooldowns,
   defaultModelCooldowns,
+  isDailyQuotaExhausted,
   isKeyInCooldown,
   markKeyCooldown,
 } from "@/lib/server/geminiRequest";
+import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 
 const successBody = {
   candidates: [
@@ -1038,6 +1040,159 @@ test("Phase 0: unblocked first-attempt returns ladderStep full", async () => {
   expect(result.meta.ladderStep).toBe("full");
   expect(result.meta.fallbackCount).toBe(0);
   expect(result.meta.usageMetadata?.totalTokenCount).toBe(85);
+});
+
+test("HTTP 404 sets a 60-minute model cooldown and skips that model on subsequent calls", async () => {
+  defaultModelCooldowns.clear();
+  const startTime = 2_000_000;
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      jsonResponse(
+        { error: { message: "models/dead-model is no longer available" } },
+        404,
+      ),
+    )
+    .mockResolvedValueOnce(jsonResponse(successBody))
+    .mockResolvedValueOnce(jsonResponse(successBody));
+
+  const first = await requestGemini({
+    apiKeys: ["key-1"],
+    models: ["dead-model", "live-model"],
+    payload: { contents: [] },
+    fetchImpl,
+    now: () => startTime,
+    sleep: async () => undefined,
+  });
+
+  expect(first.model).toBe("live-model");
+  expect(defaultModelCooldowns.get("dead-model")).toBe(startTime + 60 * 60_000);
+
+  const second = await requestGemini({
+    apiKeys: ["key-1"],
+    models: ["dead-model", "live-model"],
+    payload: { contents: [] },
+    fetchImpl,
+    now: () => startTime + 1_000,
+    sleep: async () => undefined,
+  });
+
+  expect(second.model).toBe("live-model");
+  expect(fetchImpl).toHaveBeenCalledTimes(3);
+  expect(String(fetchImpl.mock.calls[2][0])).toContain("/models/live-model:");
+});
+
+test("HTTP 404 on an earlier model does not mask a later 429 quota error", async () => {
+  defaultModelCooldowns.clear();
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      jsonResponse(
+        { error: { message: "models/dead-model is no longer available" } },
+        404,
+      ),
+    )
+    .mockResolvedValueOnce(
+      jsonResponse(
+        { error: { message: "Quota exceeded for metric" } },
+        429,
+      ),
+    );
+
+  await expect(
+    requestGemini({
+      apiKeys: ["key-1"],
+      models: ["dead-model", "model-quota"],
+      payload: { contents: [] },
+      fetchImpl,
+      sleep: async () => undefined,
+    }),
+  ).rejects.toMatchObject({
+    status: 429,
+    code: "GEMINI_QUOTA",
+    retryable: true,
+    model: "model-quota",
+  });
+});
+
+test("FIXED_IMAGE_MODELS prioritizes 500-RPD Flash Lite pair, includes active 20-RPD models, excludes gemini-4-argon, and demotes 0/0 models", () => {
+  expect(FIXED_IMAGE_MODELS.slice(0, 2)).toEqual([
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+  ]);
+  expect(FIXED_IMAGE_MODELS).toContain("gemini-helium");
+  expect(FIXED_IMAGE_MODELS).toContain("gemini-3-flash-preview");
+  expect(FIXED_IMAGE_MODELS).not.toContain("gemini-4-argon");
+  const unstableIdx = FIXED_IMAGE_MODELS.indexOf("gemini-3.6-flash");
+  expect(FIXED_IMAGE_MODELS.indexOf("gemini-4-carbon")).toBeGreaterThan(unstableIdx);
+  expect(FIXED_IMAGE_MODELS.indexOf("gemini-3.1-pro-preview")).toBeGreaterThan(unstableIdx);
+});
+
+test("free-tier 15 RPM error rotates keys on same model without triggering 30-minute model cooldown", async () => {
+  clearKeyCooldowns();
+  defaultModelCooldowns.clear();
+  const msg =
+    "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15";
+  expect(isDailyQuotaExhausted(429, msg)).toBe(false);
+
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(jsonResponse({ error: { message: msg } }, 429))
+    .mockResolvedValueOnce(jsonResponse(successBody));
+
+  const result = await requestGemini({
+    apiKeys: ["key-1", "key-2"],
+    models: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+    payload: { contents: [] },
+    fetchImpl,
+    sleep: async () => undefined,
+  });
+
+  expect(result.model).toBe("gemini-3.5-flash-lite");
+  expect(result.keyIndex).toBe(1);
+  expect(defaultModelCooldowns.has("gemini-3.5-flash-lite")).toBe(false);
+});
+
+test("free-tier limit: 0 error triggers 30-minute model cooldown and fast-falls back", async () => {
+  clearKeyCooldowns();
+  defaultModelCooldowns.clear();
+  const startTime = 3_000_000;
+  const msg =
+    "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0";
+  expect(isDailyQuotaExhausted(429, msg)).toBe(true);
+
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(jsonResponse({ error: { message: msg } }, 429))
+    .mockResolvedValueOnce(jsonResponse(successBody));
+
+  const result = await requestGemini({
+    apiKeys: ["key-1", "key-2", "key-3"],
+    models: ["gemini-4-carbon", "gemini-3.5-flash-lite"],
+    payload: { contents: [] },
+    fetchImpl,
+    now: () => startTime,
+    sleep: async () => undefined,
+  });
+
+  expect(result.model).toBe("gemini-3.5-flash-lite");
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+  expect(defaultModelCooldowns.get("gemini-4-carbon")).toBe(startTime + 30 * 60_000);
+});
+
+test("isDailyQuotaExhausted distinguishes daily/RPD metrics from per-minute and token limits", () => {
+  expect(
+    isDailyQuotaExhausted(429, "Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier"),
+  ).toBe(true);
+  expect(
+    isDailyQuotaExhausted(429, "Quota exceeded for metric: generate_content_free_tier_requests, limit: 500"),
+  ).toBe(true);
+  expect(
+    isDailyQuotaExhausted(429, "Quota exceeded: GenerateRequestsPerMinutePerProjectPerModel-FreeTier, limit: 20"),
+  ).toBe(false);
+  expect(
+    isDailyQuotaExhausted(429, "Quota exceeded for metric: generate_content_free_tier_input_token_count, limit: 250000"),
+  ).toBe(false);
 });
 
 

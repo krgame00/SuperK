@@ -24,6 +24,10 @@ import {
   HardDrive,
 } from "lucide-react";
 import type { LogEntry, LogLevel, LogSource } from "@/lib/logger/types";
+import {
+  formatLocalLogFilenameStamp,
+  formatLocalLogTimestamp,
+} from "@/lib/logger/formatLogTime";
 import { getLogs, clearLogs, subscribeLogs } from "@/lib/logger/clientLogger";
 import type { StorageReport } from "@/src/app/api/system/storage/route";
 import {
@@ -193,7 +197,7 @@ export function SystemLogsModal({
   const handleCopyLogs = async () => {
     const header = [
       `=== SuperK Manga Translator System Diagnostic Report ===`,
-      `Exported at: ${new Date().toISOString()}`,
+      `Exported at: ${formatLocalLogTimestamp(new Date())}`,
       `Total Entries: ${logs.length} (Errors: ${counts.errors}, Warnings: ${counts.warns})`,
       `OCR Daemon Status: ${ocrHealthy === null ? "Unknown" : ocrHealthy ? "Healthy" : "Offline"}`,
       `=========================================================\n`,
@@ -201,7 +205,7 @@ export function SystemLogsModal({
 
     const body = filteredLogs
       .map((e) => {
-        const time = e.isoTime.replace("T", " ").replace("Z", "");
+        const time = formatLocalLogTimestamp(e, { includeMs: true });
         const detailsStr = e.details
           ? `\nDetails: ${JSON.stringify(e.details, null, 2)}`
           : "";
@@ -225,7 +229,7 @@ export function SystemLogsModal({
   const handleDownloadLogs = () => {
     const text = filteredLogs
       .map((e) => {
-        const time = e.isoTime.replace("T", " ").replace("Z", "");
+        const time = formatLocalLogTimestamp(e, { includeMs: true });
         const detailsStr = e.details
           ? `\nDetails: ${JSON.stringify(e.details, null, 2)}`
           : "";
@@ -238,7 +242,7 @@ export function SystemLogsModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `superk-system-logs-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.log`;
+    a.download = `superk-system-logs-${formatLocalLogFilenameStamp(new Date())}.log`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

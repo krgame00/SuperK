@@ -9,6 +9,7 @@ import {
   Server,
 } from "lucide-react";
 import type { LogEntry } from "@/lib/logger/types";
+import { formatLocalLogTimestamp } from "@/lib/logger/formatLogTime";
 
 export interface SystemLogEntryListProps {
   logs: LogEntry[];
@@ -94,8 +95,11 @@ export function SystemLogEntryList({
                       [{log.category}]
                     </span>
                     {sourceBadge}
-                    <span className="text-[10px] text-muted font-normal">
-                      {log.isoTime.replace("T", " ").slice(0, 19)}
+                    <span
+                      className="text-[10px] text-muted font-normal"
+                      title={`UTC: ${log.isoTime}`}
+                    >
+                      {formatLocalLogTimestamp(log)}
                     </span>
                   </div>
                 </div>

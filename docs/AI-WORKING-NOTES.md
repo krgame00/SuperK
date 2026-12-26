@@ -1,5 +1,30 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Fix System Logs Local Timezone Display, Retired `gemini-4-argon` 404 Cooldown/Masking, Free-Tier Model Order & RPM/RPD Quota Detection — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
+
+1) Root Causes Found:
+   - **UTC Display/Export in System Logs**: `SystemLogEntryList.tsx`, `SystemLogsModal.tsx`, and `clientLogger.ts` stripped `T`/`Z` directly from UTC `isoTime`, showing timestamps 7 hours behind local Thailand time (`+07:00`).
+   - **Active `gemini-4-argon` 404 Loop & Error Masking**: Live `.next/standalone/logs/server.log` showed 4 `WARN` entries (`2026-12-27 00:32:15–00:32:22 +07:00`) hitting deprecated `models/gemini-4-argon` (404, missing `model` field in details). Because `requestGemini()` never cooled down HTTP `404` models and locked `firstHttpError ??= error`, the preceding 14 successful pages burned extra fallback attempts (`attemptCount: 2, fallbackCount: 9`) and a later real `429` quota error would be masked by the dead model's `404`.
+   - **Suboptimal Free-Tier Model Order & RPM/RPD Conflation**: `FIXED_IMAGE_MODELS` placed `gemini-3.1-flash-lite` (500 RPD) behind 20-RPD and 0/0 paid-only models (`gemini-4-carbon`, `gemini-3.1-pro-preview`), omitted `gemini-helium` and `gemini-3-flash-preview`, and included stale/absent IDs (`gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-2.5-flash`, `gemini-3.1-flash-lite-preview`). Meanwhile `isDailyQuotaExhausted()` matched `"free_tier_requests"` unconditionally, so 15-RPM bursts triggered 30-minute model bans on 500-RPD models.
+
+2) Fixes Implemented:
+   - Added `lib/logger/formatLogTime.ts` (`resolveLogDate`, `formatLocalTimezoneOffset`, `formatLocalLogTimestamp`, `formatLocalLogFilenameStamp`) preferring valid `isoTime` before `timestamp`.
+   - Wired local timestamp display (with `UTC:` tooltip) and export/filename formatting in `components/workspace/SystemLogEntryList.tsx`, `components/workspace/SystemLogsModal.tsx`, and `lib/logger/clientLogger.ts`.
+   - Reordered `FIXED_IMAGE_MODELS` in `lib/translation/imageModelChoices.ts` to Tier 1 `["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]` (1,000 RPD), Tier 2 active 20-RPD models (`gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-helium`, `gemini-3-flash-preview`, `gemini-2.5-flash-lite`, `gemini-3.6-flash`), and Tier 3 `0/0` paid-only tail (`gemini-4-carbon`, `gemini-3.1-pro-preview`); excluded `gemini-4-argon` and stale/unlisted IDs.
+   - Updated `lib/server/geminiRetryPolicy.ts` (`upstreamError(..., model?)`, widened `GeminiRequestError` route type, and refined `isDailyQuotaExhausted()` to treat `limit: 0`, explicit daily/per-day metrics, and `limit: 20|500` as daily exhaustion while excluding `per minute` / `token_count` / 15-RPM bursts) and `lib/server/geminiRequest.ts` (60-minute `defaultModelCooldowns` on `404`, non-404 errors replace an earlier `404` in `firstHttpError`, and pass `model` into `upstreamError`).
+   - Added/updated regression tests in `tests/unit/formatLogTime.test.ts`, `tests/workspace/SystemLogsModal.test.tsx`, `tests/translation/geminiRequest.test.ts`, `tests/translation/geminiCatalog.test.ts`, `tests/translation/dynamicRoutingRoutes.test.ts`, and `tests/api/localRequestProtection.test.ts`.
+
+3) Verification Evidence:
+   - Log & 404 pass Vitest (8 suites): **8/8 files, 80/80 tests passed (5.48s)**, `tsc --noEmit` 0 errors, `eslint --max-warnings=0` 0 errors/warnings.
+   - Quota-order & RPM/RPD Vitest (7 suites: `geminiRequest`, `geminiCatalog`, `dynamicRoutingRoutes`, `localRequestProtection`, `healthAwareGeminiRouting`, `modelCatalogRoute`, `SettingsModalGeminiCatalog`): **7/7 files, 93/93 tests passed (8.36s)** after adding `clearKeyCooldowns()` to the two new `geminiRequest.test.ts` cases.
+   - `npm run typecheck`: 0 errors (`TSC_EXIT=0`).
+   - `eslint --max-warnings=0` on all touched files: 0 errors, 0 warnings (`ESLINT_EXIT=0`).
+   - `node scripts/check-file-size.mjs`: `425 files checked (< 600 lines)` (`SIZE_EXIT=0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 379 files — No circular dependency found!` (`MADGE_EXIT=0`).
+   - `npm run build`: Next.js 16.5.2 Turbopack production build succeeded (6.4s compile, 13.7s TS, 22/22 static pages in 495ms) and synced `.next/standalone` assets, `.env.local`, and `loadEnvConfig` cleanly.
+
 ## Fix WebView2 Out-of-Memory Crash on 1 GB+ Projects (Rolling Backup Loop & Eager Base64 Restore) — 2026-12-26
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)

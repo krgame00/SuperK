@@ -32,7 +32,7 @@ export class GeminiRequestError extends Error {
     status: number,
     retryable: boolean,
     retryAfterMs?: number,
-    route?: Pick<GeminiRoute, "model" | "keyId" | "keySlot" | "keyOwner">,
+    route?: Partial<Pick<GeminiRoute, "model" | "keyId" | "keySlot" | "keyOwner">>,
     meta?: TranslationObservabilityMeta,
     nextRetryAt?: number,
     transport?: boolean,
@@ -295,6 +295,7 @@ export function upstreamError(
   message: string,
   status: number,
   retryAfterMs?: number,
+  model?: string,
 ): GeminiRequestError {
   return new GeminiRequestError(
     message,
@@ -302,6 +303,7 @@ export function upstreamError(
     status,
     status === 429 || status >= 500,
     retryAfterMs,
+    model ? { model } : undefined,
   );
 }
 
@@ -319,13 +321,26 @@ export const defaultModelCooldowns = new Map<string, number>();
 export function isDailyQuotaExhausted(status: number, message: string): boolean {
   if (status !== 429) return false;
   const normalized = message.toLowerCase();
-  return (
+  if (/\blimit:\s*0\b/.test(normalized)) {
+    return true;
+  }
+  if (
     normalized.includes("per day") ||
-    normalized.includes("daily") ||
     normalized.includes("per_day") ||
-    normalized.includes("free_tier_requests") ||
-    normalized.includes("limit: 20")
-  );
+    normalized.includes("perday") ||
+    normalized.includes("daily")
+  ) {
+    return true;
+  }
+  if (
+    normalized.includes("per minute") ||
+    normalized.includes("per_minute") ||
+    normalized.includes("perminute") ||
+    normalized.includes("token_count")
+  ) {
+    return false;
+  }
+  return /\blimit:\s*(?:20|500)\b/.test(normalized);
 }
 
 export function isHighDemandError(status: number, message: string): boolean {

@@ -1,5 +1,6 @@
 import type { LogCategory, LogEntry, LogLevel, LogSource } from "./types";
 import { redactLogText, safeSerializeLogValue } from "./sanitize";
+import { formatLocalLogTimestamp } from "./formatLogTime";
 
 const STORAGE_KEY = "superk_system_logs";
 const DEFAULT_MAX_ENTRIES = 500;
@@ -178,7 +179,7 @@ class ClientLogger {
   public exportAsText(): string {
     return this.entries
       .map((e) => {
-        const time = e.isoTime.replace("T", " ").replace("Z", "");
+        const time = formatLocalLogTimestamp(e, { includeMs: true });
         const detailsStr = e.details ? `\nDetails: ${JSON.stringify(e.details, null, 2)}` : "";
         const stackStr = e.stack ? `\nStack: ${e.stack}` : "";
         return `[${time}] [${e.level.toUpperCase()}] [${e.category}] ${e.message}${detailsStr}${stackStr}`;

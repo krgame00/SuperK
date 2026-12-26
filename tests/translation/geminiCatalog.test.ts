@@ -274,8 +274,8 @@ describe("Gemini route planning", () => {
     const fetchImpl = vi.fn<typeof fetch>(async () =>
       modelsResponse([
         model("gemini-2.5-flash-lite"),
-        model("gemini-2.5-flash"),
         model("gemini-3.8-flash"),
+        model("gemini-3.1-flash-lite"),
         model("gemini-3.5-flash-lite"),
       ]),
     );
@@ -290,8 +290,8 @@ describe("Gemini route planning", () => {
 
     expect(routes.map((route) => route.model)).toEqual([
       "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
       "gemini-3.8-flash",
-      "gemini-2.5-flash",
       "gemini-2.5-flash-lite",
     ]);
   });

@@ -1,23 +1,25 @@
 // Preserve the production image translation fallback order. The Settings
 // picker intersects this list with live discovery and current route health.
-// gemini-3-flash is excluded: it 404s against the live API (re-verified
-// 2026-11-03) and only burned rotation attempts when reached.
-// gemini-2.5-pro is excluded: it 404s for new users ("models/gemini-2.5-pro is no longer
-// available to new users", verified 2026-11-24) and only burned rotation attempts.
+// Excluded stale/retired/duplicate IDs:
+// - gemini-3-flash (404; live endpoint is gemini-3-flash-preview, verified 2026-11-03 & 2026-12-27)
+// - gemini-2.5-pro (404 for new users, verified 2026-11-24)
+// - gemini-4-argon (404 for new users, verified 2026-12-27)
+// - gemini-3.7-flash, gemini-3.5-flash, gemini-2.5-flash, gemini-3.1-flash-lite-preview
+//   (absent from active free-tier quota table or redundant preview alias, verified 2026-12-27)
 export const FIXED_IMAGE_MODELS = [
+  // Tier 1: High free-tier quota (15 RPM, 500 RPD each = 1,000 RPD)
   "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  // Tier 2: Active free-tier fallback models (5-10 RPM, 20 RPD each)
   "gemini-3.8-flash",
-  "gemini-3.7-flash",
-  "gemini-3.6-flash",
-  "gemini-3.5-flash",
   "gemini-4-hydrogen",
-  "gemini-4-argon",
+  "gemini-helium",
+  "gemini-3-flash-preview",
+  "gemini-2.5-flash-lite",
+  "gemini-3.6-flash",
+  // Tier 3: Paid-only / 0 free-tier RPD models (kept at tail for manual/billing use)
   "gemini-4-carbon",
   "gemini-3.1-pro-preview",
-  "gemini-3.1-flash-lite",
-  "gemini-3.1-flash-lite-preview",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
 ] as const;
 
 // This fixed fallback remains in Auto for rollback compatibility, but should

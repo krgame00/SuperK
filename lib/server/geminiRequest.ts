@@ -223,14 +223,19 @@ export async function requestGemini<T = unknown>(
           redactRouteKey(upstreamMessage(data, response.status), apiKey),
           response.status,
           retryAfterMsFromHeaders(response.headers, now()),
+          model,
         );
-        firstHttpError ??= error;
+        if (!firstHttpError || (firstHttpError.status === 404 && response.status !== 404)) {
+          firstHttpError = error;
+        }
 
         const rawMsg = upstreamMessage(data, response.status);
         if (isDailyQuotaExhausted(response.status, rawMsg)) {
           defaultModelCooldowns.set(model, now() + 30 * 60_000);
         } else if (isHighDemandError(response.status, rawMsg)) {
           defaultModelCooldowns.set(model, now() + 5 * 60_000);
+        } else if (response.status === 404) {
+          defaultModelCooldowns.set(model, now() + 60 * 60_000);
         }
 
         if (shouldFastFallbackModel(response.status, rawMsg, modelIdx, models.length)) {

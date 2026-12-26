@@ -1,9 +1,13 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { SystemLogsModal } from "@/components/workspace/SystemLogsModal";
+import { formatLocalLogTimestamp } from "@/lib/logger/formatLogTime";
 import type { LogEntry } from "@/lib/logger/types";
 
 describe("SystemLogsModal", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   const mockLogs: LogEntry[] = [
     {
       id: "1",
@@ -83,5 +87,31 @@ describe("SystemLogsModal", () => {
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders entry timestamps in local time with UTC tooltip", () => {
+    render(<SystemLogsModal isOpen={true} onClose={vi.fn()} initialLogs={mockLogs} />);
+
+    const expected = formatLocalLogTimestamp(mockLogs[0]);
+    const timestampEl = screen.getByText(expected);
+    expect(timestampEl).toBeInTheDocument();
+    expect(timestampEl).toHaveAttribute("title", `UTC: ${mockLogs[0].isoTime}`);
+  });
+
+  it("copies logs using local timestamps with milliseconds", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(<SystemLogsModal isOpen={true} onClose={vi.fn()} initialLogs={mockLogs} />);
+    fireEvent.click(screen.getByRole("button", { name: /คัดลอก/i }));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    const copied = writeText.mock.calls[0][0] as string;
+    expect(copied).toContain(formatLocalLogTimestamp(mockLogs[0], { includeMs: true }));
   });
 });
