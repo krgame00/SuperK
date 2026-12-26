@@ -2,6 +2,40 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
+// Node 25+ defines globalThis.localStorage as undefined/non-functional unless
+// --localstorage-file is passed, which shadows jsdom's Storage in Vitest.
+if (typeof globalThis.localStorage?.getItem !== "function") {
+  const memoryStore = new Map<string, string>();
+  const storagePolyfill: Storage = {
+    get length() {
+      return memoryStore.size;
+    },
+    clear: () => {
+      memoryStore.clear();
+    },
+    getItem: (key: string) => memoryStore.get(String(key)) ?? null,
+    key: (index: number) => Array.from(memoryStore.keys())[index] ?? null,
+    removeItem: (key: string) => {
+      memoryStore.delete(String(key));
+    },
+    setItem: (key: string, value: string) => {
+      memoryStore.set(String(key), String(value));
+    },
+  };
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    writable: true,
+    value: storagePolyfill,
+  });
+  if (typeof window !== "undefined") {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: storagePolyfill,
+    });
+  }
+}
+
 if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
