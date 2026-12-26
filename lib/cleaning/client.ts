@@ -8,6 +8,7 @@ import type {
   CleaningResult,
   ManualRegionAction,
 } from "./types";
+import { withCleanerProxyHeaders } from "./cleanerEndpoint";
 
 const PROXY_BASE = "/api/clean";
 
@@ -168,11 +169,10 @@ export async function inpaintCrop(
     form.append("feather_blend", "true");
   }
 
-  const response = await fetch(`${PROXY_BASE}/v1/clean/crop`, {
-    method: "POST",
-    body: form,
-    signal: options.signal,
-  });
+  const response = await fetch(
+    `${PROXY_BASE}/v1/clean/crop`,
+    withCleanerProxyHeaders({ method: "POST", body: form, signal: options.signal }),
+  );
 
   if (!response.ok) {
     let message = "Inpainting failed";
@@ -285,7 +285,7 @@ async function requestJson(
 ): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(input, { ...init, cache: "no-store" });
+    response = await fetch(input, withCleanerProxyHeaders({ ...init, cache: "no-store" }));
   } catch (error) {
     if (init.signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
       throw new DOMException("Cleaning cancelled", "AbortError");
@@ -579,10 +579,10 @@ export async function detectTextlessPair(
 
 export async function flushCleaningMemory(signal?: AbortSignal): Promise<boolean> {
   try {
-    const res = await fetch(`${PROXY_BASE}/v1/jobs/flush-memory`, {
-      method: "POST",
-      signal,
-    });
+    const res = await fetch(
+      `${PROXY_BASE}/v1/jobs/flush-memory`,
+      withCleanerProxyHeaders({ method: "POST", signal }),
+    );
     return res.ok;
   } catch {
     return false;

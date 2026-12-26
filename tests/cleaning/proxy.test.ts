@@ -135,3 +135,67 @@ test("strips upstream content-encoding and content-length after fetch decompress
   expect(response.headers.get("content-length")).toBeNull();
   expect(await response.json()).toEqual({ job_id: "job-zstd", status: "queued" });
 });
+
+test("forwards validated x-superk-cleaner-url and client secret without leaking server secret", async () => {
+  process.env.SUPERK_CLEANER_SECRET = "server-modal-secret";
+  const dns = await import("node:dns/promises");
+  vi.spyOn(dns.default, "lookup").mockResolvedValue([
+    { address: "104.21.10.20", family: 4 },
+  ] as never);
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ loaded: false, gpu_available: true, torch_cuda: true }),
+  );
+
+  try {
+    // 1. Custom URL with its own secret forwards ONLY the client secret
+    const resWithSecret = await GET(
+      new Request("http://localhost/api/clean/v1/models/status", {
+        headers: {
+          "x-superk-cleaner-url": "https://demo-colab.trycloudflare.com/",
+          "x-superk-cleaner-secret": "colab-session-secret",
+        },
+      }),
+      { params: Promise.resolve({ path: ["v1", "models", "status"] }) },
+    );
+    expect(resWithSecret.status).toBe(200);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://demo-colab.trycloudflare.com/v1/models/status",
+    );
+    const callInit = fetchMock.mock.calls[0][1];
+    expect(callInit?.redirect).toBe("error");
+    const forwardedHeaders = callInit?.headers as Headers;
+    expect(forwardedHeaders.get("x-superk-cleaner-secret")).toBe("colab-session-secret");
+    expect(forwardedHeaders.get("ngrok-skip-browser-warning")).toBe("1");
+
+    // 2. Custom URL WITHOUT client secret must NEVER leak server SUPERK_CLEANER_SECRET
+    const resNoSecret = await GET(
+      new Request("http://localhost/api/clean/v1/models/status", {
+        headers: {
+          "x-superk-cleaner-url": "https://demo-colab.trycloudflare.com",
+        },
+      }),
+      { params: Promise.resolve({ path: ["v1", "models", "status"] }) },
+    );
+    expect(resNoSecret.status).toBe(200);
+    const secondHeaders = fetchMock.mock.calls[1][1]?.headers as Headers;
+    expect(secondHeaders.get("x-superk-cleaner-secret")).toBeNull();
+  } finally {
+    delete process.env.SUPERK_CLEANER_SECRET;
+  }
+});
+
+test("rejects SSRF / blocked x-superk-cleaner-url with HTTP 400 before calling fetch", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch");
+  const response = await GET(
+    new Request("http://localhost/api/clean/v1/models/status", {
+      headers: {
+        "x-superk-cleaner-url": "http://169.254.169.254",
+      },
+    }),
+    { params: Promise.resolve({ path: ["v1", "models", "status"] }) },
+  );
+  expect(response.status).toBe(400);
+  expect(fetchMock).not.toHaveBeenCalled();
+  const body = (await response.json()) as { code?: string };
+  expect(body.code).toBe("HTTPS_REQUIRED");
+});

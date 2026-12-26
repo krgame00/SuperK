@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Flame, Layers, Sparkles } from "lucide-react";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
+import { withCleanerProxyHeaders } from "@/lib/cleaning/cleanerEndpoint";
 import { SettingsExportDirectoryCard } from "./SettingsExportDirectoryCard";
+import { SettingsRemoteCleanerCard } from "./SettingsRemoteCleanerCard";
 import { SettingsShutdownCard } from "./SettingsShutdownCard";
 
 export interface SettingsSystemAndExportSectionProps {
@@ -75,7 +77,7 @@ export function SettingsSystemAndExportSection({
     setIsPurging(true);
     const toast = (await import("react-hot-toast")).default;
     try {
-      const res = await fetch("/api/clean/v1/jobs/purge", { method: "POST" });
+      const res = await fetch("/api/clean/v1/jobs/purge", withCleanerProxyHeaders({ method: "POST" }));
       const data = (await res.json().catch(() => ({}))) as { deleted?: number };
       if (res.ok) {
         toast.success(`ล้างภาพค้างบนเซิร์ฟเวอร์แล้ว ${data.deleted ?? 0} งาน`);
@@ -94,7 +96,10 @@ export function SettingsSystemAndExportSection({
     setIsPurgingOldCache(true);
     const toast = (await import("react-hot-toast")).default;
     try {
-      const res = await fetch("/api/clean/v1/jobs/purge?days=30", { method: "POST" });
+      const res = await fetch(
+        "/api/clean/v1/jobs/purge?days=30",
+        withCleanerProxyHeaders({ method: "POST" }),
+      );
       const data = (await res.json().catch(() => ({}))) as { deleted?: number };
       if (res.ok) {
         const count = data.deleted ?? 0;
@@ -163,6 +168,8 @@ export function SettingsSystemAndExportSection({
           </div>
         </div>
       )}
+
+      <SettingsRemoteCleanerCard isOpen={isOpen} />
 
       <div className="rounded-xl border border-border/70 bg-background/45 p-3">
         <span className="mb-1 block text-xs font-medium text-muted">

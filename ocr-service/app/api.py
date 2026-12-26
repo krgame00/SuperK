@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
+import importlib.util
 import logging
 import os
 import secrets
@@ -25,6 +27,7 @@ from app.api_helpers import (
 )
 from app.api_tools_routes import register_tool_routes
 from app.jobs import JobStore, PipelineFactory
+from app.ort_utils import is_gpu_available, preferred_providers
 from app.schemas import (
     CleaningMode,
     JobStage,
@@ -119,12 +122,30 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    def _is_torch_cuda_available() -> bool:
+        if os.environ.get("SUPERK_FORCE_CPU") == "1":
+            return False
+        if importlib.util.find_spec("torch") is None:
+            return False
+        try:
+            torch = importlib.import_module("torch")
+            cuda = getattr(torch, "cuda", None)
+            is_available = getattr(cuda, "is_available", None)
+            return bool(callable(is_available) and is_available())
+        except Exception:
+            return False
+
     @app.get("/v1/models/status")
     def model_status() -> dict[str, object]:
-        """Return model loading and idle status."""
+        """Return model loading, idle timeout, and GPU runtime capability status."""
+        ort_providers = preferred_providers()
+        torch_cuda = _is_torch_cuda_available()
         return {
             "loaded": store.is_model_loaded(),
             "idle_timeout_seconds": store.model_idle_timeout_seconds,
+            "gpu_available": bool(is_gpu_available() or torch_cuda),
+            "ort_providers": ort_providers,
+            "torch_cuda": torch_cuda,
         }
 
     @app.get("/v1/system/storage")

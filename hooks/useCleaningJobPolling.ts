@@ -7,6 +7,7 @@ import {
   getCleaningJob,
   getCleaningResult,
 } from "@/lib/cleaning/client";
+import { withCleanerProxyHeaders } from "@/lib/cleaning/cleanerEndpoint";
 import type {
   CleaningJob,
   CleaningProgress,
@@ -64,11 +65,15 @@ export function useCleaningJobPolling({
 
   const hydrateResult = useCallback(
     async (result: CleaningResult, signal?: AbortSignal): Promise<PageCleaningResult> => {
+      const fetchInit = withCleanerProxyHeaders({
+        cache: "no-store",
+        ...(signal ? { signal } : {}),
+      });
       const responses = await Promise.all([
-        fetch(result.cleanAsset, { cache: "no-store", ...(signal ? {signal} : {}) }),
-        fetch(result.maskAsset, { cache: "no-store", ...(signal ? {signal} : {}) }),
-        fetch(result.reviewMaskAsset, { cache: "no-store", ...(signal ? {signal} : {}) }),
-        fetch(result.protectedMaskAsset, { cache: "no-store", ...(signal ? {signal} : {}) }),
+        fetch(result.cleanAsset, fetchInit),
+        fetch(result.maskAsset, fetchInit),
+        fetch(result.reviewMaskAsset, fetchInit),
+        fetch(result.protectedMaskAsset, fetchInit),
       ]);
       if (responses.some((response) => !response.ok)) {
         throw new CleaningClientError(

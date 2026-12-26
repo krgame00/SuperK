@@ -1,5 +1,33 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Google Colab GPU Cleaner Support (`Remote / Colab Cleaner` UI, SSRF-Safe Proxy, PyTorch CUDA `AnimeLamaCleaner` & Colab Notebook) — 2026-12-26
+
+### Status: VERIFIED WORKING
+
+1) Changes & Implementation:
+   - **Backend (`ocr-service/`)**:
+     - `ocr-service/app/cleaners/anime_lama.py`: Added CUDA device selection (`_resolve_torch_device`), safe GPU-to-CPU execution fallback, inference locking, VRAM `unload()`, and PyTorch 2.16+ TorchScript compatibility (`_jit_load` supporting both `torch.jit.load` and `torch.jit._serialization.load`).
+     - `ocr-service/app/api_helpers.py`: Added `_load_lama_cleaner()` keeping ONNX `LamaLargeCleaner` as the default (preserving Windows DirectML baseline) while supporting `SUPERK_PREFER_TORCH_LAMA=1` (for Colab T4 CUDA) and automatic fallback to locally present `anime-manga-big-lama.pt`.
+     - `ocr-service/app/api.py`: Extended `GET /v1/models/status` with additive read-only GPU runtime fields (`gpu_available`, `ort_providers`, `torch_cuda`).
+     - `ocr-service/scripts/install_models.py`: Honored `SUPERK_MODEL_DIR` env var for Google Drive / external volume model caching.
+   - **SSRF Guard & Remote Proxy (`lib/server/`, `src/app/api/clean/`)**:
+     - `lib/server/localBaseUrlGuard.ts`: Exported `isCloudMetadataIp` for shared IP validation.
+     - `lib/server/cleanerUrlGuard.ts`: Added `validateRemoteCleanerUrl()` enforcing `https://` for remote hosts, rejecting embedded credentials/query/fragments, blocking loopback in Cloud Mode, and running post-DNS IP checks blocking RFC1918/loopback/CGNAT/link-local/cloud metadata (`169.254.0.0/16`, `fe80::/10`)/IPv4-mapped IPv6 (with explicit opt-in via `SUPERK_ALLOWED_CLEANER_HOSTS`).
+     - `src/app/api/clean/[...path]/handler.ts`: Added validated `x-superk-cleaner-url` / `x-superk-cleaner-secret` override support, strict secret isolation (never forwarding `process.env.SUPERK_CLEANER_SECRET` to user-supplied URLs), `redirect: "error"`, and `ngrok-skip-browser-warning: 1` for remote HTTPS tunnels.
+   - **Frontend Store & Settings UI (`lib/cleaning/`, `hooks/`, `components/workspace/settings/`)**:
+     - `lib/cleaning/cleanerEndpoint.ts`: Added `localStorage`-backed remote cleaner URL/secret store (outside `workspaceSettingsStore`), `withCleanerProxyHeaders()` (no-op when default), and `probeCleanerStatus()` against `/api/clean/v1/models/status`.
+     - Wired `withCleanerProxyHeaders()` across `lib/cleaning/client.ts`, `hooks/useCleaningJobPolling.ts`, and `components/workspace/settings/SettingsSystemAndExportSection.tsx`.
+     - Added `components/workspace/settings/SettingsRemoteCleanerCard.tsx` with blur/submit URL validation, secret reveal toggle, GPU/latency status readout, reset-to-default action, and direct Open in Colab link.
+   - **Notebook & Docs**: Added `notebooks/SuperK_Colab_OCR.ipynb` (T4 GPU metadata, Google Drive cache, `cloudflared`/`ngrok`, auto-generated secret), `docs/DEPLOY-COLAB.md`, and updated `docs/FEATURE-MAP.md` & `README.md`.
+   - **Tests**: Added `tests/server/cleanerUrlGuard.test.ts`, `tests/workspace/SettingsRemoteCleanerCard.test.tsx`, extended `tests/cleaning/proxy.test.ts`, `ocr-service/tests/test_artwork_cleaners.py`, and `ocr-service/tests/test_api.py`.
+
+2) Verification Evidence:
+   - Backend: `.venv/bin/ruff check app scripts tests` (0 errors); `.venv/bin/pytest tests -q -m "not model"` (**374 passed, 1 skipped**); `SUPERK_MODEL_TEST_IMAGE=../public/demo/page.png .venv/bin/pytest tests -q -m model` (**3 passed** incl. real `anime-manga-big-lama.pt` on PyTorch `2.16.0+cpu`).
+   - Notebook: Verified nbformat 4 schema, GPU metadata, and `ast.parse()` on all 4 Python cells.
+   - Frontend static & architecture guards: `npm run typecheck` (0 errors), `npm run lint` (0 errors, 0 warnings), `node scripts/check-file-size.mjs` (`423 files checked (< 600 lines)`), `npx madge --circular` (`377 files — No circular dependency found!`).
+   - Vitest: full `tests/cleaning`, `tests/server`, and `tests/workspace` suites passed (**98/98 files, 816/816 tests passed, 0 failed**).
+   - Build, E2E & Live Proxy Smoke Test: `npm run build` succeeded (22/22 static pages); `CI=true npm run test:e2e` (**10/10 passed**); live proxy against `uvicorn` (`SUPERK_CLEANER_SECRET` + `SUPERK_PREFER_TORCH_LAMA=1`) verified `200` (valid secret + GPU metadata), `401` (wrong secret), and `400` (SSRF `http://169.254.169.254` blocked).
+
 ## Left Vertical Page Filmstrip Rail (Full-Height Desktop Canvas & Responsive Bottom Strip) — 2026-12-26
 
 ### Status: VERIFIED WORKING (per principles: `principle-experience-first`, `principle-fix-root-causes`, `principle-laziness-protocol`, `principle-prove-it-works`)

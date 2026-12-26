@@ -216,3 +216,148 @@ def test_ort_session_options_honors_cpu_threads_env(monkeypatch) -> None:
     monkeypatch.setenv("SUPERK_CPU_THREADS", "6")
     opts = create_session_options()
     assert opts.intra_op_num_threads == 6
+
+
+def test_anime_lama_cuda_selection_fallback_and_unload(monkeypatch, tmp_path) -> None:
+    from contextlib import nullcontext
+
+    from app.cleaners.anime_lama import _resolve_torch_device
+
+    class FakeTensor:
+        def __init__(self, arr: np.ndarray, device: str = "cpu") -> None:
+            self._arr = arr
+            self.device = device
+
+        def to(self, dev: str) -> "FakeTensor":
+            return FakeTensor(self._arr, dev)
+
+        def detach(self) -> "FakeTensor":
+            return self
+
+        def cpu(self) -> "FakeTensor":
+            return FakeTensor(self._arr, "cpu")
+
+        def numpy(self) -> np.ndarray:
+            return self._arr
+
+    class FakeModel:
+        def __init__(self) -> None:
+            self.device = "cuda"
+            self.calls: list[str] = []
+
+        def eval(self) -> "FakeModel":
+            return self
+
+        def to(self, dev: str) -> "FakeModel":
+            self.device = dev
+            return self
+
+        def __call__(self, img: FakeTensor, _msk: FakeTensor) -> FakeTensor:
+            self.calls.append(img.device)
+            if img.device == "cuda":
+                raise RuntimeError("CUDA error: out of memory")
+            return FakeTensor(np.ones_like(img._arr, dtype=np.float32), "cpu")
+
+    class FakeCuda:
+        def __init__(self) -> None:
+            self.emptied = 0
+
+        def is_available(self) -> bool:
+            return True
+
+        def empty_cache(self) -> None:
+            self.emptied += 1
+
+    class FakeJit:
+        def __init__(self, model: FakeModel) -> None:
+            self.model = model
+            self.loaded_map_locations: list[str] = []
+
+        def load(self, _path: str, map_location: str = "cpu") -> FakeModel:
+            self.loaded_map_locations.append(map_location)
+            return self.model
+
+    class FakeTorch:
+        def __init__(self) -> None:
+            self.cuda = FakeCuda()
+            self.model = FakeModel()
+            self.jit = FakeJit(self.model)
+
+        def from_numpy(self, arr: np.ndarray) -> FakeTensor:
+            return FakeTensor(arr, "cpu")
+
+        def inference_mode(self):
+            return nullcontext()
+
+    fake_torch = FakeTorch()
+    reset_gpu_suspended()
+    try:
+        monkeypatch.delenv("SUPERK_FORCE_CPU", raising=False)
+        assert _resolve_torch_device(fake_torch) == "cuda"
+
+        monkeypatch.setenv("SUPERK_FORCE_CPU", "1")
+        assert _resolve_torch_device(fake_torch) == "cpu"
+
+        monkeypatch.delenv("SUPERK_FORCE_CPU", raising=False)
+        monkeypatch.setattr("app.cleaners.anime_lama.importlib.util.find_spec", lambda _n: object())
+        monkeypatch.setattr("app.cleaners.anime_lama.importlib.import_module", lambda _n: fake_torch)
+
+        pt_file = tmp_path / "anime-manga-big-lama.pt"
+        pt_file.write_bytes(b"fake")
+        cleaner = AnimeLamaCleaner.from_model_path(pt_file)
+        assert cleaner.device == "cuda"
+        assert fake_torch.jit.loaded_map_locations == ["cuda"]
+
+        image = np.full((64, 64, 3), 80, np.uint8)
+        mask = np.zeros((64, 64), np.uint8)
+        mask[16:48, 16:48] = 255
+        out = cleaner.clean(image, mask, _region(64, 64))
+
+        assert fake_torch.model.calls == ["cuda", "cpu"]
+        assert cleaner.device == "cpu"
+        assert fake_torch.cuda.emptied >= 1
+        assert np.array_equal(out[mask == 0], image[mask == 0])
+        assert not np.array_equal(out[mask > 0], image[mask > 0])
+
+        # Verify unload clears CUDA cache when active on cuda
+        cleaner.device = "cuda"
+        emptied_before = fake_torch.cuda.emptied
+        cleaner.unload()
+        assert cleaner.model is None
+        assert fake_torch.cuda.emptied == emptied_before + 1
+    finally:
+        reset_gpu_suspended()
+
+
+def test_load_lama_cleaner_prefers_torch_when_env_set_or_onnx_missing(monkeypatch, tmp_path) -> None:
+    from app.api_helpers import _load_lama_cleaner
+
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    model_dir = tmp_path / "models"
+    model_dir.mkdir()
+    pt_file = model_dir / "anime-manga-big-lama.pt"
+    pt_file.write_bytes(b"fake")
+    store = ModelStore(model_dir=model_dir, manifest={})
+
+    onnx_sentinel = object()
+    torch_sentinel = object()
+
+    monkeypatch.setattr("app.api_helpers.LamaLargeCleaner.from_model_store", lambda _s: onnx_sentinel)
+    monkeypatch.setattr("app.api_helpers.AnimeLamaCleaner.from_model_path", lambda _p: torch_sentinel)
+
+    monkeypatch.delenv("SUPERK_PREFER_TORCH_LAMA", raising=False)
+    assert _load_lama_cleaner(store) is onnx_sentinel
+
+    monkeypatch.setenv("SUPERK_PREFER_TORCH_LAMA", "1")
+    assert _load_lama_cleaner(store) is torch_sentinel
+
+    # Without env override, if ONNX fails/missing, falls back to local .pt
+    monkeypatch.delenv("SUPERK_PREFER_TORCH_LAMA", raising=False)
+
+    def _raise(_s):
+        raise RuntimeError("no onnx")
+
+    monkeypatch.setattr("app.api_helpers.LamaLargeCleaner.from_model_store", _raise)
+    assert _load_lama_cleaner(store) is torch_sentinel
+

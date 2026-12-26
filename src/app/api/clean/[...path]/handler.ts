@@ -1,8 +1,11 @@
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { validateRemoteCleanerUrl } from "@/lib/server/cleanerUrlGuard";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 
 const DEFAULT_CLEANER_URL = "http://127.0.0.1:8765";
 export const MAX_PROXY_BODY_BYTES = 80 * 1024 * 1024;
+export const CLEANER_URL_HEADER = "x-superk-cleaner-url";
+export const CLEANER_SECRET_HEADER = "x-superk-cleaner-secret";
 
 interface CleanRouteContext {
   params: Promise<{ path: string[] }>;
@@ -59,9 +62,24 @@ async function forward(
     return outOfScope();
   }
   const encodedPath = path.map(encodeURIComponent).join("/");
-  const base = (
-    process.env.SUPERK_CLEANER_URL ?? DEFAULT_CLEANER_URL
-  ).replace(/\/+$/, "");
+
+  const requestedOverrideUrl = request.headers.get(CLEANER_URL_HEADER)?.trim() ?? "";
+  let base: string;
+  let isCustomOverride = false;
+  if (requestedOverrideUrl) {
+    const validated = await validateRemoteCleanerUrl(requestedOverrideUrl);
+    if (!validated.ok) {
+      return Response.json(
+        { detail: validated.error, code: validated.code },
+        { status: 400, headers: { "cache-control": "no-store" } },
+      );
+    }
+    base = validated.baseUrl;
+    isCustomOverride = true;
+  } else {
+    base = (process.env.SUPERK_CLEANER_URL ?? DEFAULT_CLEANER_URL).replace(/\/+$/, "");
+  }
+
   const target = new URL(`${base}/${encodedPath}`);
   target.search = new URL(request.url).search;
   // Defense in depth: re-verify the normalized upstream path stayed in scope.
@@ -73,8 +91,15 @@ async function forward(
   const headers = new Headers();
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
-  const cleanerSecret = process.env.SUPERK_CLEANER_SECRET?.trim();
-  if (cleanerSecret) headers.set("x-superk-cleaner-secret", cleanerSecret);
+
+  // Never leak server SUPERK_CLEANER_SECRET (e.g. Modal secret) to a user-supplied URL.
+  const clientSecret = request.headers.get(CLEANER_SECRET_HEADER)?.trim();
+  const serverSecret = process.env.SUPERK_CLEANER_SECRET?.trim();
+  const effectiveSecret = isCustomOverride ? clientSecret : (serverSecret || clientSecret);
+  if (effectiveSecret) headers.set(CLEANER_SECRET_HEADER, effectiveSecret);
+  if (isCustomOverride && target.protocol === "https:") {
+    headers.set("ngrok-skip-browser-warning", "1");
+  }
 
   const attempts = request.method === "GET" ? 3 : 1;
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -84,6 +109,7 @@ async function forward(
         headers,
         body,
         cache: "no-store",
+        redirect: "error",
       });
       const responseHeaders = new Headers(upstream.headers);
       responseHeaders.set("cache-control", "no-store");
@@ -106,13 +132,14 @@ async function forward(
   writeServerLog({
     level: "warn",
     category: "clean",
-    message: `Local cleaning service is unavailable (target: ${target.pathname})`,
+    message: `${isCustomOverride ? "Remote" : "Local"} cleaning service is unavailable (target: ${target.pathname})`,
   });
 
   return Response.json(
     {
-      detail:
-        "Local cleaning service is unavailable. Start it and try again.",
+      detail: isCustomOverride
+        ? "Remote cleaning service is unavailable. Verify the Colab/tunnel URL is running and try again."
+        : "Local cleaning service is unavailable. Start it and try again.",
     },
     {
       status: 503,

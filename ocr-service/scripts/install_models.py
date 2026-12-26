@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -35,8 +36,15 @@ def main() -> None:
     if not args.baseline and not args.include_anime_lama and not args.all:
         raise SystemExit("select --baseline, --include-anime-lama, or --all")
 
+    env_model_dir = os.environ.get("SUPERK_MODEL_DIR", "").strip()
+    if env_model_dir:
+        candidate = Path(env_model_dir)
+        model_dir = candidate if candidate.is_absolute() else (SERVICE_ROOT / candidate)
+    else:
+        model_dir = SERVICE_ROOT / "models"
+
     store = ModelStore.from_manifest(
-        SERVICE_ROOT / "models",
+        model_dir,
         SERVICE_ROOT / "models" / "manifest.json",
     )
     model_ids: list[str] = []

@@ -241,7 +241,7 @@ export function isBlockedNonLoopbackIp(rawIp: string): boolean {
   return false;
 }
 
-function isCloudMetadataIp(rawIp: string): boolean {
+export function isCloudMetadataIp(rawIp: string): boolean {
   const ip = stripZoneIndex(stripIpv6Brackets(rawIp.trim().toLowerCase()));
   const v4 = parseIpv4Octets(ip);
   if (v4) return isLinkLocalMetadataIpv4(v4);

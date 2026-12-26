@@ -136,8 +136,9 @@ graph TD
 - `ocr-service/` — Python FastAPI OCR, Artwork Silhouette Filter, Mask Refiner และ LaMa Inpainting
 - `src-tauri/` — Tauri v2 Desktop Shell (Rust Process Supervisor, Tray, Native Export)
 - `chrome-extension/` — ส่วนขยาย Chrome สำหรับดึงภาพและซิงก์คำแปลจากเบราว์เซอร์
+- `notebooks/` — โน้ตบุ๊ก Google Colab GPU สำหรับรัน `ocr-service` ฟรีบน T4 (`SuperK_Colab_OCR.ipynb`)
 - `scripts/` — สคริปต์บิลด์, Watchdog และสคริปต์เสริมสำหรับ Windows (`scripts/windows/`)
-- `docs/` — เอกสารออกแบบและคู่มือ (`DESIGN.md`, `PRODUCT.md`, `DEPLOY-VERCEL-MODAL.md`, `AI-WORKING-NOTES.md`)
+- `docs/` — เอกสารออกแบบและคู่มือ (`DESIGN.md`, `PRODUCT.md`, `DEPLOY-COLAB.md`, `DEPLOY-VERCEL-MODAL.md`, `AI-WORKING-NOTES.md`)
 
 ---
 

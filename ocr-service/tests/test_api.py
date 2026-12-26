@@ -564,7 +564,12 @@ def test_model_status_and_unload_endpoints(client: TestClient) -> None:
     # 1. Check initial model status
     status_resp = client.get("/v1/models/status")
     assert status_resp.status_code == 200
-    assert status_resp.json()["loaded"] is False
+    status_body = status_resp.json()
+    assert status_body["loaded"] is False
+    assert isinstance(status_body["gpu_available"], bool)
+    assert isinstance(status_body["torch_cuda"], bool)
+    assert isinstance(status_body["ort_providers"], list)
+    assert len(status_body["ort_providers"]) >= 1
 
     # 2. Unload when already idle
     unload_resp = client.post("/v1/models/unload")

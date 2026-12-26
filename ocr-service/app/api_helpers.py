@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 
+from app.cleaners.anime_lama import AnimeLamaCleaner
 from app.cleaners.aot import AotCleaner
 from app.cleaners.flat import FlatCleaner, GradientCleaner
 from app.cleaners.lama_large import LamaLargeCleaner
@@ -126,6 +127,31 @@ def _job_or_404(store: JobStore, job_id: str):
     return job
 
 
+def _load_lama_cleaner(model_store: ModelStore):
+    """Load Big LaMa cleaner: prefers ONNX (Windows DirectML baseline) unless SUPERK_PREFER_TORCH_LAMA=1,
+    falling back to locally present TorchScript anime-manga-big-lama.pt (ideal for Colab CUDA T4)."""
+    prefer_torch = os.getenv("SUPERK_PREFER_TORCH_LAMA") == "1"
+    pt_path = model_store.model_dir / "anime-manga-big-lama.pt"
+
+    def _try_onnx():
+        try:
+            return LamaLargeCleaner.from_model_store(model_store)
+        except Exception:
+            return None
+
+    def _try_torch():
+        if not pt_path.is_file():
+            return None
+        try:
+            return AnimeLamaCleaner.from_model_path(pt_path)
+        except Exception:
+            return None
+
+    if prefer_torch:
+        return _try_torch() or _try_onnx()
+    return _try_onnx() or _try_torch()
+
+
 def _default_pipeline_factory(settings: Settings) -> Callable[[], Pipeline]:
     def build() -> Pipeline:
         service_root = Path(__file__).resolve().parents[1]
@@ -139,11 +165,7 @@ def _default_pipeline_factory(settings: Settings) -> Callable[[], Pipeline]:
             service_root / "models" / "manifest.json",
         )
         detector = HybridTextDetector.from_model_store(model_store)
-        lama_large = None
-        try:
-            lama_large = LamaLargeCleaner.from_model_store(model_store)
-        except Exception:
-            lama_large = None
+        lama_large = _load_lama_cleaner(model_store)
 
         aot = AotCleaner(model_store)
         flat = FlatCleaner()
