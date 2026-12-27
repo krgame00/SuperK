@@ -52,13 +52,13 @@ export function useBatchTranslationOrchestrator(deps: BatchOrchestratorDeps) {
   const handleTranslateAll = async (
     targetIndices?: number[],
     options?: { forceNsfw?: boolean },
-  ): Promise<void> => {
+  ): Promise<TranslateAllSummary> => {
     if (
       translationOperationLockRef.current ||
       isTranslating ||
       isTranslatingAll
     ) {
-      return { cancelled: false, total: 0, succeeded: 0, failed: 0, failedPages: [] } as unknown as void;
+      return { cancelled: false, total: 0, succeeded: 0, failed: 0, failedPages: [] };
     }
 
     translationOperationLockRef.current = true;
@@ -288,7 +288,7 @@ export function useBatchTranslationOrchestrator(deps: BatchOrchestratorDeps) {
           failedPages,
         };
         lastTranslateAllSummaryRef.current = summary;
-        return summary as unknown as void;
+        return summary;
       }
 
       const totalElapsedMs = Math.max(0, Date.now() - batchStartTime);
@@ -314,7 +314,7 @@ export function useBatchTranslationOrchestrator(deps: BatchOrchestratorDeps) {
         failedPages,
       };
       lastTranslateAllSummaryRef.current = summary;
-      return summary as unknown as void;
+      return summary;
     } finally {
       batchController.abort(TRANSLATION_ABORT_REASON.batchComplete);
       suppressedOverlayPagesRef.current.clear();

@@ -6,13 +6,22 @@ const AUTO_BACKUP_FAILURE_BACKOFF_MS = 5 * 60_000;
 // and prevents WebView2 V8 heap OOM on multi-hundred-MB / 1 GB+ manga volumes.
 export const MAX_AUTO_BACKUP_RAW_BYTES = 6 * 1024 * 1024;
 
+export type AutoBackupSkipReason = "too-large" | "http-error" | "network-error" | null;
+
 let backupInFlight = false;
 let nextAllowedBackupAt = 0;
+let lastAutoBackupSkipReason: AutoBackupSkipReason = null;
 
 /** Test helper to reset module-level throttle/backoff state. */
 export function resetRollingProjectBackupState(): void {
   backupInFlight = false;
   nextAllowedBackupAt = 0;
+  lastAutoBackupSkipReason = null;
+}
+
+/** Returns the reason the most recent rolling auto-backup was skipped or failed. */
+export function getLastAutoBackupSkipReason(): AutoBackupSkipReason {
+  return lastAutoBackupSkipReason;
 }
 
 /**
@@ -33,6 +42,7 @@ export async function pushRollingProjectBackup(force = false): Promise<boolean> 
       maxRawBytes: MAX_AUTO_BACKUP_RAW_BYTES,
     });
     if (!bundle) {
+      lastAutoBackupSkipReason = "too-large";
       nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
       return false;
     }
@@ -42,12 +52,15 @@ export async function pushRollingProjectBackup(force = false): Promise<boolean> 
       body: JSON.stringify(bundle),
     });
     if (!response.ok) {
+      lastAutoBackupSkipReason = "http-error";
       nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
       return false;
     }
+    lastAutoBackupSkipReason = null;
     nextAllowedBackupAt = Date.now() + AUTO_BACKUP_MIN_INTERVAL_MS;
     return true;
   } catch {
+    lastAutoBackupSkipReason = "network-error";
     nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
     return false;
   } finally {

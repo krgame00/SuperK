@@ -35,14 +35,14 @@ const eslintConfig = defineConfig([
     "node_modules/**",
     "ocr-service/**",
     "video-translator-app/**",
-    "chrome-extension/**",
+    "chrome-extension/policy.js",
     ".agents/**",
     ".worktrees/**",
     "scratch/**",
     "e2e/**",
     "src-tauri/target/**",
     // Vendored/minified static assets copied by scripts/copy-pdf-worker.mjs
-    "public/**",
+    "public/pdf.worker.min.mjs",
   ]),
 ]);
 

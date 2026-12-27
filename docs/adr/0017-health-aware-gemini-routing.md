@@ -1,3 +1,6 @@
+> [!NOTE]
+> **Status Update (2026-12-27):** Per `GEMINI.md`, the fixed `requestGemini()` path remains the verified production baseline on `/api/translate`. Dynamic catalog routing (`executeGeminiTranslation()`) stays behind explicit opt-in pending real manga image workload verification.
+
 # 0017. Health-Aware Gemini Routing with Ownership-Preserving Fallback
 
 Date: 2026-09-22

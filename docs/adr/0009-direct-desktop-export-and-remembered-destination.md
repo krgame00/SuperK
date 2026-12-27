@@ -1,3 +1,6 @@
+> [!NOTE]
+> **Status Update (2026-12-27):** Direct desktop export is now implemented through **Tauri v2** commands (`src-tauri/src/filesystem.rs` and `lib/desktop/tauriBridge.ts`), replacing the legacy Electron shell described below.
+
 # 0009. Direct Desktop Export and Remembered Destination Policy
 
 Date: 2026-09-13

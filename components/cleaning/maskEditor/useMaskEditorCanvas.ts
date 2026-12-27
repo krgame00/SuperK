@@ -71,6 +71,7 @@ export function useMaskEditorCanvas({
   const imageDataRef = useRef<ImageData | undefined>(undefined);
   const drawingRef = useRef(false);
   const loadedRegionRef = useRef("");
+  const [loadedRegionKey, setLoadedRegionKey] = useState("");
   // Unsaved strokes per region: switching balloons must not wipe what the
   // user painted, and coming back must restore their work in progress.
   const regionSnapshotsRef = useRef<Map<string, ImageData>>(new Map());
@@ -189,6 +190,8 @@ export function useMaskEditorCanvas({
     setIsPanning,
     panStartRef,
     isSpacePressedRef,
+    isSpacePressed,
+    setIsSpacePressed,
     fitSelectedRegion,
     handleWheel,
     resetZoom,
@@ -249,6 +252,7 @@ export function useMaskEditorCanvas({
     canvasRef,
     imageDataRef,
     loadedRegionRef,
+    setLoadedRegionKey,
     regionSnapshotsRef,
     baseRegionMaskRef,
     opsBaseRef,
@@ -508,6 +512,8 @@ export function useMaskEditorCanvas({
     imageDataRef,
     drawingRef,
     loadedRegionRef,
+    loadedRegionKey,
+    setLoadedRegionKey,
     regionSnapshotsRef,
     activeUndoDisposersRef,
     maskGenerationsRef,
@@ -516,6 +522,8 @@ export function useMaskEditorCanvas({
     cachedCleanImgRef,
     strokeTrackerRef,
     isSpacePressedRef,
+    isSpacePressed,
+    setIsSpacePressed,
     mode,
     radius,
     setRadius,

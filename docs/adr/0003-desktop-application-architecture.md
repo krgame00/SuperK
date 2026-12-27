@@ -1,3 +1,6 @@
+> [!NOTE]
+> **Status Update (2026-12-27):** The active Windows desktop shell migrated from Electron to **Tauri v2** (`src-tauri/`). Legacy Electron/NSIS packaging is deprecated per `GEMINI.md`.
+
 # 0003. Windows Desktop Application Architecture
 
 Date: 2026-09-08

@@ -17,7 +17,6 @@ import {
   type DetectAndTranslateOcrRegionParams,
   type ExportWorkspaceLayeredArchiveParams,
 } from "@/lib/workspace/workspaceCanvasActions";
-import { missingTranslationSignature } from "@/lib/export/reviewGate";
 
 type DocumentManagerReturn = ReturnType<typeof useWorkspaceDocumentManager>;
 type CleaningOrchestratorReturn = ReturnType<typeof useCleaningOrchestrator>;
@@ -51,8 +50,6 @@ export function useWorkspaceCanvasCallbacks({
   bubbleCacheRef,
   cleaningResultsByPage,
   dirtyExportPagesRef,
-  confirmedMissingTranslationsRef,
-  setConfirmedPages,
   markPageDirty,
   setWorkspaceLayer,
   replaceBubbleText,
@@ -112,18 +109,6 @@ export function useWorkspaceCanvasCallbacks({
     },
     [currentPageUrl, activeBubbles, bubbleCacheRef],
   );
-
-  const handleConfirmPageReview = useCallback(() => {
-    if (!currentPageUrl) return;
-    confirmedMissingTranslationsRef.current.set(
-      currentPageUrl,
-      missingTranslationSignature(
-        cleaningResultsByPage.get(currentPageUrl),
-        bubbleCacheRef?.current?.get(currentPageUrl),
-      ),
-    );
-    setConfirmedPages((prev) => new Set(prev).add(currentPageUrl));
-  }, [currentPageUrl, confirmedMissingTranslationsRef, cleaningResultsByPage, bubbleCacheRef, setConfirmedPages]);
 
   const handleAddManualTextBubble = useCallback(() => {
     if (!currentPageUrl) return;
@@ -197,7 +182,6 @@ export function useWorkspaceCanvasCallbacks({
   return {
     handleBatchApplyTypography,
     getBubblesForPage,
-    handleConfirmPageReview,
     handleAddManualTextBubble,
     handleDetectOcrRegion,
     handleApplyTranscriptUpdates,

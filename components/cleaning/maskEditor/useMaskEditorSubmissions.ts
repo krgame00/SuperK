@@ -45,6 +45,7 @@ export interface UseMaskEditorSubmissionsOptions {
   imageDataRef: MaskEditorCanvasState["imageDataRef"];
   drawingRef: MaskEditorCanvasState["drawingRef"];
   loadedRegionRef: MaskEditorCanvasState["loadedRegionRef"];
+  setLoadedRegionKey?: (key: string) => void;
   regionSnapshotsRef: MaskEditorCanvasState["regionSnapshotsRef"];
   maskGenerationsRef: MaskEditorCanvasState["maskGenerationsRef"];
   cachedSourceImgRef: MaskEditorCanvasState["cachedSourceImgRef"];
@@ -92,6 +93,7 @@ export function useMaskEditorSubmissions({
   imageDataRef,
   drawingRef,
   loadedRegionRef,
+  setLoadedRegionKey,
   regionSnapshotsRef,
   maskGenerationsRef,
   cachedSourceImgRef,
@@ -109,6 +111,10 @@ export function useMaskEditorSubmissions({
   onResolveRegion,
 }: UseMaskEditorSubmissionsOptions) {
   const confirmedRegionRef = useRef<Set<string>>(new Set());
+  const setLoadedRegion = (key: string) => {
+    loadedRegionRef.current = key;
+    setLoadedRegionKey?.(key);
+  };
   const [fastPreviewUrl, setFastPreviewUrl] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFastInpainting, setIsFastInpainting] = useState(false);
@@ -282,7 +288,7 @@ export function useMaskEditorSubmissions({
           if (recovered) {
             effectiveRegionId = recovered.id;
             blob = await encodeAuthorizedMask(imageData, recovered.rect);
-            loadedRegionRef.current = `${sourceUrl}:${recovered.id}`;
+            setLoadedRegion(`${sourceUrl}:${recovered.id}`);
             renderMask(normalizeDisplayMask(imageData, recovered.rect));
             setRegionId(recovered.id);
           }
@@ -316,7 +322,7 @@ export function useMaskEditorSubmissions({
         }
         imageDataRef.current = cleanedDraft;
         setBoundedRegionSnapshot(restoredKey, cleanedDraft);
-        loadedRegionRef.current = restoredKey;
+        setLoadedRegion(restoredKey);
         if (hadVisibleBlue) {
           renderMask(cleanedDraft);
         }
@@ -330,7 +336,7 @@ export function useMaskEditorSubmissions({
         if (isRecoveredResult(result)) {
           const recovered = result.regions.find((item) => item.id === confirmedId);
           if (recovered) {
-            loadedRegionRef.current = `${sourceUrl}:${confirmedId}`;
+            setLoadedRegion(`${sourceUrl}:${confirmedId}`);
             renderMask(normalizeDisplayMask(imageData, recovered.rect));
             setRegionId(confirmedId);
           }
@@ -405,7 +411,7 @@ export function useMaskEditorSubmissions({
         current.height,
       );
       setBoundedRegionSnapshot(restoredKey, cleared);
-      loadedRegionRef.current = restoredKey;
+      setLoadedRegion(restoredKey);
       renderMask(cleared);
       snapshotOpsBase();
       setRegionId(restoredId);
@@ -463,7 +469,7 @@ export function useMaskEditorSubmissions({
         adjusted = adjusted || resolved.remapped;
         if (resolved.remapped) {
           effectiveMask = normalizeDisplayMask(imageData, effectiveRegion.rect);
-          loadedRegionRef.current = `${sourceUrl}:${effectiveRegion.id}`;
+          setLoadedRegion(`${sourceUrl}:${effectiveRegion.id}`);
           renderMask(effectiveMask);
           setRegionId(effectiveRegion.id);
         }
@@ -489,7 +495,7 @@ export function useMaskEditorSubmissions({
           if (hasPixels) {
             renderMask(normalizeDisplayMask(effectiveMask, effectiveRegion.rect));
             if (effectiveRegion.id !== regionId) {
-              loadedRegionRef.current = `${sourceUrl}:${effectiveRegion.id}`;
+              setLoadedRegion(`${sourceUrl}:${effectiveRegion.id}`);
               setRegionId(effectiveRegion.id);
             }
           }
@@ -521,7 +527,7 @@ export function useMaskEditorSubmissions({
             effectiveRegion;
           adjusted = true;
           blob = await encodeAuthorizedMask(effectiveMask, effectiveRegion.rect);
-          loadedRegionRef.current = `${sourceUrl}:${effectiveRegion.id}`;
+          setLoadedRegion(`${sourceUrl}:${effectiveRegion.id}`);
           renderMask(normalizeDisplayMask(effectiveMask, effectiveRegion.rect));
           setRegionId(effectiveRegion.id);
         }

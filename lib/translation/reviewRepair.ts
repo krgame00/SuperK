@@ -139,44 +139,61 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
     const source = typeof bubble.original_text === "string" ? bubble.original_text : "";
     if (!source.trim()) return false;
     if (inspectTargetText(text, targetId).status === "blocked") return false;
+    const nextBubble: TranslatedBubble = {
+      ...bubble,
+      ...(suggested ? { t: suggested, translated: suggested } : {}),
+      translationReview: withReviewIdentity(
+        { status: "accepted", sourceText: source, reviewedText: text, reason: suggested ? "แก้ไขตามคำแนะนำ AI แล้ว" : "ผู้ใช้ยืนยันกับต้นฉบับแล้ว" },
+        targetId,
+        sourceRevision,
+      ),
+    };
+    const nextBubbles = bubbles.map((item, idx) => (idx === pointIndex ? nextBubble : item));
+    bubbleCacheRef.current.set(pageUrl, nextBubbles);
+    if (activePageRef.current === pageUrl) setActiveBubbles(nextBubbles);
     if (suggested) {
-      bubble.t = suggested;
-      bubble.translated = suggested;
       markPageDirty(pageUrl, true);
       const backgroundUrl = getCleanedPageUrlRef.current?.(pageUrl) || pageUrl;
       void renderAndCacheTranslation(
-        bubbles,
+        nextBubbles,
         backgroundUrl,
         pageUrl,
         pagesRef.current.indexOf(pageUrl),
-      ).catch(() => {});
+      ).catch(() => {
+        translatedImageCacheRef.current.delete(pageUrl);
+        setTranslatedImages(new Map(translatedImageCacheRef.current));
+      });
     } else {
       // Review evidence changed: reset export confirmations but keep the render cache.
       markPageDirty(pageUrl, false);
     }
-    bubble.translationReview = withReviewIdentity(
-      { status: "accepted", sourceText: source, reviewedText: text, reason: suggested ? "แก้ไขตามคำแนะนำ AI แล้ว" : "ผู้ใช้ยืนยันกับต้นฉบับแล้ว" },
-      targetId,
-      sourceRevision,
-    );
     setCacheRevision((revision) => revision + 1);
     return true;
-  }, [bubbleCacheRef, activePageRef, activeBubbles, getPageTargetLanguage, getPageSourceRevision, setCacheRevision, markPageDirty, getCleanedPageUrlRef, renderAndCacheTranslation, pagesRef]);
+  }, [bubbleCacheRef, activePageRef, activeBubbles, getPageTargetLanguage, getPageSourceRevision, setCacheRevision, markPageDirty, getCleanedPageUrlRef, renderAndCacheTranslation, pagesRef, setActiveBubbles, translatedImageCacheRef, setTranslatedImages]);
   // Undo/Redo payloads for the whole-book repair: exact pre-repair and
   // post-repair text plus review evidence per affected point only.
   interface RepairEntry { pageUrl: string; index: number; text: string; review?: TranslationReview }
   const applyRepairEntries = useCallback((entries: RepairEntry[]) => {
     const touchedPages = new Set<string>();
+    const updatedLists = new Map<string, TranslatedBubble[]>();
     for (const entry of entries) {
-   
-      const bubble = bubbleCacheRef.current.get(entry.pageUrl)?.[entry.index];
-      if (!bubble) continue;
-      bubble.t = entry.text;
-      bubble.translated = entry.text;
-      bubble.translationReview = entry.review ? { ...entry.review } : undefined;
+      const baseList = updatedLists.get(entry.pageUrl) ?? bubbleCacheRef.current.get(entry.pageUrl);
+      const bubble = baseList?.[entry.index];
+      if (!baseList || !bubble) continue;
+      const nextList = updatedLists.get(entry.pageUrl) ?? [...baseList];
+      nextList[entry.index] = {
+        ...bubble,
+        t: entry.text,
+        translated: entry.text,
+        translationReview: entry.review ? { ...entry.review } : undefined,
+      };
+      updatedLists.set(entry.pageUrl, nextList);
       touchedPages.add(entry.pageUrl);
     }
     const activeUrl = activePageRef.current;
+    for (const [pageUrl, nextList] of updatedLists) {
+      bubbleCacheRef.current.set(pageUrl, nextList);
+    }
     for (const pageUrl of touchedPages) {
       markPageDirty(pageUrl);
       const backgroundUrl = getCleanedPageUrlRef.current?.(pageUrl) || pageUrl;
@@ -192,7 +209,8 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
       });
     }
     if (activeUrl && touchedPages.has(activeUrl)) {
-      setActiveBubbles((previous) => (previous.length > 0 ? [...previous] : previous));
+      const nextActive = updatedLists.get(activeUrl);
+      if (nextActive) setActiveBubbles(nextActive);
     }
   }, [activePageRef, bubbleCacheRef, getCleanedPageUrlRef, markPageDirty, pagesRef, renderAndCacheTranslation, setActiveBubbles, setTranslatedImages, translatedImageCacheRef]);
   // Explicit whole-book repair for saved work: provider requests are limited to
@@ -414,62 +432,71 @@ export function useReviewRepairActions(deps: ReviewRepairDeps) {
         if (!bubbles || bubbles.length === 0) continue;
         let textMutated = false;
         let pageConfirmed = 0;
-        for (const b of bubbles) {
+        const nextBubbles = [...bubbles];
+        for (let idx = 0; idx < bubbles.length; idx++) {
+          const b = bubbles[idx];
           if (b.deleted) continue;
           let currentText = b.t || b.translated || "";
           if (!currentText.trim()) continue;
+          let updatedBubble = b;
           const textInspection = inspectTargetText(currentText, targetId);
           if (textInspection.status === "blocked") {
             const repaired = repairExcludedScriptText(currentText, targetId);
             if (repaired && inspectTargetText(repaired, targetId).status === "eligible") {
-              b.t = repaired;
-              b.translated = repaired;
+              updatedBubble = { ...updatedBubble, t: repaired, translated: repaired };
               currentText = repaired;
               textMutated = true;
             }
           }
           if (inspectTargetText(currentText, targetId).status !== "blocked") {
             const sourceText = typeof b.original_text === "string" ? b.original_text : "";
-            b.translationReview = withReviewIdentity(
-              {
-                ...(b.translationReview ?? {}),
-                status: "accepted",
-                sourceText,
-                reviewedText: currentText,
-                reason: undefined,
-                sourceEvidenceKind: undefined,
-                humanVerified: undefined,
-                sourceBox: undefined,
-              },
-              targetId,
-              sourceRevision,
-            );
-            b.needsReview = false;
-            b.isLowConfidence = false;
-            if (typeof b.confidence === "number" && b.confidence < 0.6) {
-              b.confidence = 0.95;
-            }
+            updatedBubble = {
+              ...updatedBubble,
+              translationReview: withReviewIdentity(
+                {
+                  ...(b.translationReview ?? {}),
+                  status: "accepted",
+                  sourceText,
+                  reviewedText: currentText,
+                  reason: undefined,
+                  sourceEvidenceKind: undefined,
+                  humanVerified: undefined,
+                  sourceBox: undefined,
+                },
+                targetId,
+                sourceRevision,
+              ),
+              needsReview: false,
+              isLowConfidence: false,
+              ...(typeof b.confidence === "number" && b.confidence < 0.6 ? { confidence: 0.95 } : {}),
+            };
             pageConfirmed += 1;
             confirmedCount += 1;
           }
+          nextBubbles[idx] = updatedBubble;
         }
         if (pageConfirmed > 0 || textMutated) {
+          bubbleCacheRef.current.set(url, nextBubbles);
+          if (activePageRef.current === url) setActiveBubbles(nextBubbles);
           markPageDirty(url, textMutated);
           if (textMutated) {
             const backgroundUrl = getCleanedPageUrlRef.current?.(url) || url;
             void renderAndCacheTranslation(
-              bubbles,
+              nextBubbles,
               backgroundUrl,
               url,
               pagesRef.current.indexOf(url),
-            ).catch(() => {});
+            ).catch(() => {
+              translatedImageCacheRef.current.delete(url);
+              setTranslatedImages(new Map(translatedImageCacheRef.current));
+            });
           }
         }
       }
       setCacheRevision((rev) => rev + 1);
       return confirmedCount;
     },
-    [activeBubbles, activePageRef, bubbleCacheRef, getCleanedPageUrlRef, getPageSourceRevision, getPageTargetLanguage, markPageDirty, pageTargetCacheRef, pagesRef, preparedSourceFingerprintsRef, renderAndCacheTranslation, setCacheRevision, targetLang],
+    [activeBubbles, activePageRef, bubbleCacheRef, getCleanedPageUrlRef, getPageSourceRevision, getPageTargetLanguage, markPageDirty, pageTargetCacheRef, pagesRef, preparedSourceFingerprintsRef, renderAndCacheTranslation, setActiveBubbles, setCacheRevision, setTranslatedImages, targetLang, translatedImageCacheRef],
   );
   // Find & Replace support: rewrite bubble text in place so the bubble cache
   // survives (invalidating it would wipe the translations being edited).

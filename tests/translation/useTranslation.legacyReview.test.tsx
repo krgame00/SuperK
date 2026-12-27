@@ -335,17 +335,19 @@ test("whole-book repair fixes only affected points with bounded rounds, no retra
   act(() => {
     expect(undoManager.undo()).not.toBeNull();
   });
-  expect(pageA[0].t).toBe("สวัสดีA");
+  const afterUndoA = result.current.bubbleCacheRef.current.get(PAGE_A)!;
+  expect(afterUndoA[0].t).toBe("สวัสดีA");
   expect(result.current.bubbleCacheRef.current.get(PAGE_B)![0].t).toBe("สวัสดีB");
   expect(result.current.bubbleCacheRef.current.get(PAGE_C)![0].t).toBe("สวัสดีC");
-  expect(pageA[1].t).toBe("แก้ด้วยมือ");
+  expect(afterUndoA[1].t).toBe("แก้ด้วยมือ");
   act(() => {
     expect(undoManager.redo()).not.toBeNull();
   });
-  expect(pageA[0].t).toBe("สวัสดี");
+  const afterRedoA = result.current.bubbleCacheRef.current.get(PAGE_A)!;
+  expect(afterRedoA[0].t).toBe("สวัสดี");
   expect(result.current.bubbleCacheRef.current.get(PAGE_B)![0].t).toBe("こんにちは");
   expect(result.current.bubbleCacheRef.current.get(PAGE_C)![0].t).toBe("สวัสดี");
-  expect(pageA[1].t).toBe("แก้ด้วยมือ");
+  expect(afterRedoA[1].t).toBe("แก้ด้วยมือ");
 });
 
 test("whole-book repair skips unconfirmed legacy pages instead of guessing their language", async () => {

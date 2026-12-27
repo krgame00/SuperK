@@ -20,6 +20,7 @@ import {
   MAX_EAGER_TRANSLATED_PAGES,
 } from "@/lib/storage/projectStoreRead";
 import {
+  getLastAutoBackupSkipReason,
   MAX_AUTO_BACKUP_RAW_BYTES,
   pushRollingProjectBackup,
   resetRollingProjectBackupState,
@@ -322,5 +323,18 @@ describe("Project session & rolling backup OOM guards", () => {
     expect(bundle!.cleaningResults).toHaveLength(1);
     expect(bundle!.cleaningResults![0][0]).toBe(pages[14].url);
     expect(bundle!.cleaningResults![0][1].metadata.pageUrl).toBe(pages[14].url);
+  });
+
+  it("records too-large skip reason on oversized rolling auto-backup and clears it on reset", async () => {
+    const bigBytes = new Uint8Array(MAX_AUTO_BACKUP_RAW_BYTES + 1024);
+    const bigBlob = new Blob([bigBytes], { type: "image/png" });
+    pageBlobStore.set("pg-big", bigBlob, "image/png");
+
+    const ok = await pushRollingProjectBackup(true);
+    expect(ok).toBe(false);
+    expect(getLastAutoBackupSkipReason()).toBe("too-large");
+
+    resetRollingProjectBackupState();
+    expect(getLastAutoBackupSkipReason()).toBeNull();
   });
 });

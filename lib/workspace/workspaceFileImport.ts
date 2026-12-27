@@ -28,6 +28,23 @@ export interface ImportWorkspaceFilesResult {
   importedProject: boolean;
 }
 
+function ensureMapGetOrInsertComputed(): void {
+  if (typeof Map === "undefined") return;
+  const proto = Map.prototype as unknown as Record<string, unknown>;
+  if (typeof proto.getOrInsertComputed === "function") return;
+  Object.defineProperty(Map.prototype, "getOrInsertComputed", {
+    configurable: true,
+    writable: true,
+    enumerable: false,
+    value<K, V>(this: Map<K, V>, key: K, callbackfn: (key: K) => V): V {
+      if (this.has(key)) return this.get(key) as V;
+      const value = callbackfn(key);
+      this.set(key, value);
+      return value;
+    },
+  });
+}
+
 export async function fetchExtensionPairingToken(): Promise<string | null> {
   try {
     const res = await fetch("/api/extension/pair");
@@ -182,6 +199,7 @@ export async function importWorkspaceFiles({
     } else if (isPdf) {
       try {
         onStatusMessage(`กำลังเปิดไฟล์ PDF: ${file.name}...`);
+        ensureMapGetOrInsertComputed();
         const pdfjsLib = await import("pdfjs-dist");
         if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
           pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";

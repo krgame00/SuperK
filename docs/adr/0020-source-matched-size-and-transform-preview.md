@@ -1,3 +1,6 @@
+> [!NOTE]
+> **Status Update (2026-12-27):** Production implementation of source-matched sizing and proportional transform previews is active (`lib/sourceTextSize.ts`, `lib/overlay/bubbleTextFit.ts`, `lib/overlay/overlayTypes.ts`).
+
 # Match original letter size and preserve smooth transform previews
 
 The user chose visible original letter size over fitting the full original text block or enforcing the existing readable-size floor. Reliable small originals keep their matched size with readability warnings; longer translations wrap within reliable text-space boundaries and report overflow rather than silently shrinking or expanding over artwork. New translations default to source matching, saved work requires an explicit action, and manual size changes remain user-owned until explicitly returned to Auto.

@@ -346,7 +346,7 @@ function positionBadgeOverImage(img, badge) {
   document.body.appendChild(badge);
 }
 
-function removeExistingBadge(img) {
+function removeExistingBadge() {
   const badges = document.querySelectorAll('.superk-status-badge');
   badges.forEach(el => el.remove());
 }

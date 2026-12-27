@@ -46,7 +46,12 @@ export function collectExportReviewPagesData({
       normalizePageExportSource(page.exportSource) === "translated"
     ) {
       effectiveCleaningMap.set(page.url, {
-        pageId: page.url,
+        jobId: `approved-${page.url}`,
+        sourceHash: getPageSourceRevision?.(page.url) || "approved-source",
+        cleanAsset: page.url,
+        maskAsset: "",
+        reviewMaskAsset: "",
+        protectedMaskAsset: "",
         cleanUrl: page.url,
         maskUrl: "",
         reviewMaskUrl: "",
@@ -54,8 +59,9 @@ export function collectExportReviewPagesData({
         width: 1000,
         height: 1000,
         regions: [],
+        timingsMs: {},
         sourceFingerprint: getPageSourceRevision?.(page.url) || "approved-source",
-      } as unknown as PageCleaningResult);
+      });
     }
   }
   return getUnconfirmedPages(

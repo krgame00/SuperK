@@ -1,23 +1,31 @@
 # SuperK - Manga Translator
 
+เอกสารหลักฉบับเต็มอยู่ที่ [README.md](../README.md)
+
 ## วิธีเปิด
 
-```bash
+1. เปิด Local OCR/Cleaner Service (`ocr-service`):
+```powershell
+cd ocr-service
+.\run.ps1
+```
+
+2. เปิดเว็บแอป Next.js (อีกหน้าต่างหนึ่ง):
+```powershell
 npm run dev
 ```
 
 เปิด http://localhost:3000
 
 ## Stack
-- Next.js + Gemini Vision API (OCR + แปล)
-- Inpainting ลบข้อความต้นฉบับ
+- Next.js 16 + Gemini Vision API (OCR + แปล)
+- Local `ocr-service` (Comic Text Detector ONNX + AOT/LaMa Inpainting)
 - Text overlay ทับลงบนภาพ
 
 ## Features
 - แปล manga ทุกภาษา
-- 18+ Mode (หั่นภาพ bypass content filter)
-- Source language selector
+- Source language selector และ Glossary/Story Context
 - Text style customization (font, color, outline, size)
 - Undo/Redo + Keyboard shortcuts
-- Download PNG/ZIP/CBZ/PDF
+- Download PNG/JPG/WEBP/ZIP/CBZ/PDF
 - Drag & drop reorder pages

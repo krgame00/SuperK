@@ -4,7 +4,8 @@ param (
 )
 
 $ErrorActionPreference = "Stop"
-Set-Location "F:\Projects\manga-translator"
+$repoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $repoRoot
 
 Write-Host "`n========================================================" -ForegroundColor Cyan
 Write-Host " [SuperK] Push & Remote CI Automated Verification" -ForegroundColor Cyan

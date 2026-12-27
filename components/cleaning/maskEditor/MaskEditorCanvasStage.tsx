@@ -17,7 +17,7 @@ export interface MaskEditorCanvasStageProps {
   hasFittedInitialRef: MutableRefObject<boolean>;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   brushCursorRef: RefObject<HTMLDivElement | null>;
-  isSpacePressedRef: MutableRefObject<boolean>;
+  isSpacePressed: boolean;
   instructionsId: string;
   sourceUrl: string;
   cleanUrl?: string;
@@ -51,7 +51,7 @@ export function MaskEditorCanvasStage({
   hasFittedInitialRef,
   canvasRef,
   brushCursorRef,
-  isSpacePressedRef,
+  isSpacePressed,
   instructionsId,
   sourceUrl,
   cleanUrl,
@@ -182,7 +182,7 @@ export function MaskEditorCanvasStage({
             aria-label="พื้นที่แก้ Mask"
             aria-describedby={instructionsId}
             className={`absolute inset-0 h-full w-full touch-none focus-visible:outline-2 focus-visible:outline-primary ${
-              isPanning ? "cursor-grabbing" : isSpacePressedRef.current ? "cursor-grab" : "cursor-crosshair"
+              isPanning ? "cursor-grabbing" : isSpacePressed ? "cursor-grab" : "cursor-crosshair"
             }`}
             onFocus={() => setIsCanvasFocused(true)}
             onBlur={() => setIsCanvasFocused(false)}

@@ -149,7 +149,7 @@ test("starts only single-page translation when single and batch are called in th
   const { result } = renderTranslation(preparePageForTranslation);
 
   let singlePromise!: Promise<boolean>;
-  let batchPromise!: Promise<void>;
+  let batchPromise!: Promise<unknown>;
   act(() => {
     singlePromise = result.current.handleTranslate();
     batchPromise = result.current.handleTranslateAll();
@@ -172,7 +172,7 @@ test("starts only batch translation when batch and single are called in the same
   const fetchSpy = installSuccessfulFetch();
   const { result } = renderTranslation(preparePageForTranslation);
 
-  let batchPromise!: Promise<void>;
+  let batchPromise!: Promise<unknown>;
   let singlePromise!: Promise<boolean>;
   act(() => {
     batchPromise = result.current.handleTranslateAll();
@@ -199,7 +199,7 @@ test("keeps batch busy and blocks single translation until pending preparation s
   installSuccessfulFetch();
   const { result } = renderTranslation(preparePageForTranslation);
 
-  let batchPromise!: Promise<void>;
+  let batchPromise!: Promise<unknown>;
   await act(async () => {
     batchPromise = result.current.handleTranslateAll();
     await Promise.resolve();

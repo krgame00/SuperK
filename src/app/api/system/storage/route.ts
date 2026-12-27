@@ -55,7 +55,14 @@ export interface StorageReport {
   };
 }
 
-const OCR_STORAGE_URL = "http://127.0.0.1:8765/v1/system/storage";
+function resolveOcrStorageUrl(): string {
+  const baseUrl = (
+    process.env.SUPERK_CLEANER_URL ||
+    process.env.OCR_SERVICE_URL ||
+    "http://127.0.0.1:8765"
+  ).replace(/\/+$/, "");
+  return `${baseUrl}/v1/system/storage`;
+}
 const DESKTOP_INI_MAX_DEPTH = 6;
 const DESKTOP_INI_MAX_ENTRIES = 5000;
 
@@ -152,7 +159,7 @@ async function fetchOcrStorage(): Promise<StorageReport["ocr"]> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000);
-    const res = await fetch(OCR_STORAGE_URL, {
+    const res = await fetch(resolveOcrStorageUrl(), {
       signal: controller.signal,
       cache: "no-store",
     });
@@ -222,7 +229,7 @@ export async function GET(request: Request) {
   if (denial) return denial;
 
   try {
-    const cwd = process.cwd();
+    const cwd = process.env.SUPERK_PROJECT_ROOT || process.cwd();
     const [ocr, turbopackBytes, devCacheBytes, standaloneBytes, savedProjects, desktopIniHits] =
       await Promise.all([
         fetchOcrStorage(),

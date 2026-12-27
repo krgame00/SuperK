@@ -1,3 +1,6 @@
+> [!NOTE]
+> **Status Update (2026-12-27):** The active desktop runtime is now **Tauri v2** (`src-tauri/`), replacing the legacy Electron host referenced below. The bounded memory and resource lifecycle policies remain active.
+
 # 0013. Balanced Resource Lifecycle and Idle Efficiency
 
 Date: 2026-09-15

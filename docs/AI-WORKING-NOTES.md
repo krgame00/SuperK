@@ -1,5 +1,52 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## AI-CODE-AUDIT Wave 3 Fixes (`F-12`..`F-18` & P1 Follow-ups: Reachability, React 19 Immutability/Refs, Photoshop Parity, Extension ESLint, Docs/ADRs & System Route Tests) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Fixes Implemented (Wave 3 from `AI-CODE-AUDIT.md`):
+   - **`F-12` (Reachability & Wiring)**:
+     - `hooks/useWorkspaceDocumentManager.ts`: Wired `workspaceResourceManager.rehydrateSourceUrl(matched.id)` inside `handleImageError()` for evicted `blob:` page URLs, updating `pages` and removing `url` from `brokenPages` when rehydrated.
+     - Removed unused `onConfirmPageReview` prop and `handleConfirmPageReview` callback across `components/workspace/canvas/types.ts`, `lib/workspace/buildWorkspaceLayoutProps.ts`, `hooks/useWorkspaceCanvasCallbacks.ts`, and `tests/workspace/WorkspaceCanvasHost.test.tsx`.
+   - **`F-13` (React 19 Violations & `as unknown as` Cleanup)**:
+     - `lib/translation/batchOrchestrator.ts`, `lib/translation/batchOrchestratorTypes.ts`, `hooks/useTranslationBatchRuntime.ts`, `hooks/useTranslationWorkspaceCoordinator.ts`, and `tests/translation/useTranslation*.test.tsx`: Changed `handleTranslateAll` return type to `Promise<TranslateAllSummary>` (`Promise<TranslateAllSummary | void>` on refs/coordinator) and removed all `as unknown as void` / `as unknown as TranslateAllSummary | undefined` casts.
+     - `MaskEditor.tsx`, `MaskEditorCanvasStage.tsx`, `useMaskEditorViewportAndKeys.ts`, `useMaskRegionLoader.ts`, `useMaskEditorCanvas.ts`, and `useMaskEditorSubmissions.ts`: Replaced render-time reads of `isSpacePressedRef.current` and `loadedRegionRef.current` with synced `isSpacePressed` and `loadedRegionKey` React state.
+     - `lib/translation/reviewRepair.ts`: Switched `confirmPointReview()`, `applyRepairEntries()`, and `confirmAllPageReviews()` from in-place bubble mutation to cloned bubble objects inside shallow-copied arrays, synced `setActiveBubbles`, and evicted stale `translatedImageCacheRef` entries when `renderAndCacheTranslation` rejects (`F-13` + `F-14`).
+   - **`F-14` (`exportManager.ts` Photoshop Parity)**:
+     - Extended `generatePhotoshopBuildScript()` to accept `layoutAdjustment` and `rotation`, mapping adjusted bounds to `[ymin, xmin, ymax, xmax]` and emitting `tl.rotate(b.rotation)` only when non-zero.
+   - **`F-15`, `F-16`, `F-06`/`F-07` Follow-ups**:
+     - `lib/export/exportReviewCollector.ts`: Populated all required `PageCleaningResult` fields for explicitly approved virtual entries, removing `as unknown as PageCleaningResult`.
+     - `lib/workspace/workspaceFileImport.ts`: Added `ensureMapGetOrInsertComputed()` compatibility guard before dynamic `import("pdfjs-dist")`.
+     - `lib/storage/projectBackupClient.ts`: Exported `getLastAutoBackupSkipReason()` (`"too-large" | "http-error" | "network-error" | null`).
+     - `src/app/api/system/storage/route.ts`: Resolved OCR storage URL via `SUPERK_CLEANER_URL || OCR_SERVICE_URL || "http://127.0.0.1:8765"` and repo root via `SUPERK_PROJECT_ROOT || process.cwd()`.
+   - **`F-17` (Extension & SW ESLint Coverage)**:
+     - `chrome-extension/content-ui-helpers.js`: Removed unused `img` parameter from `removeExistingBadge()`.
+     - `chrome-extension/server.js`: Assigned `globalThis.loadExtensionSettings = loadExtensionSettings;`.
+     - `eslint.config.mjs`: Narrowed `globalIgnores` from `chrome-extension/**` and `public/**` to `chrome-extension/policy.js` and `public/pdf.worker.min.mjs` so all 8 manual extension JS files and `public/sw.js` are linted with 0 warnings.
+   - **`F-18` & `F-09` Follow-ups (Scripts, Docs & ADRs)**:
+     - `scripts/push-and-verify.ps1`: Derived repo root from `Split-Path -Parent $PSScriptRoot`.
+     - `scripts/create-desktop-shortcut.mjs`: Replaced hardcoded `C:\Users\PC` with `os.homedir()` and wrote temporary script to `os.tmpdir()` cleaned up in `finally`.
+     - `docs/start-guide.md`: Added `ocr-service` startup steps and `../README.md` link.
+     - `docs/architecture/{product,design}.md`: Replaced drifting copies with pointers to `../PRODUCT.md` and `../DESIGN.md`.
+     - `README.md`: Replaced hardcoded Cloud Mode URL contradiction with pointer to `docs/DEPLOY-VERCEL-MODAL.md`.
+     - `docs/adr/{0002,0003,0009,0013,0017,0019,0020}*.md`: Prepended concise status update callouts reflecting Tauri v2, Cloud Mode/24h TTL, `requestGemini()` baseline, and implemented ADR 0019/0020 specs.
+
+2) Regression Tests Added / Updated:
+   - Added `tests/api/systemRoutes.test.ts` (local `/api/system/project-backup` roundtrip + invalid filename `400`, `/api/system/storage` reachable + unreachable OCR).
+   - Added `tests/translation/reviewRepair.test.ts` (immutability on `confirmPointReview` + stale render cache eviction on reject).
+   - Added `tests/lifecycle/rehydrateSourceUrl.test.ts` (`workspaceResourceManager.rehydrateSourceUrl` recovery).
+   - Extended `tests/export/exportManager.test.ts` (`layoutAdjustment` coordinates + `rotation`), `tests/storage/projectMemoryGuard.test.ts` (`getLastAutoBackupSkipReason`), and `tests/workspace/useWorkspaceDocumentManager.test.tsx` (added `rehydrateSourceUrl` mock + rehydration on `handleImageError`).
+   - Updated `tests/translation/useTranslation.legacyReview.test.tsx` to re-read `bubbleCacheRef.current.get(PAGE_A)!` after Undo/Redo (consistent with `PAGE_B`/`PAGE_C`).
+
+3) Verification Evidence:
+   - `npm run typecheck`: exit `0`.
+   - `npm run lint`: exit `0` (0 errors, 0 warnings, including manual `chrome-extension/*.js` and `public/sw.js`).
+   - `node scripts/check-file-size.mjs`: `426 files checked (< 600 lines)` (exit `0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 380 files (6.7s) — No circular dependency found!` (exit `0`, prior to test-only updates).
+   - `node --check` (`content-ui-helpers.js`, `server.js`, `create-desktop-shortcut.mjs`): exit `0` (prior to test-only updates).
+   - Full Vitest (`npx vitest run --root . --maxWorkers=4 --exclude tests/api/nextServer.integration.test.ts --exclude tests/integration/realWorkloadPatch6.test.ts`): **338 passed | 1 skipped (339), 2,740 passed | 3 skipped (2,743), 0 failed** (339.12s, exit `0`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (9.8s compile, 17.6s TS, 22/22 static pages, standalone & `.env.local` synced, exit `0`).
+
 ## AI-CODE-AUDIT Wave 2 Fixes (`F-06`, `F-07`, `F-09`, `F-10`, `F-13`..`F-18`: Persistence, Extension Security, Tauri Cleaner Recovery, Docs/Scripts & Surgical P2/P3) — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)

@@ -160,4 +160,26 @@ describe("generatePhotoshopBuildScript RTL reading order", () => {
     expect(script).toContain('{"index":1,"deleted":false,"text":"คำพูดเปิดจากทางขวา"');
     expect(script).toContain('{"index":2,"deleted":false,"text":"ตอบกลับจากทางซ้าย"');
   });
+
+  it("uses layoutAdjustment coordinates and applies rotation when present", () => {
+    const script = generatePhotoshopBuildScript(2, "raw.png", "clean.png", [
+      {
+        t: "ย้ายแล้ว",
+        box: [100, 100, 200, 200],
+        layoutAdjustment: {
+          bx: 500,
+          by: 250,
+          bw: 100,
+          bh: 150,
+          iw: 1000,
+          ih: 1000,
+          rotation: -12,
+        },
+      },
+    ]);
+
+    expect(script).toContain('"box":[250,500,400,600]');
+    expect(script).toContain('"rotation":-12');
+    expect(script).toContain("if (b.rotation) { tl.rotate(b.rotation); }");
+  });
 });

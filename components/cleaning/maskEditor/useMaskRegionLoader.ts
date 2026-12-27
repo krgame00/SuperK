@@ -26,6 +26,7 @@ export interface UseMaskRegionLoaderOptions {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   imageDataRef: MutableRefObject<ImageData | undefined>;
   loadedRegionRef: MutableRefObject<string>;
+  setLoadedRegionKey: (key: string) => void;
   regionSnapshotsRef: MutableRefObject<Map<string, ImageData>>;
   baseRegionMaskRef: MutableRefObject<Map<string, ImageData>>;
   opsBaseRef: MutableRefObject<ImageData | null>;
@@ -47,6 +48,7 @@ export function useMaskRegionLoader({
   canvasRef,
   imageDataRef,
   loadedRegionRef,
+  setLoadedRegionKey,
   regionSnapshotsRef,
   baseRegionMaskRef,
   opsBaseRef,
@@ -87,6 +89,7 @@ export function useMaskRegionLoader({
       renderLoadedMask(existingSnapshot);
       snapshotOpsBase();
       loadedRegionRef.current = key;
+      setLoadedRegionKey(key);
       return;
     }
     let active = true;
@@ -138,6 +141,7 @@ export function useMaskRegionLoader({
       setDilationRadius(0);
       snapshotOpsBase();
       loadedRegionRef.current = key;
+      setLoadedRegionKey(key);
     };
     maskImage.onerror = () => {
       if (active) setStatusMessage("โหลด Mask ไม่สำเร็จ กรุณาคลีนหน้านี้ใหม่แล้วเปิด Mask อีกครั้ง");
@@ -151,6 +155,7 @@ export function useMaskRegionLoader({
     canvasRef,
     imageDataRef,
     loadedRegionRef,
+    setLoadedRegionKey,
     maskUrl,
     opsBaseRef,
     proposalMaskUrl,

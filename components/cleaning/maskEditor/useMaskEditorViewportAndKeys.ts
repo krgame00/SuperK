@@ -63,6 +63,7 @@ export function useMaskEditorViewportAndKeys({
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const isSpacePressedRef = useRef(false);
+  const [isSpacePressed, setIsSpacePressed] = useState(false);
 
   const fitSelectedRegion = useCallback(() => {
     const workspace = workspaceRef.current;
@@ -222,6 +223,8 @@ export function useMaskEditorViewportAndKeys({
     setIsPanning,
     panStartRef,
     isSpacePressedRef,
+    isSpacePressed,
+    setIsSpacePressed,
     fitSelectedRegion,
     handleWheel,
     resetZoom,

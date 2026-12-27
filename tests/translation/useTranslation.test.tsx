@@ -389,7 +389,7 @@ test("batch skips a cleaning failure and continues", async () => {
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -431,7 +431,7 @@ test("batch translation continues when source-style sampling fails", async () =>
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -482,7 +482,7 @@ test("one automatic network retry reuses one prepared URL", async () => {
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -529,7 +529,7 @@ test("router timeout does not rerun the full translation request", async () => {
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -617,7 +617,7 @@ test("cancellation during preparation prevents the next page", async () => {
   );
   cancelTranslateAll = result.current.cancelTranslateAll;
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -661,7 +661,7 @@ test("cleans future pages serially up to the prefetch cap while the first transl
     throw new Error(`unexpected fetch: ${url}`);
   });
   const { result } = renderHook(() => useTranslation({ currentPage: 0, pages, viewMode: "single", preparePageForTranslation, prefetchCap: 8 }));
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => { batch = result.current.handleTranslateAll(); });
   await act(async () => { for (let tick = 0; tick < 50; tick++) await Promise.resolve(); });
   expect(translated).toEqual([pages[0]]);
@@ -712,7 +712,7 @@ test("restores cached edits after cancellation and allows viewing another cached
     result.current.bubbleCacheRef.current.set(pages[1], cached);
     result.current.setActiveBubbles(cached);
   });
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => { batch = result.current.handleTranslateAll([1]); });
   expect(result.current.activeBubbles).toEqual([]);
   rerender({ currentPage: 0 });
@@ -739,7 +739,7 @@ test("shows a completed background page while a later translation is blocked", a
   const { result, rerender } = renderHook(({ currentPage }) => useTranslation({ currentPage, pages, viewMode: "single",
     preparePageForTranslation: async (url) => ({ recognitionUrl: url, backgroundUrl: `${url}-clean` }),
   }), { initialProps: { currentPage: 0 } });
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => { batch = result.current.handleTranslateAll(); });
   await act(async () => { for (let tick = 0; tick < 150; tick++) await Promise.resolve(); });
   expect(cloudCalls).toBe(3);
@@ -789,7 +789,7 @@ test("cancels promptly while preparation ignores its abort signal", async () => 
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   const { result } = renderHook(() => useTranslation({ currentPage: 0, pages: ["blob:one", "blob:two"], viewMode: "single", preparePageForTranslation }));
   let finished = false;
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => { batch = result.current.handleTranslateAll().then(() => { finished = true; }); });
   act(() => result.current.cancelTranslateAll());
   await act(async () => { for (let tick = 0; tick < 10; tick++) await Promise.resolve(); });
@@ -839,7 +839,7 @@ test("late in-flight prefetch completion cannot resume a cancelled batch", async
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -896,7 +896,7 @@ test("background batch renders final images by original URL and skips them later
     }),
   );
 
-  let firstBatch!: Promise<void>;
+  let firstBatch!: Promise<unknown>;
   act(() => {
     firstBatch = result.current.handleTranslateAll();
   });
@@ -927,7 +927,7 @@ test("background batch renders final images by original URL and skips them later
     reviewApiKeyProvider: expect.any(Function),
   });
 
-  let secondBatch!: Promise<void>;
+  let secondBatch!: Promise<unknown>;
   act(() => {
     secondBatch = result.current.handleTranslateAll();
   });
@@ -973,7 +973,7 @@ test("quota exhaustion leaves the bounded next-page prefetch unused", async () =
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -1028,7 +1028,7 @@ test("quota cooldown is group-scoped, expires without auto retry, then manually 
     }),
   );
 
-  let firstBatch!: Promise<void>;
+  let firstBatch!: Promise<unknown>;
   act(() => {
     firstBatch = result.current.handleTranslateAll();
   });
@@ -1095,7 +1095,7 @@ test("flags awaitingReview pages for review, but explicit retry proceeds with tr
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -1148,7 +1148,7 @@ test("persists translated caches after an inactive batch page completes", async 
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -1323,7 +1323,7 @@ test("active and background pages cache from unique clean offscreen containers",
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -1529,7 +1529,7 @@ test.each(["auto-proceed", "all-text"] as const)("%s translates awaitingReview p
     act(() => { result.current.setAutoProceedOnReview(true); });
   }
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });
@@ -1584,7 +1584,7 @@ test("allows retrying a review failure group concurrently while batch translatio
   });
 
   // Start batch
-  let batchPromise!: Promise<void>;
+  let batchPromise!: Promise<unknown>;
   act(() => {
     batchPromise = result.current.handleTranslateAll();
   });
@@ -1652,7 +1652,7 @@ test("parallelPages 2 translates two blocked pages concurrently", async () => {
     }),
   );
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });

@@ -16,6 +16,7 @@ vi.mock("@/lib/lifecycle/workspaceResourceManager", () => ({
   workspaceResourceManager: {
     updateNavigation: vi.fn(),
     clear: vi.fn(),
+    rehydrateSourceUrl: vi.fn(() => null),
   },
 }));
 
@@ -408,5 +409,31 @@ describe("useWorkspaceDocumentManager", () => {
     );
     // Should not add font as an image page
     expect(result.current.pages).toHaveLength(0);
+  });
+
+  it("rehydrates evicted blob page URL on image error instead of marking broken", () => {
+    vi.mocked(workspaceResourceManager.rehydrateSourceUrl).mockReturnValueOnce(
+      "blob:rehydrated-p1",
+    );
+    const { result } = renderHook(() =>
+      useWorkspaceDocumentManager({
+        exportSnapshotRef,
+        sessionBridgeRef,
+      }),
+    );
+
+    act(() => {
+      result.current.setPages([
+        { id: "p1", url: "blob:evicted-p1", name: "01.png" },
+      ]);
+    });
+
+    act(() => {
+      result.current.handleImageError("blob:evicted-p1");
+    });
+
+    expect(workspaceResourceManager.rehydrateSourceUrl).toHaveBeenCalledWith("p1");
+    expect(result.current.pages[0].url).toBe("blob:rehydrated-p1");
+    expect(result.current.brokenPages.has("blob:evicted-p1")).toBe(false);
   });
 });

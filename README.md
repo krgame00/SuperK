@@ -24,7 +24,7 @@
   - จัดวางข้อความตามทรงวงรีของบับเบิล (Oval Chord Geometry), โหมด **`ขยายตัวใหญ่พิเศษ (XL)`**, และโหมด **`ขาว-ดำ / ดำ-ขาว / ดำล้วน`** (ADR 0016)
 - 🖥️ **Multi-Platform (Web App, Tauri v2 Desktop, Cloud Mode & Chrome Extension):**
   - **Desktop App (Tauri v2):** แอปเดสก์ท็อปพร้อม Process Supervisor, System Tray, OS Credential Store, Native Folder Picker และการบันทึกไฟล์ส่งออกลงโฟลเดอร์โดยตรง
-  - **Web App & Cloud Mode:** ใช้งานได้ทั้งแบบ Local (`http://127.0.0.1:3000`) และ Cloud Mode ([superk-mu.vercel.app](https://superk-mu.vercel.app))
+  - **Web App & Cloud Mode:** ใช้งานได้ทั้งแบบ Local (`http://127.0.0.1:3000`) และ Cloud Mode บน Vercel (ตัวอย่างการตั้งค่าดูที่ [docs/DEPLOY-VERCEL-MODAL.md](docs/DEPLOY-VERCEL-MODAL.md))
   - **SuperK Chrome Extension:** ส่งหน้ามังงะจากเบราว์เซอร์เข้ามาคลีน/แปลและซิงก์คำแปลกลับไปแสดงผล
   - รองรับการนำเข้าและส่งออก `PNG`, `JPG`, `WEBP`, `ZIP`, `CBZ` และ `PDF`
 

@@ -23,7 +23,7 @@ export interface BatchOrchestratorDeps {
   }>;
   cancelTranslateAllRef: MutableRefObject<boolean>;
   lastTranslateAllSummaryRef: MutableRefObject<TranslateAllSummary | null>;
-  handleTranslateAllRef: MutableRefObject<(targetIndices?: number[], options?: { forceNsfw?: boolean }) => Promise<void>>;
+  handleTranslateAllRef: MutableRefObject<(targetIndices?: number[], options?: { forceNsfw?: boolean }) => Promise<TranslateAllSummary | void>>;
   failureGroupSequenceRef: MutableRefObject<number>;
   isTranslatingAll: boolean;
   setIsTranslatingAll: (value: boolean) => void;

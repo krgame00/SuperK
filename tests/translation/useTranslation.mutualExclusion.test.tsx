@@ -140,7 +140,7 @@ test("rejects a single-page translation while batch translation is running", asy
     }),
   );
 
-  let batchPromise!: Promise<void>;
+  let batchPromise!: Promise<unknown>;
   await act(async () => {
     batchPromise = result.current.handleTranslateAll();
     await Promise.resolve();

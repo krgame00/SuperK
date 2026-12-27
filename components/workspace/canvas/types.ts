@@ -101,7 +101,6 @@ export interface WorkspaceCanvasHostProps {
 
   // Review & diagnostics
   isPageReviewRequired: boolean;
-  onConfirmPageReview: () => void;
   batchFailures: BatchPageFailure[];
   pageTranslationFailures?: Record<string, PageTranslationFailure>;
   onTranslateCurrentPage?: () => void;

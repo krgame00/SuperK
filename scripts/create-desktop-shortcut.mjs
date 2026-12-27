@@ -1,10 +1,11 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { execSync } from "child_process";
 
 const rootDir = process.cwd();
 const launcherVbs = path.join(rootDir, "SuperK-Launcher.vbs");
-const userProfile = process.env.USERPROFILE || "C:\\Users\\PC";
+const userProfile = process.env.USERPROFILE || os.homedir();
 const desktopDir = path.join(userProfile, "Desktop");
 const shortcutPath = path.join(desktopDir, "SuperK Manga Translator.lnk");
 const staleShortcut = path.join(desktopDir, "start - Shortcut.lnk");
@@ -28,8 +29,8 @@ if (fs.existsSync(staleShortcut)) {
 }
 
 // Temporary PowerShell script to create Desktop shortcut targeting wscript.exe
-const tempPs1 = path.join(rootDir, ".scratch", "make-shortcut.ps1");
-fs.mkdirSync(path.dirname(tempPs1), { recursive: true });
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "superk-shortcut-"));
+const tempPs1 = path.join(tempDir, "make-shortcut.ps1");
 
 const psScript = `
 $wscriptExe = (Get-Command wscript.exe).Source
@@ -52,11 +53,7 @@ try {
     stdio: "inherit",
   });
 } finally {
-  if (fs.existsSync(tempPs1)) {
-    try {
-      fs.unlinkSync(tempPs1);
-    } catch {}
-  }
+  fs.rmSync(tempDir, { recursive: true, force: true });
 }
 
 console.log("Successfully created/updated Desktop Shortcut targeting silent launcher!");

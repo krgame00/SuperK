@@ -347,6 +347,22 @@ export function useWorkspaceDocumentManager({
   }, [exportSnapshotRef, setCurrentPage, sessionBridgeRef]);
 
   const handleImageError = useCallback((url: string) => {
+    const matched = pagesRef.current.find((p) => p.url === url);
+    if (matched?.id && url.startsWith("blob:")) {
+      const rehydratedUrl = workspaceResourceManager.rehydrateSourceUrl(matched.id);
+      if (rehydratedUrl && rehydratedUrl !== url) {
+        setPages((prev) =>
+          prev.map((p) => (p.id === matched.id ? { ...p, url: rehydratedUrl } : p)),
+        );
+        setBrokenPages((prev) => {
+          if (!prev.has(url)) return prev;
+          const next = new Set(prev);
+          next.delete(url);
+          return next;
+        });
+        return;
+      }
+    }
     setBrokenPages((prev) => new Set(prev).add(url));
   }, []);
 

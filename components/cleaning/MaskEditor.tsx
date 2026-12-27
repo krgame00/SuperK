@@ -90,6 +90,8 @@ export function MaskEditor({
     imageDataRef,
     drawingRef,
     loadedRegionRef,
+    loadedRegionKey,
+    setLoadedRegionKey,
     regionSnapshotsRef,
     activeUndoDisposersRef,
     maskGenerationsRef,
@@ -97,6 +99,8 @@ export function MaskEditor({
     cachedCleanImgRef,
     strokeTrackerRef,
     isSpacePressedRef,
+    isSpacePressed,
+    setIsSpacePressed,
     mode,
     radius,
     setRadius,
@@ -207,6 +211,7 @@ export function MaskEditor({
     imageDataRef,
     drawingRef,
     loadedRegionRef,
+    setLoadedRegionKey,
     regionSnapshotsRef,
     maskGenerationsRef,
     cachedSourceImgRef,
@@ -256,6 +261,7 @@ export function MaskEditor({
     if (event.key === " " && event.target === canvasRef.current) {
       event.preventDefault();
       isSpacePressedRef.current = true;
+      setIsSpacePressed(true);
     }
     if (event.key !== "Tab") return;
 
@@ -280,6 +286,7 @@ export function MaskEditor({
   const handleDialogKeyUp = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === " ") {
       isSpacePressedRef.current = false;
+      setIsSpacePressed(false);
     }
   };
 
@@ -336,7 +343,7 @@ export function MaskEditor({
           hasFittedInitialRef={hasFittedInitialRef}
           canvasRef={canvasRef}
           brushCursorRef={brushCursorRef}
-          isSpacePressedRef={isSpacePressedRef}
+          isSpacePressed={isSpacePressed}
           instructionsId={instructionsId}
           sourceUrl={sourceUrl}
           cleanUrl={cleanUrl}
@@ -380,7 +387,7 @@ export function MaskEditor({
             isSubmitting ||
             !selectedRegion ||
             !canvasSize.width ||
-            loadedRegionRef.current !== `${sourceUrl}:${regionId}`
+            loadedRegionKey !== `${sourceUrl}:${regionId}`
           }
           handleModeChange={handleModeChange}
           setRadius={setRadius}

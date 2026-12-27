@@ -213,7 +213,7 @@ test("Translate All uses each background page cache instead of active-page manua
     result.current.setActiveBubbles([activeManual]);
   });
 
-  let batch!: Promise<void>;
+  let batch!: Promise<unknown>;
   act(() => {
     batch = result.current.handleTranslateAll();
   });

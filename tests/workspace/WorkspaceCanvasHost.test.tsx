@@ -81,7 +81,6 @@ function createDefaultProps(): WorkspaceCanvasHostProps {
     onApplyBwContrastAllPages: vi.fn(),
 
     isPageReviewRequired: false,
-    onConfirmPageReview: vi.fn(),
     batchFailures: [],
     onOpenDiagnostics: vi.fn(),
     onRetryFailedPages: vi.fn(),

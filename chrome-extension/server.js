@@ -555,3 +555,4 @@ async function loadExtensionSettings(defaults) {
   }
   return { ...syncStored, pairingToken: localToken || syncToken };
 }
+globalThis.loadExtensionSettings = loadExtensionSettings;

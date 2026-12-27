@@ -141,17 +141,54 @@ export function generatePhotoshopBuildScript(
     original_text?: string;
     box?: number[];
     deleted?: boolean;
+    rotation?: number;
+    layoutAdjustment?: {
+      bx: number;
+      by: number;
+      bw: number;
+      bh: number;
+      iw: number;
+      ih: number;
+      rotation?: number;
+    };
   }>,
 ): string {
   const sortedBubbles = sortBubblesRTL(bubbles);
   const safeBubbles = sortedBubbles
-    .map((b, i) => ({
-      index: i + 1,
-      deleted: Boolean(b.deleted || (b as { hidden?: boolean }).hidden),
-      text: String(b.t ?? b.translated ?? "").replace(/\r?\n/g, " "),
-      orig: String(b.original_text ?? "").replace(/\r?\n/g, " "),
-      box: Array.isArray(b.box) && b.box.length === 4 ? b.box : [100, 100, 200, 300],
-    }))
+    .map((b, i) => {
+      const adj = b.layoutAdjustment;
+      const hasValidAdj =
+        adj &&
+        Number.isFinite(adj.iw) &&
+        Number.isFinite(adj.ih) &&
+        adj.iw > 0 &&
+        adj.ih > 0 &&
+        Number.isFinite(adj.bx) &&
+        Number.isFinite(adj.by) &&
+        Number.isFinite(adj.bw) &&
+        Number.isFinite(adj.bh);
+      const effectiveBox = hasValidAdj
+        ? [
+            (adj.by / adj.ih) * 1000,
+            (adj.bx / adj.iw) * 1000,
+            ((adj.by + adj.bh) / adj.ih) * 1000,
+            ((adj.bx + adj.bw) / adj.iw) * 1000,
+          ]
+        : Array.isArray(b.box) && b.box.length === 4
+          ? b.box
+          : [100, 100, 200, 300];
+      const rawRotation = adj?.rotation ?? b.rotation;
+      const hasRotation =
+        typeof rawRotation === "number" && Number.isFinite(rawRotation) && rawRotation !== 0;
+      return {
+        index: i + 1,
+        deleted: Boolean(b.deleted || (b as { hidden?: boolean }).hidden),
+        text: String(b.t ?? b.translated ?? "").replace(/\r?\n/g, " "),
+        orig: String(b.original_text ?? "").replace(/\r?\n/g, " "),
+        box: effectiveBox,
+        ...(hasRotation ? { rotation: rawRotation } : {}),
+      };
+    })
     .filter((b) => !b.deleted);
   return `// SuperK Layered PSD Builder Script for Page ${pageNumber}
 // Run in Adobe Photoshop or Photopea via File -> Scripts -> Browse...
@@ -186,6 +223,7 @@ export function generatePhotoshopBuildScript(
     var cx = ((b.box[1] + b.box[3]) / 2000) * w;
     var cy = ((b.box[0] + b.box[2]) / 2000) * h;
     ti.position = [UnitValue(cx, "px"), UnitValue(cy, "px")];
+    if (b.rotation) { tl.rotate(b.rotation); }
   }
 })();
 `;

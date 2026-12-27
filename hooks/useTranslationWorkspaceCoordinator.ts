@@ -43,7 +43,7 @@ export interface UseTranslationWorkspaceCoordinatorOptions {
 
   // Handlers from useTranslation & useBubbleOrganizeOrchestrator
   handleTranslate: () => Promise<boolean>;
-  handleTranslateAll: (indices?: number[]) => Promise<void>;
+  handleTranslateAll: (indices?: number[]) => Promise<TranslateAllSummary | void>;
   handleAutoOrganizeAllPages: () => Promise<void>;
   scanTranslatedPages: () => Array<{ pageIndex: number; contaminated: number; total?: number }>;
   inspectLegacyTargets: () => Array<{ pageIndex: number; pageUrl: string; candidateLanguage?: string }>;
@@ -197,7 +197,7 @@ export function useTranslationWorkspaceCoordinator({
     setIsUiOperationBusy(true);
     try {
       setWorkspaceLayer("translated");
-      const summary = (await handleTranslateAll()) as unknown as TranslateAllSummary | undefined;
+      const summary = await handleTranslateAll();
       const toastModule = await import("react-hot-toast");
       const toastObj = toastModule.default as unknown as {
         success?: (msg: string, opts?: unknown) => void;
@@ -265,7 +265,7 @@ export function useTranslationWorkspaceCoordinator({
     setIsUiOperationBusy(true);
     try {
       setWorkspaceLayer("translated");
-      const summary = (await handleTranslateAll()) as unknown as TranslateAllSummary | undefined;
+      const summary = await handleTranslateAll();
       const toastModule = await import("react-hot-toast");
       const toastObj = toastModule.default as unknown as {
         success?: (msg: string, opts?: unknown) => void;

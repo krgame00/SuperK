@@ -242,7 +242,6 @@ export function buildWorkspaceCanvasProps({
       !doc.confirmedPages.has(textActions.currentPageUrl) &&
       doesPageRequireReview(cleaning.currentCleaningResult, translation.activeBubbles),
     ),
-    onConfirmPageReview: canvasCallbacks.handleConfirmPageReview,
     batchFailures: translation.batchFailures,
     pageTranslationFailures: translation.pageTranslationFailures,
     onTranslateCurrentPage: () => void translation.handleTranslate(),

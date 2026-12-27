@@ -59,7 +59,7 @@ export function useTranslationBatchRuntime() {
   const lastTranslateAllSummaryRef = useRef<TranslateAllSummary | null>(null);
   // Holds the always-current batch runner for the retry callbacks.
   const handleTranslateAllRef = useRef<
-    (targetIndices?: number[], options?: { forceNsfw?: boolean }) => Promise<void>
+    (targetIndices?: number[], options?: { forceNsfw?: boolean }) => Promise<TranslateAllSummary | void>
   >(async () => {});
 
   useEffect(() => {
