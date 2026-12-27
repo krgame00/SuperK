@@ -78,6 +78,17 @@ function sanitizeDialogueLines(rawLines: unknown): PageDialogueLine[] {
   return result;
 }
 
+export function compactStoryPageKey(rawKey: string, pageIndex: number): string {
+  const trimmed = rawKey.trim();
+  if (!trimmed.startsWith("data:") || trimmed.length <= 256) return trimmed;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < trimmed.length; i++) {
+    hash ^= trimmed.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `data-page:${pageIndex}:${(hash >>> 0).toString(16)}`;
+}
+
 function sanitizePageMemory(
   key: string,
   raw: unknown,
@@ -92,11 +103,12 @@ function sanitizePageMemory(
       : null;
   if (pageIndex === null) return null;
 
-  const pageKey =
+  const rawPageKey =
     typeof record.pageKey === "string" && record.pageKey.trim()
       ? record.pageKey.trim()
       : key.trim();
-  if (!pageKey) return null;
+  if (!rawPageKey) return null;
+  const pageKey = compactStoryPageKey(rawPageKey, pageIndex);
 
   const updatedAt =
     typeof record.updatedAt === "number" && Number.isFinite(record.updatedAt)
@@ -205,10 +217,11 @@ export function upsertPageMemory(
   state: StoryContextState,
   entry: Omit<PageDialogueMemory, "updatedAt"> & { updatedAt?: number },
 ): StoryContextState {
-  const pageKey = entry.pageKey.trim();
-  if (!pageKey || !Number.isInteger(entry.pageIndex) || entry.pageIndex < 0) {
+  const rawPageKey = entry.pageKey.trim();
+  if (!rawPageKey || !Number.isInteger(entry.pageIndex) || entry.pageIndex < 0) {
     return state;
   }
+  const pageKey = compactStoryPageKey(rawPageKey, entry.pageIndex);
   const sanitizedLines = sanitizeDialogueLines(entry.lines);
   const nextPage: PageDialogueMemory = {
     pageIndex: entry.pageIndex,

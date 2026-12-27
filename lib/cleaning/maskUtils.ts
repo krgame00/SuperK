@@ -404,10 +404,7 @@ export async function createInkMaskBlob(
   const rw = x1 - x0;
   const rh = y1 - y0;
 
-  if (rw <= 0 || rh <= 0) {
-    return createRegionMaskBlob(cWidth, cHeight, rect);
-  }
-
+  if (rw > 0 && rh > 0) {
   try {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -491,6 +488,7 @@ export async function createInkMaskBlob(
     // character underneath. An empty mask fails the retry loudly instead
     // (the server rejects it with "authorized mask is empty").
     console.warn("[SuperK] ink mask extraction failed; sending empty mask", error);
+  }
   }
 
   return new Promise<Blob>((resolve, reject) => {

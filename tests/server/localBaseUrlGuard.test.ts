@@ -244,4 +244,25 @@ describe("validateLocalBaseUrl SSRF protection", () => {
     );
     expect(subdomainPreset).toMatchObject({ ok: false, code: "HOST_NOT_ALLOWED" });
   });
+
+  it("allows explicitly allowlisted LAN hostnames while still blocking cloud metadata IPs", async () => {
+    const allowedLan = await validateLocalBaseUrl(buildUrl("http", "lan-ollama.internal:11434"), {
+      cloudMode: false,
+      allowedHosts: new Set(["lan-ollama.internal"]),
+      lookupImpl: async () => [{ address: "192.168.1.20", family: 4 }],
+    });
+    expect(allowedLan).toMatchObject({
+      ok: true,
+      baseUrl: buildUrl("http", "lan-ollama.internal:11434"),
+      hostname: "lan-ollama.internal",
+      resolvedIps: ["192.168.1.20"],
+    });
+
+    const allowedMetaRebind = await validateLocalBaseUrl(buildUrl("http", "lan-ollama.internal:11434"), {
+      cloudMode: false,
+      allowedHosts: new Set(["lan-ollama.internal"]),
+      lookupImpl: async () => [{ address: "169.254.169.254", family: 4 }],
+    });
+    expect(allowedMetaRebind).toMatchObject({ ok: false, code: "BLOCKED_IP" });
+  });
 });

@@ -58,7 +58,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   } else if (message.action === "TRANSLATION_REVIEW_REQUIRED") {
     const payload = message.payload || {};
     const bubbles = payload.bubbles || [];
-    if (bubbles.length > 0) {
+    const inspection = globalThis.SuperKPolicy?.inspectExtensionOutput
+      ? SuperKPolicy.inspectExtensionOutput({ ...payload, bubbles })
+      : { status: 'eligible' };
+    const isScriptBlocked =
+      payload.eligibility?.scriptStatus === 'blocked' ||
+      Boolean(inspection?.reasons?.includes('script-violation')) ||
+      (Array.isArray(inspection?.pointIssues) && inspection.pointIssues.length > 0);
+    if (bubbles.length > 0 && !isScriptBlocked) {
       removeExistingLoadingScrim(message.imageUrl || payload.pageUrl);
       const img = findImageElement(message.imageUrl || payload.pageUrl);
       if (img) removeExistingBadge(img);

@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   // "Daemon not found" is a successful status check with a negative result,
   // so both probe outcomes answer 200 and the UI reads ok/code.
   const result = await probeLocalEngine({
-    baseUrl: raw,
+    baseUrl: validation.baseUrl,
     ...(apiKey ? { apiKey } : {}),
   });
   return NextResponse.json(result);

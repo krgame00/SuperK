@@ -2,6 +2,8 @@
 
 คู่มือเปิดใช้ SuperK ออนไลน์ส่วนตัวจากมือถือ/นอกบ้านโดยไม่ต้องเปิดคอมทิ้งไว้ ใช้ **Vercel (Hobby ฟรี)** + **Modal Starter (เครดิต GPU ฟรี $30/เดือน, scale-to-zero)**
 
+> หมายเหตุ: ชุดติดตั้งเริ่มต้นใน `ocr-service/requirements.in` และ `ocr-service/modal_app.py` ใช้ **AotCleaner (`aot_folded.onnx`)** เป็นตัวลบหลัก เว้นแต่จะติดตั้ง PyTorch และ `anime-manga-big-lama.pt` (หรือโมเดล ONNX Big LaMa) เพิ่มเติม.
+
 ## 1. Deploy `ocr-service` บน Modal (GPU T4)
 
 ```bash

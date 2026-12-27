@@ -105,7 +105,7 @@ export function SettingsSystemAndExportSection({
         const count = data.deleted ?? 0;
         toast.success(
           count > 0
-            ? `ล้างแคชเก่าเกิน 30 วัน (F:\\manga-cache) แล้ว ${count} งาน`
+            ? `ล้างแคชเก่าเกิน 30 วัน (แคชเซิร์ฟเวอร์คลีน) แล้ว ${count} งาน`
             : "ไม่พบแคชเก่าเกิน 30 วัน — พื้นที่สะอาดอยู่แล้ว",
         );
       } else {
@@ -192,10 +192,10 @@ export function SettingsSystemAndExportSection({
           type="button"
           onClick={() => void handlePurgeOldCache30Days()}
           disabled={isPurgingOldCache}
-          aria-label="ล้างแคชเก่าเกิน 30 วันใน F:\manga-cache"
+          aria-label="ล้างแคชเก่าเกิน 30 วันในแคชเซิร์ฟเวอร์คลีน"
           className="mt-1.5 w-full rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
         >
-          {isPurgingOldCache ? "กำลังล้างแคชเก่า..." : "🧹 ล้างแคชเก่าเกิน 30 วัน (F:\\manga-cache)"}
+          {isPurgingOldCache ? "กำลังล้างแคชเก่า..." : "🧹 ล้างแคชเก่าเกิน 30 วัน (แคชเซิร์ฟเวอร์คลีน)"}
         </button>
         <button
           type="button"

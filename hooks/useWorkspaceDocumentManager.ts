@@ -12,6 +12,12 @@ import {
   type MutableRefObject,
 } from "react";
 import { undoManager } from "@/lib/undoManager";
+import { clearAllImageLayers } from "@/lib/editing/imageLayerStore";
+import {
+  clearStoryContextPages,
+  loadStoryContextState,
+  saveStoryContextState,
+} from "@/lib/storyContextStore";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import {
@@ -333,6 +339,8 @@ export function useWorkspaceDocumentManager({
     if (exportSnapshotRef.current) return;
     undoManager.clear();
     workspaceResourceManager.clear();
+    clearAllImageLayers();
+    saveStoryContextState(clearStoryContextPages(loadStoryContextState()));
     setPages([]);
     setCurrentPage(0);
     sessionBridgeRef.current?.clearSavedSession?.();

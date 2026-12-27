@@ -10,9 +10,10 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const MAX_PROJECT_BACKUP_BODY_BYTES = 16 * 1024 * 1024;
 
 function resolveBackupDir(): string {
-  return path.join(process.cwd(), "saved_projects");
+  return path.join(process.env.SUPERK_PROJECT_ROOT || process.cwd(), "saved_projects");
 }
 
 function rejectIfCloudMode(): NextResponse | null {
@@ -78,7 +79,24 @@ export async function POST(request: Request) {
   if (denied) return denied;
 
   try {
+    const declaredLength = Number(request.headers.get("content-length") ?? "0");
+    if (
+      Number.isFinite(declaredLength) &&
+      declaredLength > MAX_PROJECT_BACKUP_BODY_BYTES
+    ) {
+      return NextResponse.json(
+        { error: "Project backup payload is too large" },
+        { status: 413, headers: { "cache-control": "no-store" } },
+      );
+    }
+
     const rawJson = await request.text();
+    if (Buffer.byteLength(rawJson, "utf8") > MAX_PROJECT_BACKUP_BODY_BYTES) {
+      return NextResponse.json(
+        { error: "Project backup payload is too large" },
+        { status: 413, headers: { "cache-control": "no-store" } },
+      );
+    }
     let parsed: { format?: unknown; pages?: unknown };
     try {
       parsed = JSON.parse(rawJson) as { format?: unknown; pages?: unknown };

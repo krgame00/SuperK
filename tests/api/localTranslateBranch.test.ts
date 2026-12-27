@@ -249,7 +249,7 @@ test("the discovery route reports a successful probe", async () => {
     models: [{ id: "qwen2.5-vl:7b" }],
     latencyMs: 42,
   });
-  expect(probeLocalEngineMock).toHaveBeenCalledWith({ baseUrl: "http://localhost:11434" });
+  expect(probeLocalEngineMock).toHaveBeenCalledWith({ baseUrl: "http://localhost:11434/v1" });
 });
 
 test("the discovery route answers 200 with a negative result when the daemon is unreachable", async () => {

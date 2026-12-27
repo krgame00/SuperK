@@ -1,5 +1,8 @@
 # SuperK PaddleOCR Full Integration Summary (สรุปผลการผสานระบบ PaddleOCR ฉบับสมบูรณ์)
 
+> [!WARNING]
+> **SUPERSEDED / ARCHIVED:** เอกสารนี้บันทึกแผน/การทดลองในอดีตเท่านั้น โค้ด PaddleOCR ไม่ได้ถูกผสานเข้าใน `ocr-service/app/` และระบบปัจจุบันใช้ Comic Text Detector (ONNX) ร่วมกับ AOT/LaMa inpainter.
+
 > **Document Version:** 1.0.0  
 > **Status:** ✅ COMPLETED & VERIFIED (ผ่านการทดสอบ 100%)  
 > **Target Audience:** AI Agents (Hermes, Antigravity, Subagents) & Engineers  

@@ -430,6 +430,28 @@ test("API key validation accepts a working Gemini key", async () => {
   );
 });
 
+test("API key validation splits comma-separated multi-key pools", async () => {
+  requestGeminiMock.mockResolvedValue({
+    data: { candidates: [{ content: { parts: [{ text: "OK" }] } }] },
+    keyIndex: 0,
+    model: "gemini-3.8-flash",
+    meta: { provider: "gemini", model: "gemini-3.8-flash", attemptCount: 1, elapsedMs: 1, fallbackCount: 0 },
+  });
+
+  const response = await validateGeminiKey(
+    new Request("http://localhost/api/translate/validate-key", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ apiKey: "key-1, key-2;key-1\nkey-3" }),
+    }),
+  );
+
+  expect(response.status).toBe(200);
+  expect(requestGeminiMock).toHaveBeenCalledWith(
+    expect.objectContaining({ apiKeys: ["key-1", "key-2", "key-3"] }),
+  );
+});
+
 test("API key validation keeps a quota-limited but valid key usable", async () => {
   requestGeminiMock.mockRejectedValue(
     new GeminiRequestError("quota", "GEMINI_QUOTA", 429, true, 5_000),

@@ -173,8 +173,12 @@ export function computePageReadiness(
   const {
     severeCount: severeRemnantCount,
     unresolvedCount: unresolvedRemnantCount,
-    isUnverified: hasUnverifiedRemnantCheck,
+    isUnverified: rawUnverifiedRemnantCheck,
   } = inspectRemnantSeverityCounts(inspection);
+  // Match reviewGate.ts: a cleaned image without remnant inspection evidence
+  // is not yet verified ready for export.
+  const hasUnverifiedRemnantCheck =
+    rawUnverifiedRemnantCheck || (hasCleanImage && !inspection);
   const hasCleaningReviewPending =
     !isConfirmed && isPageCleaningUncertain(cleaning);
   const hasTranslationReviewPending =
@@ -239,6 +243,9 @@ export function computePageReadiness(
     }
     if (hasTranslation && !hasCleanImage) {
       exportBlockingReasons.push(`หน้า ${pageNumber} ยังไม่ได้คลีนภาพ`);
+    }
+    if (hasUnverifiedRemnantCheck) {
+      exportBlockingReasons.push(`หน้า ${pageNumber} ยังไม่ได้ตรวจยืนยันพื้นหลังหลังคลีน`);
     }
     if (hasTranslationFailure) {
       exportBlockingReasons.push(`หน้า ${pageNumber} แปลไม่สำเร็จ`);

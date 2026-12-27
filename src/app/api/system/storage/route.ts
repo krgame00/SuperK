@@ -1,8 +1,16 @@
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
-import { requireLocalRequest } from "@/lib/server/localRequest";
+import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 import { getLogFilePath } from "@/lib/logger/serverLogger";
+
+function rejectIfCloudMode(): NextResponse | null {
+  if (!isCloudDeployMode()) return null;
+  return NextResponse.json(
+    { detail: "System storage endpoint is disabled in cloud deploy mode." },
+    { status: 403, headers: { "cache-control": "no-store" } },
+  );
+}
 
 interface OcrJobLargest {
   id: string;
@@ -208,6 +216,8 @@ async function fetchOcrStorage(): Promise<StorageReport["ocr"]> {
 }
 
 export async function GET(request: Request) {
+  const cloudDenied = rejectIfCloudMode();
+  if (cloudDenied) return cloudDenied;
   const denial = requireLocalRequest(request, { allowExtensionOrigins: false });
   if (denial) return denial;
 

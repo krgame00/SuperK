@@ -7,9 +7,14 @@ import {
   requireLocalRequest,
 } from "@/lib/server/localRequest";
 import { POST as shutdownPost } from "@/src/app/api/system/shutdown/route";
-import { GET as backupGet } from "@/src/app/api/system/project-backup/route";
+import { GET as backupGet, POST as backupPost, MAX_PROJECT_BACKUP_BODY_BYTES } from "@/src/app/api/system/project-backup/route";
+import { GET as logsGet, POST as logsPost, DELETE as logsDelete } from "@/src/app/api/system/logs/route";
+import { GET as storageGet } from "@/src/app/api/system/storage/route";
+import { GET as extensionSettingsGet } from "@/src/app/api/extension/settings/handler";
+import { GET as extensionPairGet } from "@/src/app/api/extension/pair/route";
+import { getOrCreatePairingToken } from "@/lib/server/pairing";
 import { GET as cleanGet } from "@/src/app/api/clean/[...path]/handler";
-import { proxy } from "@/src/proxy";
+import { config as proxyConfig, proxy } from "@/src/proxy";
 
 function basicAuth(password: string): string {
   return `Basic ${Buffer.from(`kr:${password}`).toString("base64")}`;
@@ -142,5 +147,113 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const forwardedHeaders = fetchSpy.mock.calls[0][1]?.headers as Headers;
     expect(forwardedHeaders.get("x-superk-cleaner-secret")).toBe("shared-cleaner-token");
+  });
+
+  it("gates unallowlisted static images behind proxy matcher while keeping icons and manifest accessible", () => {
+    const rawMatcher = proxyConfig.matcher[0];
+    // Next.js compiles matcher strings as anchored regular expressions against pathname.
+    const matcherRe = new RegExp(`^${rawMatcher}$`);
+    expect(matcherRe.test("/translated_finish_firefly/1.webp")).toBe(true);
+    expect(matcherRe.test("/demo/page.png")).toBe(true);
+    expect(matcherRe.test("/comparison/clean_page_38.jpg")).toBe(true);
+    expect(matcherRe.test("/favicon.ico")).toBe(false);
+    expect(matcherRe.test("/icon-512.png")).toBe(false);
+    expect(matcherRe.test("/manifest.webmanifest")).toBe(false);
+  });
+
+  it("blocks /api/system/logs and /api/system/storage in cloud mode and rejects oversized project backups", async () => {
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "cloud");
+    vi.stubEnv("SUPERK_ALLOWED_HOSTS", "super-k-navy.vercel.app");
+    vi.stubEnv("SUPERK_ACCESS_PASSWORD", "my-personal-pass");
+    const headers = {
+      host: "super-k-navy.vercel.app",
+      origin: "https://super-k-navy.vercel.app",
+      authorization: basicAuth("my-personal-pass"),
+    };
+
+    expect((await logsGet(new Request("https://super-k-navy.vercel.app/api/system/logs", { headers }))).status).toBe(403);
+    expect((await logsPost(new Request("https://super-k-navy.vercel.app/api/system/logs", { method: "POST", headers, body: "{}" }))).status).toBe(403);
+    expect((await logsDelete(new Request("https://super-k-navy.vercel.app/api/system/logs", { method: "DELETE", headers }))).status).toBe(403);
+    expect((await storageGet(new Request("https://super-k-navy.vercel.app/api/system/storage", { headers }))).status).toBe(403);
+
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "");
+    const tooLargeRes = await backupPost(
+      new Request("http://127.0.0.1:3000/api/system/project-backup", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          "content-type": "application/json",
+          "content-length": String(MAX_PROJECT_BACKUP_BODY_BYTES + 1),
+        },
+        body: "{}",
+      }),
+    );
+    expect(tooLargeRes.status).toBe(413);
+  });
+
+  it("rejects pairing token passed via query string on /api/extension/settings", async () => {
+    const token = getOrCreatePairingToken();
+    const res = await extensionSettingsGet(
+      new NextRequest(`http://127.0.0.1:3000/api/extension/settings?token=${encodeURIComponent(token)}`, {
+        method: "GET",
+        headers: { host: "127.0.0.1:3000" },
+      }),
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("enforces SUPERK_ALLOWED_EXTENSION_IDS and handles IPv6 loopback on /api/extension/pair", async () => {
+    vi.stubEnv("SUPERK_ALLOWED_EXTENSION_IDS", "allowedextensionid");
+    const token = getOrCreatePairingToken();
+
+    const blockedRes = await extensionSettingsGet(
+      new NextRequest("http://127.0.0.1:3000/api/extension/settings", {
+        method: "GET",
+        headers: {
+          host: "127.0.0.1:3000",
+          origin: "chrome-extension://unlistedextensionid",
+          Authorization: `Bearer ${token}`,
+        },
+      }),
+    );
+    expect(blockedRes.status).toBe(403);
+
+    const allowedRes = await extensionSettingsGet(
+      new NextRequest("http://127.0.0.1:3000/api/extension/settings", {
+        method: "GET",
+        headers: {
+          host: "127.0.0.1:3000",
+          origin: "chrome-extension://allowedextensionid",
+          Authorization: `Bearer ${token}`,
+        },
+      }),
+    );
+    expect(allowedRes.status).toBe(200);
+    expect(allowedRes.headers.get("access-control-allow-origin")).toBe(
+      "chrome-extension://allowedextensionid",
+    );
+
+    const noOriginRes = await extensionSettingsGet(
+      new NextRequest("http://127.0.0.1:3000/api/extension/settings", {
+        method: "GET",
+        headers: {
+          host: "127.0.0.1:3000",
+          Authorization: `Bearer ${token}`,
+        },
+      }),
+    );
+    expect(noOriginRes.status).toBe(200);
+    expect(noOriginRes.headers.get("access-control-allow-origin")).toBeNull();
+
+    const ipv6PairRes = await extensionPairGet(
+      new NextRequest("http://[::1]:3000/api/extension/pair", {
+        method: "GET",
+        headers: {
+          host: "[::1]:3000",
+        },
+      }),
+    );
+    expect(ipv6PairRes.status).toBe(200);
+    expect((await ipv6PairRes.json()).pairingToken).toBe(token);
   });
 });

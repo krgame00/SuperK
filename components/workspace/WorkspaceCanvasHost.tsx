@@ -16,7 +16,7 @@ import { TranscriptModal } from "@/components/editing/TranscriptModal";
 import { TextBlocksPanel } from "@/components/editing/TextBlocksPanel";
 import { GlossaryModal } from "@/components/editing/GlossaryModal";
 import { ImageLayerCanvas } from "@/components/editing/ImageLayerCanvas";
-import { loadImageLayersFromIndexedDB, readAllImageLayers, savePageImageLayers } from "@/lib/editing/imageLayerStore";
+import { loadImageLayersFromIndexedDB, normalizePageKey, readAllImageLayers, savePageImageLayers } from "@/lib/editing/imageLayerStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import { emitWorkspaceEvent, onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
 import { TextLayerCanvas } from "@/components/editing/TextLayerCanvas";
@@ -195,6 +195,7 @@ export function WorkspaceCanvasHost({
   }, [selectedBubbleBridge]);
 
   const activePageUrlKey = pages[currentPage]?.url ?? "page_0";
+  const activePageLayerKey = pages[currentPage]?.id || activePageUrlKey;
 
   const handleUpdatePageImageLayers = (pageKey: string, nextLayers: ImageLayer[]) => {
     setImageLayersByPage((prev) => {
@@ -204,7 +205,11 @@ export function WorkspaceCanvasHost({
     });
   };
   const textLayersManager = useTextLayers({ pageId: activePageUrlKey });
-  const currentPageImageLayers = imageLayersByPage[activePageUrlKey] ?? [];
+  const currentPageImageLayers =
+    imageLayersByPage[activePageLayerKey] ??
+    imageLayersByPage[normalizePageKey(activePageLayerKey)] ??
+    imageLayersByPage[activePageUrlKey] ??
+    [];
   const selectedImageLayer =
     currentPageImageLayers.find((l) => l.id === selectedImageLayerId) ?? null;
 
@@ -365,7 +370,7 @@ export function WorkspaceCanvasHost({
                     workspaceResourceManager.registerResource(pageId, "image-layer", blobUrl, file.size);
                     const newLayer: ImageLayer = {
                       id: `img_${Date.now()}`,
-                      pageId: activePage.url,
+                      pageId: activePageLayerKey,
                       src: blobUrl,
                       blob: file,
                       x: 120,
@@ -376,20 +381,20 @@ export function WorkspaceCanvasHost({
                       flipX: false,
                       flipY: false,
                     };
-                    const prevLayers = imageLayersByPage[activePage.url] ?? [];
+                    const prevLayers = currentPageImageLayers;
                     const nextLayers = [...prevLayers, newLayer];
-                    handleUpdatePageImageLayers(activePage.url, nextLayers);
+                    handleUpdatePageImageLayers(activePageLayerKey, nextLayers);
                     setSelectedImageLayerId(newLayer.id);
                     setSelectedBubbleBridge(null);
                     setSidePanel("inspector");
                     undoManager.push({
                       label: "เพิ่มรูปภาพ",
                       undo: () => {
-                        handleUpdatePageImageLayers(activePage.url, prevLayers);
+                        handleUpdatePageImageLayers(activePageLayerKey, prevLayers);
                         setSelectedImageLayerId(null);
                       },
                       redo: () => {
-                        handleUpdatePageImageLayers(activePage.url, nextLayers);
+                        handleUpdatePageImageLayers(activePageLayerKey, nextLayers);
                         setSelectedImageLayerId(newLayer.id);
                       },
                     });
@@ -426,32 +431,32 @@ export function WorkspaceCanvasHost({
                   const updated = currentPageImageLayers.map((layer) =>
                     layer.id === id ? { ...layer, ...updates } : layer
                   );
-                  handleUpdatePageImageLayers(activePageUrlKey, updated);
+                  handleUpdatePageImageLayers(activePageLayerKey, updated);
                   undoManager.push({
                     label: "ย้าย/ปรับขนาดรูปภาพ",
                     undo: () => {
-                      handleUpdatePageImageLayers(activePageUrlKey, prevLayers);
+                      handleUpdatePageImageLayers(activePageLayerKey, prevLayers);
                     },
                     redo: () => {
-                      handleUpdatePageImageLayers(activePageUrlKey, updated);
+                      handleUpdatePageImageLayers(activePageLayerKey, updated);
                     },
                   });
                 }}
                 onDelete={(id) => {
                   const prevLayers = currentPageImageLayers;
                   const updated = currentPageImageLayers.filter((layer) => layer.id !== id);
-                  handleUpdatePageImageLayers(activePageUrlKey, updated);
+                  handleUpdatePageImageLayers(activePageLayerKey, updated);
                   if (selectedImageLayerId === id) {
                     setSelectedImageLayerId(null);
                   }
                   undoManager.push({
                     label: "ลบรูปภาพ",
                     undo: () => {
-                      handleUpdatePageImageLayers(activePageUrlKey, prevLayers);
+                      handleUpdatePageImageLayers(activePageLayerKey, prevLayers);
                       setSelectedImageLayerId(id);
                     },
                     redo: () => {
-                      handleUpdatePageImageLayers(activePageUrlKey, updated);
+                      handleUpdatePageImageLayers(activePageLayerKey, updated);
                       setSelectedImageLayerId(null);
                     },
                   });

@@ -379,8 +379,8 @@ export function SettingsRemoteCleanerCard({
         </div>
 
         <div
-          role="status"
-          aria-live="polite"
+          role={probeState.kind !== "idle" ? "status" : undefined}
+          aria-live={probeState.kind !== "idle" ? "polite" : undefined}
           className="min-h-[1.25rem] text-[10px]"
         >
           {probeState.kind === "checking" && (

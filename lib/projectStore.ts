@@ -77,7 +77,14 @@ export const exportPortableProjectBundle = async (
     return null;
   }
 
-  const session = await loadProjectSession();
+  const session = await loadProjectSession(
+    typeof maxRawBytes === "number"
+      ? {}
+      : {
+          maxEagerTranslatedPages: Number.POSITIVE_INFINITY,
+          maxEagerTranslatedBytes: Number.POSITIVE_INFINITY,
+        },
+  );
   if (!session || session.pages.length === 0) return null;
 
   let accumulatedRawBytes = 0;
@@ -88,6 +95,7 @@ export const exportPortableProjectBundle = async (
 
   const portablePages: PortableProjectBundle["pages"] = [];
   const urlRemap = new Map<string, string>();
+  const durableUrlByPageId = new Map<string, string>();
 
   for (const page of session.pages) {
     let durableUrl = page.url;
@@ -101,6 +109,7 @@ export const exportPortableProjectBundle = async (
       if (exceedsBudget(Math.round(durableUrl.length * 0.75))) return null;
     }
     urlRemap.set(page.url, durableUrl);
+    if (page.id) durableUrlByPageId.set(page.id, durableUrl);
     portablePages.push({
       id: page.id,
       url: durableUrl,
@@ -151,7 +160,10 @@ export const exportPortableProjectBundle = async (
   try {
     const cleaningMetaMap = await loadCleaningResultsMetadata();
     for (const [pageUrl, metadata] of cleaningMetaMap.entries()) {
-      const mappedUrl = urlRemap.get(pageUrl) ?? pageUrl;
+      const mappedUrl =
+        urlRemap.get(pageUrl) ??
+        (metadata.pageId ? durableUrlByPageId.get(metadata.pageId) : undefined) ??
+        pageUrl;
       const assets = await loadCleaningResultAssets(metadata);
       const entry: PortableCleaningResultEntry = {
         metadata: { ...metadata, pageUrl: mappedUrl },

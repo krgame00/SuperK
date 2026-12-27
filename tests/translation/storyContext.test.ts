@@ -291,4 +291,22 @@ describe("storyContextStore (Track 2 — Phase 1)", () => {
     expect(composed).not.toContain("ถูกลบ");
     expect(composed).not.toContain("ซ่อนไว้");
   });
+
+  test("compacts >256-char data: URL page keys into deterministic data-page hashes", () => {
+    const longDataUrl = `data:image/png;base64,${"A".repeat(320)}`;
+    const next = upsertPageMemory(createDefaultStoryContextState(), {
+      pageIndex: 2,
+      pageKey: longDataUrl,
+      lines: [{ text: "สวัสดี" }],
+      updatedAt: 1234,
+    });
+    const keys = Object.keys(next.pages);
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatch(/^data-page:2:[0-9a-f]+$/);
+    expect(next.pages[keys[0]].pageKey).toBe(keys[0]);
+
+    const saved = saveStoryContextState(next);
+    expect(Object.keys(saved.pages)).toEqual(keys);
+    expect(Object.keys(loadStoryContextState().pages)).toEqual(keys);
+  });
 });

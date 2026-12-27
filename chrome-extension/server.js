@@ -38,7 +38,7 @@ globalThis.SuperKServer = {
 
   isPreviewModel(model) {
     const text = `${model?.id || ''} ${model?.displayName || ''} ${model?.description || ''}`.toLowerCase();
-    return /(?:preview|experimental|\bexp\b)/.test(text);
+    return /(?:preview|experimental|\bexp\b|\blatest\b)/.test(text);
   },
 
   async discoverGeminiRoutes(rawApiKeys, options = {}) {

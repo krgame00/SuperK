@@ -12,6 +12,7 @@ import {
   geminiRoutingHttpStatus,
 } from "@/lib/server/geminiTranslationRouter";
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
+import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { getSyncedExtensionSettings } from "@/src/app/api/extension/settings/handler";
 import type {
@@ -189,21 +190,42 @@ export async function POST(req: Request): Promise<Response> {
     if (
       !isRecord(body) ||
       typeof body.imageBase64 !== "string" ||
-      body.imageBase64.trim().length < 16
+      body.imageBase64.trim().length < 16 ||
+      (body.apiKey !== undefined && typeof body.apiKey !== "string")
     ) {
       return NextResponse.json(
-        { error: "Missing region comparison image", code: "INVALID_REQUEST" },
+        { error: "Missing region comparison image or invalid payload", code: "INVALID_REQUEST" },
         { status: 400 },
       );
     }
 
     const payloadReq = body as unknown as MaskReviewRequest;
+    const syncedSettings = getSyncedExtensionSettings();
+    const rawModelPref =
+      payloadReq.modelPreference !== undefined
+        ? payloadReq.modelPreference
+        : syncedSettings.modelPreference || "auto";
+    const parsedPref = parseModelPreference(rawModelPref);
+    if (!parsedPref) {
+      return NextResponse.json(
+        { error: "Invalid model preference", code: "INVALID_REQUEST" },
+        { status: 400 },
+      );
+    }
+    if (parsedPref.engine === "local") {
+      return NextResponse.json(
+        { error: "AI Mask Review รองรับเฉพาะโมเดล Gemini", code: "UNSUPPORTED_ENGINE" },
+        { status: 400 },
+      );
+    }
+    const resolvedModelPref =
+      parsedPref.engine === "gemini" ? parsedPref.model : "auto";
+
     const mimeType =
       typeof payloadReq.mimeType === "string" && payloadReq.mimeType.startsWith("image/")
         ? payloadReq.mimeType
         : "image/png";
 
-    const syncedSettings = getSyncedExtensionSettings();
     const effectiveApiKey =
       payloadReq.apiKey && payloadReq.apiKey.trim().length > 0
         ? payloadReq.apiKey.trim()
@@ -292,9 +314,8 @@ export async function POST(req: Request): Promise<Response> {
 
         const useFixedRouter = process.env.SUPERK_GEMINI_IMAGE_ROUTER !== "dynamic";
         if (useFixedRouter && keyPool.length > 0) {
-          const pref = payloadReq.modelPreference || syncedSettings.modelPreference;
           const models =
-            pref && pref !== "auto" ? [pref] : [...FIXED_IMAGE_MODELS];
+            resolvedModelPref !== "auto" ? [resolvedModelPref] : [...FIXED_IMAGE_MODELS];
           const res = await requestGemini<GeminiData>({
             apiKeys: keyPool,
             models,
@@ -311,8 +332,7 @@ export async function POST(req: Request): Promise<Response> {
           workflow: "image",
           userApiKeyRaw: effectiveApiKey,
           serverApiKeyRaw: process.env.GEMINI_API_KEY,
-          modelPreference:
-            payloadReq.modelPreference || syncedSettings.modelPreference || "auto",
+          modelPreference: resolvedModelPref,
           allowPreview:
             payloadReq.allowPreview ?? syncedSettings.allowPreviewModels === true,
           signal,

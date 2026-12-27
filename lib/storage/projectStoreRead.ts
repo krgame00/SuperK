@@ -47,6 +47,11 @@ export const LARGE_SESSION_SOURCE_BYTES_THRESHOLD = 8 * 1024 * 1024;
 export const MAX_EAGER_TRANSLATED_PAGES = 12;
 export const MAX_EAGER_TRANSLATED_BYTES = 32 * 1024 * 1024;
 
+export interface LoadProjectSessionOptions {
+  maxEagerTranslatedPages?: number;
+  maxEagerTranslatedBytes?: number;
+}
+
 function assetToBlob(asset: StoredAsset | StoredSourceAsset): Blob | undefined {
   if ("bytes" in asset && asset.bytes) {
     const view = asset.bytes;
@@ -66,7 +71,11 @@ function assetToBlob(asset: StoredAsset | StoredSourceAsset): Blob | undefined {
   return undefined;
 }
 
-export const loadProjectSession = async (): Promise<LoadedProjectSession | null> => {
+export const loadProjectSession = async (
+  options: LoadProjectSessionOptions = {},
+): Promise<LoadedProjectSession | null> => {
+  const maxTranslatedPages = options.maxEagerTranslatedPages ?? MAX_EAGER_TRANSLATED_PAGES;
+  const maxTranslatedBytes = options.maxEagerTranslatedBytes ?? MAX_EAGER_TRANSLATED_BYTES;
   let db: IDBDatabase | undefined;
   try {
     db = await openDB();
@@ -122,7 +131,7 @@ export const loadProjectSession = async (): Promise<LoadedProjectSession | null>
     // to the event loop, which can close an otherwise idle transaction.
     let eagerTranslatedBytes = 0;
     for (const [pageUrl, assetId] of orderedTranslatedIds) {
-      if (rawAssets.length >= MAX_EAGER_TRANSLATED_PAGES) break;
+      if (rawAssets.length >= maxTranslatedPages) break;
       const asset = await requestResult<StoredAsset | StoredSourceAsset | undefined>(
         assetStore.get(assetId),
       );
@@ -130,7 +139,7 @@ export const loadProjectSession = async (): Promise<LoadedProjectSession | null>
       if (!blob) continue;
       if (
         rawAssets.length > 0 &&
-        eagerTranslatedBytes + blob.size > MAX_EAGER_TRANSLATED_BYTES
+        eagerTranslatedBytes + blob.size > maxTranslatedBytes
       ) {
         continue;
       }

@@ -50,6 +50,7 @@ export async function exportLayeredPack({
   try {
     setTranslationResult("⏳ กำลังสร้างแพ็กเกจแยกเลเยอร์ (Photoshop / Photopea Pack)...");
     const layeredZip = new JSZip();
+    const failedAssetPages = new Set<number>();
     let layeredCount = 0;
     for (let i = 0; i < activePages.length; i++) {
       const p = activePages[i];
@@ -63,13 +64,17 @@ export async function exportLayeredPack({
       try {
         const origBlob = await exportImageBlob(p.url);
         folder.file(origName, origBlob);
-      } catch {}
+      } catch {
+        failedAssetPages.add(i + 1);
+      }
       const cleanUrl = cleaningResultsByPage.get(p.url)?.cleanUrl;
       if (cleanUrl) {
         try {
           const cleanBlob = await exportImageBlob(cleanUrl);
           folder.file(cleanName, cleanBlob);
-        } catch {}
+        } catch {
+          failedAssetPages.add(i + 1);
+        }
       }
       const bubbles = getPageBubbles(p.url);
       folder.file(
@@ -86,8 +91,15 @@ export async function exportLayeredPack({
     }
     const content = await layeredZip.generateAsync({ type: "blob", compression: "STORE" });
     await saveBlob(content, "SuperK_Layered_Photoshop_Pack.zip", destDir);
-    setTranslationResult(`✅ ดาวน์โหลดแพ็กเกจแยกเลเยอร์สำเร็จ! (${layeredCount} หน้า)${excludedNote}`);
-    setTimeout(() => setTranslationResult(null), 3000);
+    if (failedAssetPages.size > 0) {
+      const failedList = [...failedAssetPages].sort((a, b) => a - b).join(", ");
+      setTranslationResult(
+        `⚠️ สร้างแพ็กเกจแยกเลเยอร์แล้ว (${layeredCount} หน้า) แต่โหลดไฟล์ภาพไม่สำเร็จบางหน้า: ${failedList}${excludedNote}`,
+      );
+    } else {
+      setTranslationResult(`✅ ดาวน์โหลดแพ็กเกจแยกเลเยอร์สำเร็จ! (${layeredCount} หน้า)${excludedNote}`);
+    }
+    setTimeout(() => setTranslationResult(null), failedAssetPages.size > 0 ? 5000 : 3000);
   } catch (err) {
     console.error("Failed to export layered pack", err);
     setTranslationResult("❌ เกิดข้อผิดพลาดในการสร้างแพ็กเกจแยกเลเยอร์");

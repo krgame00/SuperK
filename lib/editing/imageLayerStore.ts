@@ -162,6 +162,7 @@ export function savePageImageLayers(pageKey: string, layers: ImageLayer[]): void
       // Save metadata to localStorage without attempting to serialize native Blob handles
       const metadataOnly: Record<string, Array<Omit<ImageLayer, "blob">>> = {};
       for (const [pk, list] of Object.entries(all)) {
+        if (pk.startsWith("data:") && pk.length > 256) continue;
         metadataOnly[pk] = list.map(({ blob, ...rest }) => {
           void blob;
           return rest;

@@ -14,6 +14,11 @@ export interface UseTranslationProps {
   /** Origin URLs matching `pages` order, persisted with saved sessions. */
   pageOriginUrls?: (string | undefined)[];
   pageReaderImageUrls?: (string | undefined)[];
+  pageDuplicateMeta?: ReadonlyArray<{
+    imageHash?: string;
+    duplicatePolicy?: "shared" | "independent";
+    duplicateOfPageId?: string;
+  }>;
   viewMode: "single" | "scroll";
   preparePageForTranslation: (
     pageUrl: string,

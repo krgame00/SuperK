@@ -23,8 +23,16 @@ export async function POST(req: Request) {
     );
   }
 
-  const apiKey = body.apiKey?.trim();
-  if (!apiKey) {
+  const rawApiKey = typeof body.apiKey === "string" ? body.apiKey : "";
+  const apiKeys = Array.from(
+    new Set(
+      rawApiKey
+        .split(/[\s,;]+/)
+        .map((key) => key.trim())
+        .filter(Boolean),
+    ),
+  );
+  if (apiKeys.length === 0) {
     return NextResponse.json(
       { valid: false, message: "กรุณากรอก Gemini API Key" },
       { status: 400 },
@@ -33,7 +41,7 @@ export async function POST(req: Request) {
 
   try {
     await requestGemini({
-      apiKeys: [apiKey],
+      apiKeys,
       models: [...new Set(["gemini-3.8-flash", ...FIXED_IMAGE_MODELS])],
       payload: {
         contents: [{ parts: [{ text: "Reply only with OK." }] }],

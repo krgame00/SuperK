@@ -1,9 +1,12 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import type { LogCategory, LogEntry, LogLevel, LogSource } from "./types";
 import { redactLogText, safeSerializeLogValue } from "./sanitize";
 
-const LOGS_DIR = path.resolve(process.cwd(), "logs");
+const LOGS_DIR = process.env.VITEST_WORKER_ID
+  ? path.join(os.tmpdir(), "superk-vitest-logs")
+  : path.resolve(process.cwd(), "logs");
 const LOG_FILE = path.join(
   LOGS_DIR,
   process.env.VITEST_WORKER_ID

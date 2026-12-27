@@ -1,3 +1,5 @@
+import { isTauriDesktop, restartDesktopOcrService } from "@/lib/desktop/tauriBridge";
+
 export type CleanerRecoveryPhase =
   | "checking"
   | "restarting"
@@ -41,6 +43,26 @@ export async function recoverDesktopCleaner(
   onStatus?: (status: CleanerRecoveryPhase, message?: string) => void,
 ): Promise<CleanerRecoveryResult> {
   if (typeof window === "undefined" || !window.superkDesktop?.recoverCleaner) {
+    if (typeof window !== "undefined" && isTauriDesktop()) {
+      onStatus?.("restarting", "กำลังเริ่ม Cleaner service ใหม่...");
+      const outcome = await restartDesktopOcrService();
+      if (outcome.ok) {
+        const result: CleanerRecoveryResult = {
+          status: "recovered",
+          restarted: true,
+          message: outcome.message,
+        };
+        onStatus?.("recovered", result.message);
+        return result;
+      }
+      const result: CleanerRecoveryResult = {
+        status: "failed",
+        restarted: false,
+        message: outcome.message || "เริ่ม Cleaner service ใหม่ไม่สำเร็จ",
+      };
+      onStatus?.("failed", result.message);
+      return result;
+    }
     const result: CleanerRecoveryResult = {
       status: "failed",
       restarted: false,

@@ -33,6 +33,11 @@ fn desktop_status(services: tauri::State<'_, ServiceManager>) -> DesktopServiceS
     services.status()
 }
 
+#[tauri::command]
+fn desktop_restart_ocr(services: tauri::State<'_, ServiceManager>) -> Result<(), String> {
+    services.restart_ocr()
+}
+
 fn focus_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
@@ -110,6 +115,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             desktop_ping,
             desktop_status,
+            desktop_restart_ocr,
             filesystem::pick_export_directory,
             filesystem::open_folder_in_explorer,
             filesystem::save_export_file,

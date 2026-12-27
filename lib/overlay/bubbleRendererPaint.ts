@@ -90,10 +90,11 @@ export function paintBubbleCanvas(opts: PaintBubbleCanvasOptions): PaintBubbleCa
         fontSize * resolvedStyle.outlineWidthRatio,
       )
     : 0;
-  ctx.lineWidth =
+  const effectiveLineWidth =
     typeof customStrokeWidth === "number"
       ? customStrokeWidth
       : baseOutlineWidth;
+  ctx.lineWidth = effectiveLineWidth;
 
   let fillPaint: string | CanvasGradient = textColor;
   const gradient = resolvedStyle.fillGradient;
@@ -170,9 +171,7 @@ export function paintBubbleCanvas(opts: PaintBubbleCanvasOptions): PaintBubbleCa
     ctx.lineCap = "round";
     ctx.miterLimit = 2;
     ctx.strokeStyle = outlineColor;
-    ctx.lineWidth = resolvedStyle.hasOutline
-      ? Math.max(resolvedStyle.outlineWidthRatio >= 0.18 ? 3.2 : 1, fontSize * resolvedStyle.outlineWidthRatio)
-      : 0;
+    ctx.lineWidth = effectiveLineWidth;
     if (visualEffect) {
       ctx.shadowColor = canvasShadowColor(visualEffect.color, visualEffect.opacity);
       ctx.shadowBlur = Math.max(0, fontSize * visualEffect.blurRatio);

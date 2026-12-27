@@ -251,13 +251,23 @@ export function SystemLogsModal({
 
   const handleClearAll = async () => {
     clearLogs();
-    try {
-      await fetch("/api/system/logs", { method: "DELETE" });
-    } catch {}
     setLogs([]);
-    void import("react-hot-toast").then((m) =>
-      m.default("ล้างประวัติบันทึกข้อผิดพลาดเรียบร้อยแล้ว", { duration: 2500 })
-    );
+    let serverCleared = false;
+    try {
+      const res = await fetch("/api/system/logs", { method: "DELETE" });
+      serverCleared = res.ok;
+    } catch {
+      serverCleared = false;
+    }
+    void import("react-hot-toast").then((m) => {
+      if (serverCleared) {
+        m.default("ล้างประวัติบันทึกข้อผิดพลาดเรียบร้อยแล้ว", { duration: 2500 });
+      } else {
+        m.default.error("ล้างบันทึกในเบราว์เซอร์แล้ว แต่ไม่สามารถล้างบันทึกบนเซิร์ฟเวอร์ได้", {
+          duration: 3500,
+        });
+      }
+    });
   };
 
   useDismissable(isOpen, onClose);

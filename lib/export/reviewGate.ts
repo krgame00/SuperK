@@ -135,8 +135,9 @@ export function getPageOutputBlockers(
 ): PageOutputBlockers {
   const identity = typeof targetIdentity === "string" ? undefined : targetIdentity;
   const targetId = identity?.targetId;
+  // Do not trim: control-only lettering (e.g. "\u000b") must remain visible to the script gate (G04).
   const active = (bubbles ?? []).filter(
-    (bubble) => !bubble.deleted && (bubble.t || bubble.translated || "").length > 0,
+    (bubble) => !bubble.deleted && (bubble.t || bubble.translated || bubble.translated_text || "").length > 0,
   );
   const backgroundState = backgroundInspection ? backgroundEligibilityState(backgroundInspection) : undefined;
   const blockers: PageOutputBlockers = {
@@ -151,7 +152,7 @@ export function getPageOutputBlockers(
     targetIdentity: identity,
     points: active.map((bubble, pointIndex) => ({
       id: String(pointIndex),
-      text: bubble.t || bubble.translated || "",
+      text: bubble.t || bubble.translated || bubble.translated_text || "",
       sourceText: typeof bubble.original_text === "string" ? bubble.original_text : undefined,
     })),
     // Contextual review is enforced per point below; background evidence is

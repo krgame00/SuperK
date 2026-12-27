@@ -11,6 +11,7 @@ import {
   saveDesktopExportFile,
   setStoredGeminiApiKey,
 } from "@/lib/desktop/tauriBridge";
+import { recoverDesktopCleaner, type CleanerRecoveryPhase } from "@/lib/desktopBridge";
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -171,5 +172,33 @@ describe("tauriBridge", () => {
         buffer: new Uint8Array([1]).buffer,
       }),
     ).rejects.toThrow(/not available/i);
+  });
+
+  test("recoverDesktopCleaner invokes desktop_restart_ocr in Tauri runtime and reports success or error", async () => {
+    const phases: CleanerRecoveryPhase[] = [];
+    const invokeOk = vi.fn(async (cmd: string) => {
+      if (cmd === "desktop_restart_ocr") return undefined;
+      throw new Error(`Unexpected command: ${cmd}`);
+    });
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke: invokeOk } };
+
+    const okResult = await recoverDesktopCleaner((phase) => phases.push(phase));
+    expect(invokeOk).toHaveBeenCalledWith("desktop_restart_ocr");
+    expect(okResult).toEqual({ status: "recovered", restarted: true, message: undefined });
+    expect(phases).toEqual(["restarting", "recovered"]);
+
+    const errPhases: CleanerRecoveryPhase[] = [];
+    const invokeFail = vi.fn(async () => {
+      throw new Error("OCR port busy");
+    });
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke: invokeFail } };
+
+    const failResult = await recoverDesktopCleaner((phase) => errPhases.push(phase));
+    expect(failResult).toEqual({
+      status: "failed",
+      restarted: false,
+      message: "OCR port busy",
+    });
+    expect(errPhases).toEqual(["restarting", "failed"]);
   });
 });

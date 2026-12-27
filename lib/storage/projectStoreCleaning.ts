@@ -99,37 +99,43 @@ export const saveCleaningAssets = async (
     const assetKey = pageId || encodeURIComponent(pageUrl);
     const entriesToWrite: StoredAsset[] = [];
     const now = Date.now();
+    const pendingResult: {
+      cleanAssetId?: string;
+      maskAssetId?: string;
+      reviewMaskAssetId?: string;
+      protectedMaskAssetId?: string;
+    } = {};
     if (assets.cleanBlob && assets.cleanBlob.size > 0) {
-      result.cleanAssetId = `clean_${assetKey}`;
+      pendingResult.cleanAssetId = `clean_${assetKey}`;
       entriesToWrite.push({
-        id: result.cleanAssetId,
+        id: pendingResult.cleanAssetId,
         mimeType: assets.cleanBlob.type || "image/png",
         blob: assets.cleanBlob,
         createdAt: now,
       });
     }
     if (assets.maskBlob && assets.maskBlob.size > 0) {
-      result.maskAssetId = `mask_${assetKey}`;
+      pendingResult.maskAssetId = `mask_${assetKey}`;
       entriesToWrite.push({
-        id: result.maskAssetId,
+        id: pendingResult.maskAssetId,
         mimeType: assets.maskBlob.type || "image/png",
         blob: assets.maskBlob,
         createdAt: now,
       });
     }
     if (assets.reviewMaskBlob && assets.reviewMaskBlob.size > 0) {
-      result.reviewMaskAssetId = `review_mask_${assetKey}`;
+      pendingResult.reviewMaskAssetId = `review_mask_${assetKey}`;
       entriesToWrite.push({
-        id: result.reviewMaskAssetId,
+        id: pendingResult.reviewMaskAssetId,
         mimeType: assets.reviewMaskBlob.type || "image/png",
         blob: assets.reviewMaskBlob,
         createdAt: now,
       });
     }
     if (assets.protectedMaskBlob && assets.protectedMaskBlob.size > 0) {
-      result.protectedMaskAssetId = `protected_mask_${assetKey}`;
+      pendingResult.protectedMaskAssetId = `protected_mask_${assetKey}`;
       entriesToWrite.push({
-        id: result.protectedMaskAssetId,
+        id: pendingResult.protectedMaskAssetId,
         mimeType: assets.protectedMaskBlob.type || "image/png",
         blob: assets.protectedMaskBlob,
         createdAt: now,
@@ -145,6 +151,7 @@ export const saveCleaningAssets = async (
       }
       await done;
     }
+    Object.assign(result, pendingResult);
   } catch (err) {
     console.warn("Failed to save cleaning assets to IndexedDB", err);
   } finally {

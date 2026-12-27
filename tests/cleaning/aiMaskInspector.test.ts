@@ -561,4 +561,63 @@ describe("POST /api/mask-review route", () => {
     expect(spliced.data[globalIdx20]).toBe(100);
     expect(spliced.data[globalIdx20 + 3]).toBe(150);
   });
+
+  test("parses canonical object modelPreference and rejects non-string apiKey or local engine", async () => {
+    const fakeBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const badKeyRes = await maskReviewPost(
+      new Request("http://127.0.0.1:3000/api/mask-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64: fakeBase64, apiKey: 12345 }),
+      }),
+    );
+    expect(badKeyRes.status).toBe(400);
+
+    const localRes = await maskReviewPost(
+      new Request("http://127.0.0.1:3000/api/mask-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: fakeBase64,
+          modelPreference: { engine: "local", baseUrl: "http://127.0.0.1:11434", model: "qwen2.5vl:7b" },
+        }),
+      }),
+    );
+    expect(localRes.status).toBe(400);
+    expect((await localRes.json()).code).toBe("UNSUPPORTED_ENGINE");
+
+    requestGeminiMock.mockResolvedValueOnce({
+      data: {
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({ verdict: "good", summary: "ok", addBoxes: [], protectBoxes: [] }),
+                },
+              ],
+            },
+          },
+        ],
+      },
+      keyIndex: 0,
+      model: "gemini-2.5-flash",
+      meta: { provider: "gemini", model: "gemini-2.5-flash", attemptCount: 1, elapsedMs: 5, fallbackCount: 0 },
+    } as never);
+
+    const okRes = await maskReviewPost(
+      new Request("http://127.0.0.1:3000/api/mask-review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: fakeBase64,
+          modelPreference: { engine: "gemini", model: "gemini-2.5-flash" },
+        }),
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    expect(requestGeminiMock).toHaveBeenCalledWith(
+      expect.objectContaining({ models: ["gemini-2.5-flash"] }),
+    );
+  });
 });

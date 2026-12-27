@@ -260,4 +260,51 @@ describe("secret redaction on upstream 401 and transport errors", () => {
     expect(bodyText).not.toContain(SENTINEL_KEY);
     expect(bodyText).toContain("[REDACTED]");
   });
+
+  it("does not forward top-level Gemini apiKey to local endpoints when modelPreference.apiKey is empty", async () => {
+    const seenAuthHeaders: Array<string | null> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      seenAuthHeaders.push(new Headers(init?.headers).get("authorization"));
+      return Response.json({ choices: [{ message: { content: '{"bubbles":[],"summary":"ok"}' } }] });
+    });
+
+    await translateTextRoute(
+      new Request(LOCALHOST_API("/api/translate-text"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          bubbles: [{ t: "hello", box: [0, 0, 100, 100] }],
+          targetLang: "Thai",
+          apiKey: SENTINEL_KEY,
+          modelPreference: {
+            engine: "local",
+            baseUrl: LOCAL_BASE_URL,
+            model: "qwen3-vl:8b",
+          },
+        }),
+      }),
+    );
+
+    await storySummaryRoute(
+      new Request(LOCALHOST_API("/api/story-summary"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          lines: ["สวัสดี"],
+          targetLang: "Thai",
+          apiKey: SENTINEL_KEY,
+          modelPreference: {
+            engine: "local",
+            baseUrl: LOCAL_BASE_URL,
+            model: "qwen3-vl:8b",
+          },
+        }),
+      }),
+    );
+
+    expect(seenAuthHeaders).toHaveLength(2);
+    for (const authHeader of seenAuthHeaders) {
+      expect(authHeader ?? "").not.toContain(SENTINEL_KEY);
+    }
+  });
 });

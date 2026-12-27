@@ -403,7 +403,14 @@ export async function validateLocalBaseUrl(
   }
 
   for (const ip of resolvedIps) {
-    if (isLoopbackIp(ip) || isBlockedNonLoopbackIp(ip)) {
+    if (isCloudMetadataIp(ip)) {
+      return {
+        ok: false,
+        code: "BLOCKED_IP",
+        error: `Hostname "${hostname}" resolved to a blocked link-local/metadata IP address.`,
+      };
+    }
+    if (!isExplicitlyAllowed && (isLoopbackIp(ip) || isBlockedNonLoopbackIp(ip))) {
       return {
         ok: false,
         code: "BLOCKED_IP",

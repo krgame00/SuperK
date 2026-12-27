@@ -66,14 +66,21 @@ async function getStoredDirectoryHandle(): Promise<DirectoryHandleLike | null> {
       request.onsuccess = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.close();
           resolve(null);
           return;
         }
         const tx = db.transaction(IDB_STORE, "readonly");
         const store = tx.objectStore(IDB_STORE);
         const getReq = store.get(IDB_KEY);
-        getReq.onsuccess = () => resolve(getReq.result || null);
-        getReq.onerror = () => resolve(null);
+        getReq.onsuccess = () => {
+          db.close();
+          resolve(getReq.result || null);
+        };
+        getReq.onerror = () => {
+          db.close();
+          resolve(null);
+        };
       };
       request.onerror = () => resolve(null);
     } catch {
@@ -93,6 +100,7 @@ async function storeDirectoryHandle(handle: DirectoryHandleLike | null): Promise
       request.onsuccess = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.close();
           resolve();
           return;
         }
@@ -107,8 +115,18 @@ async function storeDirectoryHandle(handle: DirectoryHandleLike | null): Promise
         } catch {
           // If handle cannot be cloned into IndexedDB (e.g. some mocks), ignore gracefully.
         }
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve();
+        };
+        tx.onabort = () => {
+          db.close();
+          resolve();
+        };
       };
       request.onerror = () => resolve();
     } catch {

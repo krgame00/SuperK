@@ -325,4 +325,48 @@ describe("extractGlyphInk", () => {
     expect(kept[1]).toBe(".".repeat(40));
     expect(kept[14]).toBe(".".repeat(40));
   });
+
+  it("createInkMaskBlob returns an empty black mask without calling fillRect a second time for zero-width rects", async () => {
+    const fillRectCalls: Array<[number, number, number, number]> = [];
+    const fillStyles: string[] = [];
+    const getContextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation(function (this: HTMLCanvasElement, contextId: string) {
+        if (contextId === "2d") {
+          let currentStyle = "#000000";
+          return {
+            get fillStyle() {
+              return currentStyle;
+            },
+            set fillStyle(val: string) {
+              currentStyle = val;
+            },
+            fillRect: vi.fn((x: number, y: number, w: number, h: number) => {
+              fillStyles.push(currentStyle);
+              fillRectCalls.push([x, y, w, h]);
+            }),
+          } as unknown as CanvasRenderingContext2D;
+        }
+        return null;
+      });
+    const toBlobSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "toBlob")
+      .mockImplementation(function (this: HTMLCanvasElement, callback: BlobCallback) {
+        callback(new Blob(["empty-ink-mask"], { type: "image/png" }));
+      });
+    try {
+      const blob = await createInkMaskBlob("https://example.test/page.png", 200, 300, {
+        x: 10,
+        y: 20,
+        width: 0,
+        height: 40,
+      });
+      expect(blob.type).toBe("image/png");
+      expect(fillRectCalls).toEqual([[0, 0, 200, 300]]);
+      expect(fillStyles).toEqual(["#000000"]);
+    } finally {
+      getContextSpy.mockRestore();
+      toBlobSpy.mockRestore();
+    }
+  });
 });

@@ -9,8 +9,13 @@ import {
   throwIfRequestAborted,
   upstreamError,
   upstreamMessage,
+  waitForGeminiRetry,
   type OpenAICompatibleResult,
 } from "@/lib/server/geminiRetryPolicy";
+
+function redactKey(message: string, apiKey: string): string {
+  return apiKey ? message.replaceAll(apiKey, "[REDACTED]") : message;
+}
 
 export interface OpenAICompatibleOptions {
   baseUrl: string;
@@ -130,7 +135,7 @@ export async function requestOpenAICompatible<T = unknown>(
         );
       } else {
         firstHttpError ??= new GeminiRequestError(
-          errorMessage(fetchOrBodyErr) || "OpenAI-compatible network transport error",
+          redactKey(errorMessage(fetchOrBodyErr) || "OpenAI-compatible network transport error", apiKey),
           "GEMINI_UPSTREAM",
           502,
           true,
@@ -162,7 +167,7 @@ export async function requestOpenAICompatible<T = unknown>(
     }
 
     const error = upstreamError(
-      upstreamMessage(data, response.status),
+      redactKey(upstreamMessage(data, response.status), apiKey),
       response.status,
       retryAfterMsFromHeaders(response.headers, now()),
     );
@@ -176,7 +181,7 @@ export async function requestOpenAICompatible<T = unknown>(
           response.status === 429
             ? Math.min(2000 * Math.pow(2, retryAttempt - 1), 8000)
             : 1000 * retryAttempt;
-        await sleep(delayMs);
+        await waitForGeminiRetry(sleep, delayMs, totalBudgetMs - (now() - startedAt), signal);
         continue;
       }
     }

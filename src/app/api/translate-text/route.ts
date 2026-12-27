@@ -107,7 +107,7 @@ export async function POST(req: Request) {
         targetLang,
         promptText,
         preference: parsedPreference,
-        apiKey: parsedPreference.apiKey || (typeof apiKey === "string" ? apiKey.trim() : ""),
+        apiKey: parsedPreference.apiKey?.trim() || "",
         signal: req.signal,
       });
     }

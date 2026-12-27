@@ -28,6 +28,11 @@ export interface UseTranslationSessionPersistenceOptions {
   pageExportSources?: PageExportSource[];
   pageOriginUrls?: (string | undefined)[];
   pageReaderImageUrls?: (string | undefined)[];
+  pageDuplicateMeta?: ReadonlyArray<{
+    imageHash?: string;
+    duplicatePolicy?: "shared" | "independent";
+    duplicateOfPageId?: string;
+  }>;
   activeBubbles: TranslatedBubble[];
   setActiveBubbles: Dispatch<SetStateAction<TranslatedBubble[]>>;
   cacheRevision: number;
@@ -54,6 +59,7 @@ export function useTranslationSessionPersistence({
   pageExportSources,
   pageOriginUrls,
   pageReaderImageUrls,
+  pageDuplicateMeta,
   activeBubbles,
   setActiveBubbles,
   cacheRevision,
@@ -98,6 +104,9 @@ export function useTranslationSessionPersistence({
   const sourceSelectionKey = JSON.stringify(pageExportSources);
   const pageExportSourcesRef = useRef(pageExportSources);
   pageExportSourcesRef.current = pageExportSources;
+  const duplicateMetaKey = JSON.stringify(pageDuplicateMeta);
+  const pageDuplicateMetaRef = useRef(pageDuplicateMeta);
+  pageDuplicateMetaRef.current = pageDuplicateMeta;
   const pageNamesRef = useRef(pageNames);
   useEffect(() => {
     pageNamesRef.current = pageNames;
@@ -174,6 +183,9 @@ export function useTranslationSessionPersistence({
               readerImageUrl: pageReaderImageUrlsRef.current?.[i],
               sourceFingerprint: getPageSourceRevision(p),
               exportSource: pageExportSourcesRef.current?.[i],
+              imageHash: pageDuplicateMetaRef.current?.[i]?.imageHash,
+              duplicatePolicy: pageDuplicateMetaRef.current?.[i]?.duplicatePolicy,
+              duplicateOfPageId: pageDuplicateMetaRef.current?.[i]?.duplicateOfPageId,
             }),
           ),
           currentPage: currentPageRef.current,
@@ -257,7 +269,7 @@ export function useTranslationSessionPersistence({
       return;
     }
 
-    const contentSignature = `${pages.length}|${cacheRevision}|${sourceSelectionKey}`;
+    const contentSignature = `${pages.length}|${cacheRevision}|${sourceSelectionKey}|${duplicateMetaKey}`;
     const pageChanged = prevCurrentPageRef.current !== currentPage;
     const contentChanged =
       initialSavePendingRef.current ||
@@ -291,7 +303,7 @@ export function useTranslationSessionPersistence({
         debounceTimerRef.current = null;
       }
     };
-  }, [pages.length, currentPage, activeBubbles, cacheRevision, sourceSelectionKey, performSave]);
+  }, [pages.length, currentPage, activeBubbles, cacheRevision, sourceSelectionKey, duplicateMetaKey, performSave]);
 
   // Warn before closing/reloading while autosave is pending, in-flight, or failed,
   // and flush pending debounced saves via the single performSave writer on hide.
@@ -397,7 +409,9 @@ export function useTranslationSessionPersistence({
       TRANSLATED_IMAGE_CACHE_LIMIT,
       (pageUrl) => pageUrl === activePageRef.current,
     );
-    for (const [pageUrl, dataUrl] of saved.translatedImageCache) {
+    // saved.translatedImageCache is ordered closest-to-currentPage first; insert in
+    // reverse so currentPage and its immediate neighbors retain highest LRU recency.
+    for (const [pageUrl, dataUrl] of [...saved.translatedImageCache.entries()].reverse()) {
       restoredImages.set(pageUrl, dataUrl);
     }
     translatedImageCacheRef.current = restoredImages;

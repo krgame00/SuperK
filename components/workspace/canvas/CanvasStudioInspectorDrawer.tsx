@@ -9,6 +9,7 @@ import { ColorMatchStatus } from "@/components/colorMatching/ColorMatchStatus";
 import type { ImageLayer, TextLayer, WarpEffect } from "@/lib/editing/commands";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 import { undoManager } from "@/lib/undoManager";
+import { normalizePageKey } from "@/lib/editing/imageLayerStore";
 import type { WorkspaceExportPage } from "@/hooks/useExportOrchestrator";
 import type { WorkspaceCanvasHostProps } from "./types";
 
@@ -251,34 +252,44 @@ export function CanvasStudioInspectorDrawer({
               layer={selectedImageLayer}
               onClose={() => setIsInspectorExpanded(false)}
               onChange={(updates) => {
-                const prevLayers = imageLayersByPage[activePage.url] ?? [];
+                const pageLayerKey = activePage.id || activePage.url;
+                const prevLayers =
+                  imageLayersByPage[pageLayerKey] ??
+                  imageLayersByPage[normalizePageKey(pageLayerKey)] ??
+                  imageLayersByPage[activePage.url] ??
+                  [];
                 const updated = prevLayers.map((item) =>
                   item.id === selectedImageLayer.id ? { ...item, ...updates } : item,
                 );
-                handleUpdatePageImageLayers(activePage.url, updated);
+                handleUpdatePageImageLayers(pageLayerKey, updated);
                 undoManager.push({
                   label: "ปรับแต่งรูปภาพ",
                   undo: () => {
-                    handleUpdatePageImageLayers(activePage.url, prevLayers);
+                    handleUpdatePageImageLayers(pageLayerKey, prevLayers);
                   },
                   redo: () => {
-                    handleUpdatePageImageLayers(activePage.url, updated);
+                    handleUpdatePageImageLayers(pageLayerKey, updated);
                   },
                 });
               }}
               onDelete={(id) => {
-                const prevLayers = imageLayersByPage[activePage.url] ?? [];
+                const pageLayerKey = activePage.id || activePage.url;
+                const prevLayers =
+                  imageLayersByPage[pageLayerKey] ??
+                  imageLayersByPage[normalizePageKey(pageLayerKey)] ??
+                  imageLayersByPage[activePage.url] ??
+                  [];
                 const updated = prevLayers.filter((item) => item.id !== id);
-                handleUpdatePageImageLayers(activePage.url, updated);
+                handleUpdatePageImageLayers(pageLayerKey, updated);
                 setSelectedImageLayerId(null);
                 undoManager.push({
                   label: "ลบรูปภาพ",
                   undo: () => {
-                    handleUpdatePageImageLayers(activePage.url, prevLayers);
+                    handleUpdatePageImageLayers(pageLayerKey, prevLayers);
                     setSelectedImageLayerId(id);
                   },
                   redo: () => {
-                    handleUpdatePageImageLayers(activePage.url, updated);
+                    handleUpdatePageImageLayers(pageLayerKey, updated);
                     setSelectedImageLayerId(null);
                   },
                 });

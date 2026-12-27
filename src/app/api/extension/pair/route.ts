@@ -13,7 +13,12 @@ function isLoopbackHostname(hostname: string): boolean {
 function isAuthorizedPairingOrigin(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host") || "";
-  const hostName = host.split(":")[0];
+  let hostName = "";
+  try {
+    hostName = host ? new URL(`http://${host}`).hostname : "";
+  } catch {
+    hostName = "";
+  }
 
   if (!origin) {
     // If no Origin header, only permit if Host or request URL is loopback
@@ -45,8 +50,6 @@ function isAuthorizedPairingOrigin(request: NextRequest): boolean {
   } catch {
     return false;
   }
-
-  return false;
 }
 
 export async function GET(request: NextRequest) {

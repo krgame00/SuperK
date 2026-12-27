@@ -72,6 +72,15 @@ export function useTranslationOrchestrator({
     () => pages.map((p) => p.readerImageUrl),
     [pages],
   );
+  const pageDuplicateMeta = useMemo(
+    () =>
+      pages.map((p) => ({
+        imageHash: p.imageHash,
+        duplicatePolicy: p.duplicatePolicy,
+        duplicateOfPageId: p.duplicateOfPageId,
+      })),
+    [pages],
+  );
   const pageExportSources = useMemo(
     () => pages.map((p) => normalizePageExportSource(p.exportSource)),
     [pages],
@@ -116,6 +125,7 @@ export function useTranslationOrchestrator({
     pageNames,
     pageOriginUrls,
     pageReaderImageUrls,
+    pageDuplicateMeta,
     pageExportSources,
     pageSourceFingerprints,
     viewMode: viewLayout,

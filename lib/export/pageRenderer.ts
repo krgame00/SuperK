@@ -52,7 +52,7 @@ function resolveOverlayExportMimeType(format?: ExportImageFormat): ExportCanvasM
 function cachedRenderMatchesFormat(cachedUrl: string, mimeType: ExportCanvasMimeType): boolean {
   if (mimeType === "image/png") return cachedUrl.startsWith("data:image/png");
   if (mimeType === "image/webp") return cachedUrl.startsWith("data:image/webp");
-  return true;
+  return cachedUrl.startsWith("data:image/jpeg");
 }
 
 // The offscreen pair is one shared DOM node, so concurrent export workers must take turns.

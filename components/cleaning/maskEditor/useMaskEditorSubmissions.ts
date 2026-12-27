@@ -120,10 +120,7 @@ export function useMaskEditorSubmissions({
   }, [fastPreviewUrl]);
 
   useEffect(() => {
-    setFastPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    setFastPreviewUrl(null);
   }, [cleanUrl, sourceUrl]);
 
   const handleFastCropInpaint = async () => {

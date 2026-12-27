@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  buildExtensionCorsHeaders,
+  isExtensionOriginAllowed,
+} from "@/lib/server/extensionOrigin";
 import { geminiCatalogManager } from "@/lib/server/geminiCatalog";
-import { verifyPairingToken } from "@/lib/server/pairing";
+import { extractPairingToken, verifyPairingToken } from "@/lib/server/pairing";
 import type { FlexibleGlossaryEntry } from "@/lib/translation/glossary";
 
 export interface ExtensionSettingsPayload {
@@ -45,7 +49,10 @@ const defaultSettings: ExtensionSettingsPayload = {
     textColor: "#000000",
     textOutline: "#FFFFFF",
   },
-  ocrServiceUrl: process.env.OCR_SERVICE_URL || "http://127.0.0.1:8765",
+  ocrServiceUrl:
+    process.env.SUPERK_CLEANER_URL ||
+    process.env.OCR_SERVICE_URL ||
+    "http://127.0.0.1:8765",
   targetLang: "Thai",
   sourceLang: "auto",
   cleanMode: "inpainting",
@@ -64,35 +71,9 @@ export function getSyncedExtensionSettings(): Readonly<ExtensionSettingsPayload>
   return currentSettings;
 }
 
-function isOriginAllowed(origin: string | null): boolean {
-  if (!origin) return true;
-  if (origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://")) {
-    return true;
-  }
-  try {
-    const parsed = new URL(origin);
-    const hostname = parsed.hostname;
-    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") {
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
-function buildCorsHeaders(origin: string | null): Record<string, string> {
-  const allowed = isOriginAllowed(origin);
-  return {
-    "Access-Control-Allow-Origin": allowed && origin ? origin : "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-superk-pairing-token",
-  };
-}
-
 export async function OPTIONS(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (!isOriginAllowed(origin)) {
+  if (!isExtensionOriginAllowed(origin)) {
     return new NextResponse(JSON.stringify({ error: "Forbidden origin" }), {
       status: 403,
       headers: { "Content-Type": "application/json" },
@@ -100,26 +81,13 @@ export async function OPTIONS(request: NextRequest) {
   }
   return new NextResponse(null, {
     status: 204,
-    headers: buildCorsHeaders(origin),
+    headers: buildExtensionCorsHeaders(origin),
   });
-}
-
-function extractPairingToken(request: NextRequest): string | null {
-  const auth = request.headers.get("authorization");
-  if (auth && auth.startsWith("Bearer ")) {
-    return auth.slice(7).trim();
-  }
-  const headerToken = request.headers.get("x-superk-pairing-token");
-  if (headerToken) return headerToken.trim();
-  const url = new URL(request.url);
-  const queryToken = url.searchParams.get("token") || url.searchParams.get("pairingToken");
-  if (queryToken) return queryToken.trim();
-  return null;
 }
 
 export async function GET(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (!isOriginAllowed(origin)) {
+  if (!isExtensionOriginAllowed(origin)) {
     return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
   }
 
@@ -127,7 +95,7 @@ export async function GET(request: NextRequest) {
   if (!verifyPairingToken(pairingToken)) {
     return NextResponse.json(
       { error: "Unauthorized: Invalid or missing pairing token" },
-      { status: 401, headers: buildCorsHeaders(origin) }
+      { status: 401, headers: buildExtensionCorsHeaders(origin) }
     );
   }
 
@@ -165,13 +133,14 @@ export async function GET(request: NextRequest) {
   };
 
   return NextResponse.json(responsePayload, {
-    headers: buildCorsHeaders(origin),
+    headers: buildExtensionCorsHeaders(origin),
   });
 }
 
 export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (!isOriginAllowed(origin)) {
+  const corsHeaders = buildExtensionCorsHeaders(origin);
+  if (!isExtensionOriginAllowed(origin)) {
     return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
   }
 
@@ -179,14 +148,23 @@ export async function POST(request: NextRequest) {
   if (!verifyPairingToken(pairingToken)) {
     return NextResponse.json(
       { error: "Unauthorized: Invalid or missing pairing token" },
-      { status: 401, headers: buildCorsHeaders(origin) }
+      { status: 401, headers: corsHeaders }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to parse body" },
+      { status: 400, headers: corsHeaders },
     );
   }
 
   try {
-    const body = await request.json();
     if (typeof body !== "object" || body === null) {
-      return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid payload" }, { status: 400, headers: corsHeaders });
     }
 
     if (typeof body.geminiApiKey === "string") {
@@ -216,8 +194,8 @@ export async function POST(request: NextRequest) {
     if (typeof body.sourceLang === "string") {
       currentSettings.sourceLang = body.sourceLang;
     }
-    if (["inpainting", "stroke", "solid"].includes(body.cleanMode)) {
-      currentSettings.cleanMode = body.cleanMode;
+    if (["inpainting", "stroke", "solid"].includes(String(body.cleanMode))) {
+      currentSettings.cleanMode = body.cleanMode as ExtensionSettingsPayload["cleanMode"];
     }
 
     const safeSettings = {
@@ -228,9 +206,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(
       { success: true, settings: safeSettings },
-      { headers: buildCorsHeaders(origin) }
+      { headers: corsHeaders }
     );
   } catch {
-    return NextResponse.json({ error: "Failed to parse body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Failed to update extension settings" },
+      { status: 500, headers: corsHeaders },
+    );
   }
 }

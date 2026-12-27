@@ -50,7 +50,12 @@ export async function restorePersistedCleaningResults({
         console.warn("Failed to load cleaning results metadata; skipping clean restore", error);
         return false;
       }
-      for (const [savedUrl, metadata] of saved) {
+      const orderedSaved = [...saved.entries()].sort(
+        ([, a], [, b]) =>
+          (b.revision ?? 0) - (a.revision ?? 0) ||
+          (b.updatedAt ?? 0) - (a.updatedAt ?? 0),
+      );
+      for (const [savedUrl, metadata] of orderedSaved) {
         if (!isActive()) break;
         const targetUrl = pagesRef.current.includes(savedUrl)
           ? savedUrl

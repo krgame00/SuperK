@@ -211,7 +211,7 @@ export function useMaskEditorAiAudit({
       maskData: baseMask,
     });
     if (!strip) {
-      setStatusMessage("ใช้ผลวิเคราะห์ Local AI แล้ว (ไม่สามารถสร้างภาพส่ง Gemini ในโหมดจำลอง)");
+      setStatusMessage("ใช้ผลวิเคราะห์ Local AI แล้ว (ไม่สามารถสร้างภาพเทียบเพื่อส่งให้ Gemini ได้)");
       return;
     }
     setIsRequestingGeminiMask(true);

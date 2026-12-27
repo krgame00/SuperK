@@ -202,6 +202,25 @@ export async function saveDesktopExportFile(params: {
   });
 }
 
+export async function restartDesktopOcrService(): Promise<{
+  ok: boolean;
+  message?: string;
+}> {
+  const invoke = getTauriInvoke();
+  if (!invoke) {
+    return { ok: false, message: "Tauri desktop runtime is not available" };
+  }
+  try {
+    await invoke("desktop_restart_ocr");
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export function resetTauriBridgeCacheForTests(): void {
   cachedDesktopApiKey = null;
 }

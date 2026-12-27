@@ -184,6 +184,7 @@ export function parseStorySummaryResponse(raw: string): ParsedStorySummaryRespon
 }
 
 export async function POST(req: Request) {
+  const trackedSecrets: string[] = [];
   try {
     const denial = requireLocalRequest(req);
     if (denial) return denial;
@@ -220,9 +221,9 @@ export async function POST(req: Request) {
       if (!parsedPreference.baseUrl || !parsedPreference.model) {
         return NextResponse.json(localNotConfiguredBody(), { status: 400 });
       }
-      const localApiKey =
-        parsedPreference.apiKey || (typeof body.apiKey === "string" ? body.apiKey.trim() : "");
+      const localApiKey = parsedPreference.apiKey?.trim() || "";
       const localSecrets = [localApiKey, parsedPreference.apiKey];
+      if (localApiKey) trackedSecrets.push(localApiKey);
       const validation = await validateLocalBaseUrl(parsedPreference.baseUrl);
       if (!validation.ok) {
         return NextResponse.json(
@@ -282,6 +283,7 @@ export async function POST(req: Request) {
     const apiKeys = Array.from(
       new Set([...parseKeyList(userApiKeyRaw), ...parseKeyList(process.env.GEMINI_API_KEY)]),
     );
+    trackedSecrets.push(...apiKeys);
     if (apiKeys.length === 0) {
       return NextResponse.json(
         { error: "กรุณาใส่ Gemini API Key ก่อนใช้งานสรุปเรื่องย่ออัตโนมัติ" },
@@ -337,8 +339,9 @@ export async function POST(req: Request) {
       throw error;
     }
   } catch (error) {
+    const rawMessage = error instanceof Error ? error.message : "Auto-summarize failed";
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Auto-summarize failed" },
+      { error: redactLocalSecrets(rawMessage, trackedSecrets) },
       { status: 500 },
     );
   }

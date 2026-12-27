@@ -1,5 +1,9 @@
 import {inspectExtensionOutput,type ExtensionEvidence} from '@/lib/extension/strictParity';
 import { NextRequest, NextResponse } from "next/server";
+import {
+  buildExtensionCorsHeaders,
+  isExtensionOriginAllowed,
+} from "@/lib/server/extensionOrigin";
 import { requirePairingAuth } from "@/lib/server/pairing";
 import { cleanAssetMatchesBackgroundProof } from "@/lib/extension/backgroundProof";
 
@@ -50,35 +54,9 @@ export function _getServerEpoch() {
   return serverEpoch;
 }
 
-function isOriginAllowed(origin: string | null): boolean {
-  if (!origin) return true;
-  if (origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://")) {
-    return true;
-  }
-  try {
-    const parsed = new URL(origin);
-    const hostname = parsed.hostname;
-    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") {
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
-function buildCorsHeaders(origin: string | null): Record<string, string> {
-  const allowed = isOriginAllowed(origin);
-  return {
-    "Access-Control-Allow-Origin": allowed && origin ? origin : "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-superk-pairing-token",
-  };
-}
-
 export async function OPTIONS(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (!isOriginAllowed(origin)) {
+  if (!isExtensionOriginAllowed(origin)) {
     return new NextResponse(JSON.stringify({ error: "Forbidden origin" }), {
       status: 403,
       headers: { "Content-Type": "application/json" },
@@ -86,28 +64,35 @@ export async function OPTIONS(request: NextRequest) {
   }
   return new NextResponse(null, {
     status: 204,
-    headers: buildCorsHeaders(origin),
+    headers: buildExtensionCorsHeaders(origin),
   });
 }
 
 export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (!isOriginAllowed(origin)) {
+  const corsHeaders = buildExtensionCorsHeaders(origin);
+  if (!isExtensionOriginAllowed(origin)) {
     return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
   }
 
-  const unauthorized = requirePairingAuth(request, buildCorsHeaders(origin));
+  const unauthorized = requirePairingAuth(request, corsHeaders);
   if (unauthorized) return unauthorized;
 
+  let body: PublishBackPayload;
   try {
-    const body = (await request.json()) as PublishBackPayload;
+    body = (await request.json()) as PublishBackPayload;
+  } catch {
+    return NextResponse.json({ error: "Failed to parse body" }, { status: 400, headers: corsHeaders });
+  }
+
+  try {
     if (!body || typeof body !== "object" || typeof body.pageUrl !== "string" || !body.pageUrl.trim()) {
-      return NextResponse.json({ error: "Invalid payload: pageUrl required" }, { status: 400 });
+      return NextResponse.json({ error: "Invalid payload: pageUrl required" }, { status: 400, headers: corsHeaders });
     }
 
     const eligibility = inspectExtensionOutput(body, true);
-    if (eligibility.status !== "eligible") return NextResponse.json({error:"Publication requires current source, target, contextual and background review",eligibility},{status:409,headers:buildCorsHeaders(origin)});
-    if (!await cleanAssetMatchesBackgroundProof(body, body.cleanUrl)) return NextResponse.json({error:"Publication clean image does not match its current background inspection"},{status:409,headers:buildCorsHeaders(origin)});
+    if (eligibility.status !== "eligible") return NextResponse.json({error:"Publication requires current source, target, contextual and background review",eligibility},{status:409,headers:corsHeaders});
+    if (!await cleanAssetMatchesBackgroundProof(body, body.cleanUrl)) return NextResponse.json({error:"Publication clean image does not match its current background inspection"},{status:409,headers:corsHeaders});
     globalSequenceId += 1;
     const seq = globalSequenceId;
     const updatedAt = Date.now();
@@ -127,20 +112,21 @@ export async function POST(request: NextRequest) {
         seq,
         publishedAt: updatedAt,
       },
-      { headers: buildCorsHeaders(origin) }
+      { headers: corsHeaders }
     );
   } catch {
-    return NextResponse.json({ error: "Failed to parse body" }, { status: 400 });
+    return NextResponse.json({ error: "Failed to publish translation" }, { status: 500, headers: corsHeaders });
   }
 }
 
 export async function GET(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (!isOriginAllowed(origin)) {
+  const corsHeaders = buildExtensionCorsHeaders(origin);
+  if (!isExtensionOriginAllowed(origin)) {
     return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
   }
 
-  const unauthorized = requirePairingAuth(request, buildCorsHeaders(origin));
+  const unauthorized = requirePairingAuth(request, corsHeaders);
   if (unauthorized) return unauthorized;
 
   const url = new URL(request.url);
@@ -152,10 +138,10 @@ export async function GET(request: NextRequest) {
   if (pageUrl) {
     const record = publishedMap.get(pageUrl);
     if (!record) {
-      return NextResponse.json({ error: "Published update not found" }, { status: 404 });
+      return NextResponse.json({ error: "Published update not found" }, { status: 404, headers: corsHeaders });
     }
-    if (inspectExtensionOutput(record,true).status !== "eligible" || !await cleanAssetMatchesBackgroundProof(record, record.cleanUrl)) return NextResponse.json({error:"Publication review is stale"},{status:409,headers:buildCorsHeaders(origin)});
-    return NextResponse.json({ ...record, epoch: serverEpoch }, { headers: buildCorsHeaders(origin) });
+    if (inspectExtensionOutput(record,true).status !== "eligible" || !await cleanAssetMatchesBackgroundProof(record, record.cleanUrl)) return NextResponse.json({error:"Publication review is stale"},{status:409,headers:corsHeaders});
+    return NextResponse.json({ ...record, epoch: serverEpoch }, { headers: corsHeaders });
   }
 
   const epochChanged = Boolean(sinceEpochParam && sinceEpochParam !== serverEpoch);
@@ -176,6 +162,6 @@ export async function GET(request: NextRequest) {
       epochChanged,
       updates,
     },
-    { headers: buildCorsHeaders(origin) }
+    { headers: corsHeaders }
   );
 }

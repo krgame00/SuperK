@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireLocalRequest } from "@/lib/server/localRequest";
+import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 import {
   writeServerLog,
   readRecentServerLogs,
@@ -10,7 +10,17 @@ import type { LogEntry } from "@/lib/logger/types";
 const MAX_POST_BYTES = 256 * 1024; // 256 KB
 const MAX_POST_ENTRIES = 100;
 
+function rejectIfCloudMode(): NextResponse | null {
+  if (!isCloudDeployMode()) return null;
+  return NextResponse.json(
+    { detail: "System logs endpoint is disabled in cloud deploy mode." },
+    { status: 403, headers: { "cache-control": "no-store" } },
+  );
+}
+
 export async function GET(request: Request) {
+  const cloudDenied = rejectIfCloudMode();
+  if (cloudDenied) return cloudDenied;
   const denied = requireLocalRequest(request, { allowExtensionOrigins: false });
   if (denied) return denied;
 
@@ -52,6 +62,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(req: Request) {
+  const cloudDenied = rejectIfCloudMode();
+  if (cloudDenied) return cloudDenied;
   const denied = requireLocalRequest(req, { allowExtensionOrigins: false });
   if (denied) return denied;
 
@@ -142,6 +154,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const cloudDenied = rejectIfCloudMode();
+  if (cloudDenied) return cloudDenied;
   const denied = requireLocalRequest(request, { allowExtensionOrigins: false });
   if (denied) return denied;
 

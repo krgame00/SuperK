@@ -229,6 +229,23 @@ it('falls back to review error badge when TRANSLATION_REVIEW_REQUIRED has no bub
   expect(document.querySelector('.superk-text-bubble')).toBeNull();
 });
 
+it('does not render overlay bubbles when TRANSLATION_REVIEW_REQUIRED is script-blocked', () => {
+  const app = setup();
+  app.send({
+    action: 'TRANSLATION_REVIEW_REQUIRED',
+    payload: {
+      bubbles: [{ t: 'คำแปลที่ควรถูกบล็อก', box: [10, 20, 100, 200] }],
+      cleanMode: 'stroke',
+      eligibility: { scriptStatus: 'blocked' },
+    },
+  });
+
+  expect(document.querySelector('.superk-text-bubble')).toBeNull();
+  const error = document.querySelector('.superk-error');
+  expect(error).not.toBeNull();
+  expect(error?.textContent).toContain('ตรวจจากต้นฉบับใน SuperK ก่อนอ่านคำแปล');
+});
+
 it('renders clean canvas mask as graceful fallback when cleanMode is inpainting but cleanImageBase64 is absent', () => {
   const app = setup();
   app.send({

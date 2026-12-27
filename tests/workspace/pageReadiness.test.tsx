@@ -259,4 +259,19 @@ describe("Per-page readiness status and translated export blocking (Item 2)", ()
     expect(onJumpToPage).toHaveBeenCalledWith(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("marks cleaned pages with missing remnant inspection as cleaned_pending_review instead of ready", () => {
+    const pages: WorkspaceExportPage[] = [{ url: "blob:p1", name: "page-1.png", exportSource: "translated" }];
+    const summary = computeBookReadinessSummary({
+      pages,
+      bubbleCache: new Map([["blob:p1", [{ box: [0, 0, 50, 50], t: "แปลแล้ว" }]]]),
+      cleaningResultsByPage: new Map([["blob:p1", cleanResult("p1")]]),
+      getRemnantInspection: () => undefined,
+    });
+    expect(summary.byIndex[0].status).toBe("cleaned_pending_review");
+    expect(summary.byIndex[0].hasUnverifiedRemnantCheck).toBe(true);
+    expect(summary.byIndex[0].exportBlockingReasons).toContain(
+      "หน้า 1 ยังไม่ได้ตรวจยืนยันพื้นหลังหลังคลีน",
+    );
+  });
 });

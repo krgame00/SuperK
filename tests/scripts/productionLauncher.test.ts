@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
 
@@ -121,8 +122,7 @@ test.skipIf(process.platform !== "win32")("hidden production supervisor waits fo
 
 test.skipIf(process.platform !== "win32")("VBScript constructs a quoted hidden supervisor command without launching services", () => {
   const source = fs.readFileSync(path.join(process.cwd(), "SuperK-Production.vbs"), "utf8");
-  const probeDirectory = path.join(process.cwd(), ".scratch");
-  fs.mkdirSync(probeDirectory, { recursive: true });
+  const probeDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "superk-launcher-probe-"));
   const probe = path.join(probeDirectory, "production-launcher-syntax.vbs");
   fs.writeFileSync(probe, source.replace("shell.Run command, 0, False", "WScript.Echo command"));
   try {
@@ -130,6 +130,6 @@ test.skipIf(process.platform !== "win32")("VBScript constructs a quoted hidden s
     expect(output).toContain('-File "');
     expect(output).toContain('start-production.ps1" -ProjectRoot "');
   } finally {
-    fs.unlinkSync(probe);
+    fs.rmSync(probeDirectory, { recursive: true, force: true });
   }
 });

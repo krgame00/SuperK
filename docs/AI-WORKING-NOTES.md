@@ -1,5 +1,91 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## AI-CODE-AUDIT Wave 2 Fixes (`F-06`, `F-07`, `F-09`, `F-10`, `F-13`..`F-18`: Persistence, Extension Security, Tauri Cleaner Recovery, Docs/Scripts & Surgical P2/P3) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Fixes Implemented (Wave 2 from `AI-CODE-AUDIT.md`):
+   - **`F-06` (Remaining Persistence & Export Integrity)**:
+     - `lib/storage/projectStoreRead.ts`: Added optional `LoadProjectSessionOptions` (`maxEagerTranslatedPages`, `maxEagerTranslatedBytes`) keeping defaults at 12 pages / 32 MB.
+     - `lib/projectStore.ts`: Passed unbounded hydration limits in `exportPortableProjectBundle()` when `maxRawBytes` is omitted so manual `.superk` exports include all translated images beyond 12 pages; remapped `cleaningResults` via `durableUrlByPageId` when stale URLs differ.
+     - `lib/cleaning/restorePersistedCleaning.ts`: Sorted persisted cleaning entries descending by `revision` then `updatedAt` before restoring.
+     - `components/workspace/WorkspaceCanvasHost.tsx` & `components/workspace/canvas/CanvasStudioInspectorDrawer.tsx`: Keyed image layer reads/writes on `page.id || page.url` (with `normalizePageKey` and URL fallbacks) so layer state survives session URL changes.
+     - `lib/editing/imageLayerStore.ts`: Skipped `>256`-char `data:` keys from the `localStorage` mirror (IndexedDB and memory cache remain durable).
+     - `lib/storyContextStore.ts`: Added deterministic FNV-1a `compactStoryPageKey()` (`data-page:<index>:<hash>`) applied in `sanitizePageMemory` and `upsertPageMemory`.
+     - `hooks/useWorkspaceDocumentManager.ts`: Cleared image layers and story context pages inside `handleClearAllPages()`.
+     - `lib/export/saveLocation.ts`: Closed IndexedDB handles on all exit paths in `getStoredDirectoryHandle()` and `storeDirectoryHandle()`.
+     - `lib/export/exportStrategies.ts`: Tracked `failedAssetPages` in `exportLayeredPack()` and surfaced a warning message instead of unconditional success when original/clean image blobs fail to load.
+   - **`F-07` (Remaining Extension Security & Backup Root)**:
+     - Created `lib/server/extensionOrigin.ts` enforcing `SUPERK_ALLOWED_EXTENSION_IDS`, loopback / cloud allowlist hosts, `Vary: Origin`, `x-superk-access-token` in `Allow-Headers`, and omitting `Access-Control-Allow-Origin` when `Origin` is absent (never emitting `"*"`).
+     - Wired `settings/handler.ts`, `publish-back/handler.ts`, and `workspace/append/handler.ts` to the shared helper; separated JSON parse errors (HTTP `400`) from handler errors (HTTP `500`); read `SUPERK_CLEANER_URL` before `OCR_SERVICE_URL` in `settings/handler.ts`; validated `host` and protocol in `workspace/append/handler.ts` via `resolveSafeOriginBase()`.
+     - `src/app/api/extension/pair/route.ts`: Parsed `Host` via `new URL("http://" + host).hostname` (fixing IPv6 `[::1]:3000`) and removed unreachable `return false;`.
+     - `src/app/api/system/project-backup/route.ts`: Resolved `saved_projects` under `process.env.SUPERK_PROJECT_ROOT || process.cwd()`.
+   - **`F-10` (Tauri v2 Cleaner Recovery)**:
+     - `src-tauri/src/lib.rs`: Registered `desktop_restart_ocr` calling `ServiceManager::restart_ocr()`.
+     - `lib/desktop/tauriBridge.ts` & `lib/desktopBridge.ts`: Added `restartDesktopOcrService()` and wired `recoverDesktopCleaner()` to invoke it on Tauri runtimes when `window.superkDesktop?.recoverCleaner` is absent.
+   - **`F-09` (Scripts & Docs Alignment)**:
+     - `ocr-service/run.ps1` & `scripts/service-start.ps1`: Removed forced `SUPERK_ENABLE_ADAPTIVE_ROI_V2=1`.
+     - `docs/PADDLEOCR_INTEGRATION.md` & `docs/PADDLEOCR_INTEGRATION_SUMMARY.md`: Prepended superseded/archived warning notes.
+     - `docs/START.md`: Fixed relative links to `../README.md`.
+     - `README.md` & `docs/DEPLOY-VERCEL-MODAL.md`: Clarified default `AotCleaner` (`aot_folded.onnx`) vs optional Big LaMa / PyTorch setup.
+   - **Surgical `F-13`..`F-18` Fixes**:
+     - `lib/export/pageRenderer.ts`: `cachedRenderMatchesFormat()` now checks `data:image/jpeg` for JPEG exports.
+     - `lib/cleaning/maskUtils.ts`: `createInkMaskBlob()` returns the empty black mask blob instead of falling back to `createRegionMaskBlob()` on zero-width/height rects.
+     - `lib/overlay/bubbleRendererPaint.ts`: Preserved `effectiveLineWidth` across structured-list canvas height expansion.
+     - `components/cleaning/maskEditor/useMaskEditorSubmissions.ts`: Replaced impure `URL.revokeObjectURL` inside `setFastPreviewUrl` updater with `setFastPreviewUrl(null)` (relying on existing cleanup effect).
+     - `components/cleaning/maskEditor/useMaskEditorAiAudit.ts`: Replaced `"ในโหมดจำลอง"` message with accurate copy.
+     - `components/workspace/settings/SettingsSystemAndExportSection.tsx`: Replaced hardcoded `F:\manga-cache` in toast, `aria-label`, and button text with `แคชเซิร์ฟเวอร์คลีน`.
+     - `lib/logger/serverLogger.ts`: Routed Vitest worker log files to `os.tmpdir()/superk-vitest-logs`.
+     - `tests/scripts/productionLauncher.test.ts`: Used `fs.mkdtempSync(path.join(os.tmpdir(), "superk-launcher-probe-"))` and cleaned up in `finally`.
+     - `Dockerfile`: Updated to `node:22-alpine`, copied `public/` before `npm ci`, switched CMD to `node .next/standalone/server.js`.
+     - `tsconfig.json`: Removed stale `.next/dev/dev/types/**/*.ts`.
+     - `chrome-extension/content.js`: Blocked overlay bubble rendering in `TRANSLATION_REVIEW_REQUIRED` when `eligibility.scriptStatus === "blocked"` or `SuperKPolicy.inspectExtensionOutput` reports script/point violations.
+     - `chrome-extension/server.js`: Matched `\blatest\b` inside `isPreviewModel()`.
+
+2) Regression Tests Added / Updated:
+   - Extended `tests/storage/projectMemoryGuard.test.ts` (15-page `.superk` export + `pageId` cleaning metadata remap; fixed `pipelineVersion: "2.3.1-enclosed-backing"` string typing).
+   - Extended `tests/desktop/tauriBridge.test.ts` (`recoverDesktopCleaner` invokes `desktop_restart_ocr` on success and failure).
+   - Extended `tests/server/cloudModeSecurity.test.ts` (`SUPERK_ALLOWED_EXTENSION_IDS` enforcement, omitted ACAO without `Origin`, IPv6 `[::1]:3000` on `/api/extension/pair`).
+   - Extended `tests/cleaning/maskUtils.test.ts` (`createInkMaskBlob` zero-width rect stays empty black mask).
+   - Extended `tests/translation/storyContext.test.ts` (`>256`-char `data:` URL key compaction).
+   - Extended `tests/chrome-extension/content.test.ts` (`TRANSLATION_REVIEW_REQUIRED` with `scriptStatus: "blocked"` renders review badge instead of `.superk-text-bubble`).
+
+3) Verification Evidence:
+   - `npm run typecheck`: exit `0`.
+   - `npm run lint`: exit `0` (0 errors, 0 warnings).
+   - `node scripts/check-file-size.mjs`: `426 files checked (< 600 lines)` (exit `0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 380 files (5.6s) — No circular dependency found!` (exit `0`, prior to test-only type fix).
+   - `node --check chrome-extension/content.js` & `node --check chrome-extension/server.js`: exit `0` (prior to test-only type fix).
+   - `cargo test --manifest-path src-tauri\Cargo.toml`: `5 passed; 0 failed; 0 ignored` (exit `0`, prior to test-only type fix).
+   - Full Vitest (`npx vitest run --root . --maxWorkers=4 --exclude tests/api/nextServer.integration.test.ts --exclude tests/integration/realWorkloadPatch6.test.ts`): **335 passed | 1 skipped (336), 2,733 passed | 3 skipped (2,736), 0 failed** (164.28s, exit `0`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (6.2s compile, 11.9s TS, 22/22 static pages, standalone & `.env.local` synced, exit `0`).
+
+## AI-CODE-AUDIT Wave 1 Fixes (`F-01`..`F-08`, `F-11`: Proxy 85 MB, Cloud Assets, A11y CI, Persistence, Security, AI Routes & Readiness) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Fixes Implemented (Wave 1 from `AI-CODE-AUDIT.md`):
+   - **`F-01` (`next.config.ts`, `src/app/api/system/project-backup/route.ts`)**: Set `experimental.proxyClientMaxBodySize: "85mb"` (verified `89128960` bytes in `.next/standalone/server.js`, up from 10 MB) and added `MAX_PROJECT_BACKUP_BODY_BYTES = 16 MB` returning HTTP `413` on oversized backup uploads.
+   - **`F-02` (`src/proxy.ts`, `public/`)**: Restricted `src/proxy.ts` matcher exemption strictly to explicit icons and `/manifest.webmanifest` (gating remaining `public/` images in Cloud Mode); removed unreferenced adult/QA/legacy files (`public/translated_finish_firefly/`, `public/test_results/`, `public/cleaned_user_page_verified.png`, `public/live_full_comparison.png`, `public/cv.worker.js`) while keeping `public/demo/page.png` and `public/comparison/`.
+   - **`F-03` (`components/workspace/settings/SettingsRemoteCleanerCard.tsx`)**: Applied `role="status"` and `aria-live="polite"` only when `probeState.kind !== "idle"`, fixing the deterministic `workspaceAccessibility.test.tsx:220` CI failure.
+   - **`F-04` (`hooks/useTranslationTypes.ts`, `hooks/useTranslationOrchestrator.ts`, `hooks/useTranslation.ts`, `hooks/useTranslationSessionPersistence.ts`)**: Threaded `pageDuplicateMeta` (`imageHash`, `duplicatePolicy`, `duplicateOfPageId`) into `saveProjectSession()` and autosave `contentSignature`/dependencies.
+   - **`F-05` (`hooks/useTranslationSessionPersistence.ts`)**: Reversed insertion order into `LRUMap(8)` during `restoreSavedSession()` so `currentPage` and immediate neighbors keep highest recency.
+   - **`F-06a` (`lib/storage/projectStoreCleaning.ts`)**: Populated returned asset IDs in `saveCleaningAssets()` only after `await done;` succeeds, preventing dangling references on IndexedDB failure.
+   - **`F-07a` (`SettingsShutdownCard.tsx`, `SystemLogsModal.tsx`, `src/app/api/system/logs/route.ts`, `src/app/api/system/storage/route.ts`, `src/app/api/extension/settings/handler.ts`)**: Checked `res.ok` on shutdown and log clear (eliminating fake success on HTTP `403`/failures), added `isCloudDeployMode()` HTTP `403` guards on `/api/system/logs` and `/api/system/storage`, and reused header-only `extractPairingToken` from `lib/server/pairing.ts` (rejecting query-string tokens).
+   - **`F-08` (`localBaseUrlGuard.ts`, `mask-review/route.ts`, `validate-key/route.ts`, `translate-text/route.ts`, `story-summary/route.ts`, `local-models/route.ts`, `openAiCompatibleRequest.ts`)**: Added `!isExplicitlyAllowed` check in post-DNS allowlist validation while still blocking cloud metadata IPs; validated `apiKey` type and parsed `modelPreference` (rejecting local engine cleanly) in `/api/mask-review`; split multi-key strings in `/api/translate/validate-key`; stopped forwarding top-level `body.apiKey` to local endpoints in `/api/translate-text` and `/api/story-summary`; redacted secrets in `/api/story-summary` catch and `openAiCompatibleRequest.ts` (`[REDACTED]`) and switched backoff sleep to `waitForGeminiRetry`; passed normalized `validation.baseUrl` to `probeLocalEngine()`.
+   - **`F-11` (`lib/workspace/pageReadiness.ts`, `lib/export/reviewGate.ts`)**: Marked cleaned pages with missing remnant inspection as `cleaned_pending_review` with an export blocking reason to match `reviewGate.ts`; included `translated_text` inside `getPageOutputBlockers()` without `.trim()` so control-only lettering (`"\u000b"`) remains caught by the script gate (G04).
+
+2) Regression Tests Added / Updated:
+   - Added `tests/workspace/SettingsShutdownCard.test.tsx`; extended `tests/server/cloudModeSecurity.test.ts`, `tests/storage/projectMemoryGuard.test.ts`, `tests/server/localBaseUrlGuard.test.ts`, `tests/cleaning/aiMaskInspector.test.ts`, `tests/workspace/pageReadiness.test.tsx`, `tests/api/localSsrfProtection.test.ts`, `tests/translation/routes.test.ts`, and updated `tests/api/localTranslateBranch.test.ts`.
+
+3) Verification Evidence:
+   - `npm run typecheck`: exit `0`.
+   - `npm run lint`: exit `0` (0 errors, 0 warnings).
+   - `node scripts/check-file-size.mjs`: `425 files checked (< 600 lines)` (exit `0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 379 files — No circular dependency found!` (exit `0`).
+   - Full Vitest (`npx vitest run --root . --maxWorkers=4 --exclude tests/api/nextServer.integration.test.ts --exclude tests/integration/realWorkloadPatch6.test.ts`): **335 passed | 1 skipped (336), 2,727 passed | 3 skipped (2,730), 0 failed** (207.52s, exit `0`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (3.3s compile, 9.1s TS, 22/22 static pages, exit `0`); `.next/standalone/server.js` contains `"proxyClientMaxBodySize":89128960`; `.next/standalone/public/translated_finish_firefly` and `cv.worker.js` absent.
+
 ## Fix System Logs Local Timezone Display, Retired `gemini-4-argon` 404 Cooldown/Masking, Free-Tier Model Order & RPM/RPD Quota Detection — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-prove-it-works`)
