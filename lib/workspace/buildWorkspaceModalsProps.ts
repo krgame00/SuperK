@@ -1,4 +1,3 @@
-import type { MutableRefObject } from "react";
 import type { WorkspaceModalsHostProps } from "@/components/workspace/WorkspaceModalsHost";
 import { DIAGNOSTIC_TAXONOMY } from "@/lib/translation/diagnostics";
 import { buildFailureGroups, type FailureGroupSource, type TranslationFailureGroup } from "@/lib/translation/failureGroups";
@@ -53,7 +52,7 @@ export interface BuildWorkspaceModalsPropsInput {
   coordinator: WorkspaceCoordinatorState;
   operationBusy: boolean;
   effectiveFailureGroups: TranslationFailureGroup[];
-  exportSnapshotRef: MutableRefObject<{ pages: WorkspaceExportPage[]; currentPage: number } | null>;
+  exportSnapshotPages?: WorkspaceExportPage[];
 }
 
 export function buildWorkspaceModalsProps({
@@ -66,7 +65,7 @@ export function buildWorkspaceModalsProps({
   coordinator,
   operationBusy,
   effectiveFailureGroups,
-  exportSnapshotRef,
+  exportSnapshotPages,
 }: BuildWorkspaceModalsPropsInput): WorkspaceModalsHostProps {
   return {
     isMaskEditorOpen: modals.isMaskEditorOpen,
@@ -139,7 +138,7 @@ export function buildWorkspaceModalsProps({
     pendingExportAction: exportOrch.pendingExportAction,
     pages: doc.pages,
     cleaningResultsByPage: cleaning.cleaningResultsByPage,
-    exportSnapshotPages: exportSnapshotRef.current?.pages,
+    exportSnapshotPages,
     pendingReviewIndices: exportOrch.pendingReviewIndicesRef.current,
     onApproveExportPageInPlace: exportOrch.approveExportPageInPlace,
     onSubstituteExportPageWithOriginal: exportOrch.substituteExportPageWithOriginal,

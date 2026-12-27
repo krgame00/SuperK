@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect, useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useState, useRef, useEffect, useCallback, useSyncExternalStore, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
+import { ObservableBubbleMap } from "@/lib/translation/observableBubbleMap";
 import type { OverlayTextStyle } from "@/lib/overlay/overlayTypes";
 import { LRUMap } from "@/lib/lruMap";
 import { LANGUAGE_POLICY_VERSION } from "@/lib/languagePolicy";
@@ -44,16 +45,22 @@ export function useTranslationPageCaches({
   }, []);
 
   const pagesLatestRef = useRef(pages);
-  pagesLatestRef.current = pages;
   const activePageRef = useRef("");
   useEffect(() => {
+    pagesLatestRef.current = pages;
     if (pages.length > 0) {
       activePageRef.current = pages[currentPage];
     }
   }, [currentPage, pages]);
 
   // Per-page bubble cache, keyed by image data URL so it survives reordering
-  const bubbleCacheRef = useRef<Map<string, TranslatedBubble[]>>(new Map());
+  const [bubbleCacheStore] = useState(() => new ObservableBubbleMap());
+  const bubbleCacheRef = useRef<Map<string, TranslatedBubble[]>>(bubbleCacheStore);
+  const bubbleCacheSnapshot = useSyncExternalStore(
+    bubbleCacheStore.subscribe,
+    bubbleCacheStore.getSnapshot,
+    bubbleCacheStore.getSnapshot,
+  );
   const pageTargetCacheRef = useRef<Map<string, PageTargetIdentity>>(new Map());
   const renderedOutputEvidenceRef = useRef(
     new Map<string, { url: string; signature: string; backgroundUrl: string }>(),
@@ -176,6 +183,7 @@ export function useTranslationPageCaches({
     clearPageTranslationFailure,
     activePageRef,
     bubbleCacheRef,
+    bubbleCacheSnapshot,
     pageTargetCacheRef,
     renderedOutputEvidenceRef,
     renderedSignature,

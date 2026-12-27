@@ -56,7 +56,6 @@ export function useCleaning({ pages, pageIds, currentPage }: UseCleaningInput) {
   const pageUrlRef = useRef(currentPageUrl);
   const pagesRef = useRef(pages);
   const pageIdsRef = useRef(pageIds);
-  pageIdsRef.current = pageIds;
   const resultsRef = useRef(resultsByPage);
   const restoreStartedRef = useRef(false);
   const regionAliasRef = useRef<Map<string, string>>(new Map());
@@ -70,6 +69,10 @@ export function useCleaning({ pages, pageIds, currentPage }: UseCleaningInput) {
   useEffect(() => {
     pagesRef.current = pages;
   }, [pages]);
+
+  useEffect(() => {
+    pageIdsRef.current = pageIds;
+  }, [pageIds]);
 
   useEffect(() => {
     resultsRef.current = resultsByPage;

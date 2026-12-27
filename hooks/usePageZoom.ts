@@ -61,10 +61,10 @@ export function usePageZoom({
   imageNaturalHeight,
   isSplitView = false,
 }: UsePageZoomOptions): UsePageZoomReturn {
-  const [containerDimensions, setContainerDimensions] = useState<{ width: number; height: number }>(() => ({
-    width: containerRef.current?.clientWidth || 800,
-    height: containerRef.current?.clientHeight || 1000,
-  }));
+  const [containerDimensions, setContainerDimensions] = useState<{ width: number; height: number }>({
+    width: 800,
+    height: 1000,
+  });
 
   // Track container size via ResizeObserver (+ window resize fallback) outside of render phase
   useEffect(() => {
@@ -160,7 +160,12 @@ export function usePageZoom({
       setZoomState({ scale: fitScale, pan: fitPan });
     } else {
       const nextPan = clampZoomPan(
-        zoomState.pan, zoomState.scale, containerRef.current, imageNaturalWidth, imageNaturalHeight, isSplitView,
+        zoomState.pan,
+        zoomState.scale,
+        { clientWidth: containerDimensions.width, clientHeight: containerDimensions.height },
+        imageNaturalWidth,
+        imageNaturalHeight,
+        isSplitView,
       );
       if (nextPan.x !== zoomState.pan.x || nextPan.y !== zoomState.pan.y) {
         setZoomState((prev) => ({ ...prev, pan: nextPan }));

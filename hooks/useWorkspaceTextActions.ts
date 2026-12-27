@@ -13,6 +13,7 @@ export interface UseWorkspaceTextActionsOptions {
   currentPage: number;
   activeBubbles: TranslatedBubble[];
   bubbleCacheRef: { current: Map<string, TranslatedBubble[]> };
+  bubbleCacheSnapshot?: ReadonlyMap<string, TranslatedBubble[]>;
   translatedImages?: Map<string, string>;
   translationCacheRevision: number;
   setWorkspaceLayer: (value: SetStateAction<WorkspaceLayer>) => void;
@@ -31,6 +32,7 @@ export function useWorkspaceTextActions({
   currentPage,
   activeBubbles,
   bubbleCacheRef,
+  bubbleCacheSnapshot,
   translatedImages,
   setWorkspaceLayer,
   glossary,
@@ -50,7 +52,7 @@ export function useWorkspaceTextActions({
     currentPageUrl &&
       ((activeBubbles.length > 0 && activeBubbles.some((b) => !b.deleted)) ||
         pageKeys.some((k) =>
-          bubbleCacheRef.current.get(k)?.some((b) => !b.deleted),
+          bubbleCacheSnapshot?.get(k)?.some((b) => !b.deleted),
         )),
   );
   const hasRenderedTranslation = Boolean(

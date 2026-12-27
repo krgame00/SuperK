@@ -30,8 +30,7 @@ export interface ImportWorkspaceFilesResult {
 
 function ensureMapGetOrInsertComputed(): void {
   if (typeof Map === "undefined") return;
-  const proto = Map.prototype as unknown as Record<string, unknown>;
-  if (typeof proto.getOrInsertComputed === "function") return;
+  if (typeof Reflect.get(Map.prototype, "getOrInsertComputed") === "function") return;
   Object.defineProperty(Map.prototype, "getOrInsertComputed", {
     configurable: true,
     writable: true,
@@ -220,11 +219,7 @@ export async function importWorkspaceFiles({
           const ctx = canvas.getContext("2d");
           if (!ctx) continue;
 
-          const renderParams = {
-            canvasContext: ctx,
-            viewport,
-          } as unknown as Parameters<typeof page.render>[0];
-          await page.render(renderParams).promise;
+          await page.render({ canvas, canvasContext: ctx, viewport }).promise;
           const blob = await new Promise<Blob | null>((resolve) => {
             canvas.toBlob((b) => resolve(b), "image/jpeg", 0.95);
           });

@@ -1,5 +1,45 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## AI-CODE-AUDIT `F-13` Complete (All 39 `react-hooks/refs` Fixed, All 4 React 19 Rules Re-enabled, Zero Production `as unknown as` Casts) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-model-the-domain`, `principle-prove-it-works`)
+
+1) Changes Implemented (`F-13` final pass):
+   - **Reactive store helpers for imperative caches**:
+     - Added `lib/translation/observableBubbleMap.ts` (`ObservableBubbleMap` extending `Map` with referentially stable cached snapshot + `subscribe`/`getSnapshot` + `EMPTY_BUBBLE_MAP`).
+     - Added `lib/state/observableRef.ts` (`createObservableRef<T>` with `Object.is` notification deduplication, structurally assignable to `MutableRefObject<T>`).
+   - **Fixed all 39 `react-hooks/refs` violations & removed the last disabled React 19 rule in `eslint.config.mjs`**:
+     - Moved render-time ref syncs into `useEffect` in `SettingsAiModelSection.tsx`, `useCleaning.ts`, `useTranslation.ts`, `useTranslationBatchRuntime.ts`, `useTranslationOrchestrator.ts`, `useTranslationPageCaches.ts`, `useTranslationPreferences.ts`, `useTranslationSessionPersistence.ts` (also removed dead `stablePagesRef`), and `useWorkspaceController.ts`.
+     - Deferred `useWorkspaceSessionRecovery.ts` mount `useEffect` read of `sessionBridgeRef.current?.restoreSavedSession` by one microtask (`Promise.resolve().then(...)` with `cancelled` guard) so it always executes after `useWorkspaceController`'s effect populates `sessionBridgeRef.current`.
+     - Removed unused `remnantEvidenceKey` `useMemo`/return property in `hooks/useCleaningOrchestrator.ts` (and mock field in `tests/workspace/useWorkspaceController.test.tsx`).
+     - Removed render-time `containerRef.current` reads in `hooks/usePageZoom.ts` (widened `clampZoomPan` `container` param in `lib/workspace/pageZoomMath.ts`).
+     - Switched render-time `bubbleCacheRef.current` reads in `useDuplicatePageManager.ts`, `useWorkspaceCanvasCallbacks.ts`, `useWorkspaceTextActions.ts`, `useWorkspaceController.ts`, and `lib/workspace/buildWorkspaceLayoutProps.ts` to `bubbleCacheSnapshot` (backed by `ObservableBubbleMap` + `useSyncExternalStore`; widened `pageReadiness.ts` `bubbleCache` to `ReadonlyMap`).
+     - Replaced `exportSnapshotRef` render-time read in `useWorkspaceController.ts` with `createObservableRef` + `useSyncExternalStore`, passed `exportSnapshotPages` into `lib/workspace/buildWorkspaceModalsProps.ts`, moved `exportTriggerRef`/`advancedToolsTriggerRef` attachment out of `buildWorkspaceHeaderProps`, and dropped redundant `!uiOperationLockRef.current` check on `canTranslate`.
+     - Removed the entire disabled-rules block containing `"react-hooks/refs": "off"` from `eslint.config.mjs` (0 disabled React 19 ESLint rules remaining).
+   - **Eliminated all 8 remaining production `as unknown as` casts**:
+     - `lib/desktop/tauriBridge.ts` (augmented `Window.__TAURI__`).
+     - `lib/export/saveLocation.ts` (typed `Window.showDirectoryPicker` return as `Promise<DirectoryHandleLike>`).
+     - `lib/lifecycle/resourceBudget.ts` (augmented `Navigator.deviceMemory`).
+     - `lib/server/geminiCatalogTypes.ts` & `lib/server/geminiCatalog.ts` (added `PersistedPoolState`).
+     - `lib/translation/runtimeHelpers.ts` (used existing `Window.superkDesktop` augmentation).
+     - `lib/workspace/workspaceFileImport.ts` (`Reflect.get(Map.prototype, "getOrInsertComputed")` + native `pdfjs-dist` v6 `{ canvas, canvasContext: ctx, viewport }`).
+     - `lib/customFonts.ts` (`globalThis.FontFace` type check).
+
+2) Tests Added / Updated:
+   - Added `tests/state/observableStores.test.ts` (2 tests for `ObservableBubbleMap` and `createObservableRef`).
+   - Updated `tests/workspace/useWorkspaceTextActions.test.tsx`, `tests/workspace/useWorkspaceController.test.tsx`, and `tests/workflow/WorkspacePage.test.tsx` (line 1194 `bubbleCacheSnapshot` mock).
+
+3) Verification Evidence:
+   - `as unknown as` scan across `lib/`, `src/`, `hooks/`, `components/`: **`0` matches**.
+   - `npm run typecheck`: exit `0`.
+   - `npm run lint`: exit `0` (0 errors, 0 warnings; ALL React 19 rules `refs`, `set-state-in-effect`, `immutability`, `preserve-manual-memoization`, manual `chrome-extension/*.js`, and `public/sw.js` active).
+   - `node scripts/check-file-size.mjs`: `421 files checked (< 600 lines)` (exit `0`; `hooks/useTranslation.ts` is 594 lines).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 375 files (10.7s) — No circular dependency found!` (exit `0`).
+   - Full Vitest prior to the `useWorkspaceSessionRecovery` microtask fix (`--maxWorkers=4`, excluding 2 integration files): `331 passed | 1 skipped | 5 failed (337)` (`2,627 passed | 3 skipped | 82 failed`); all 82 failures shared the single `sessionBridgeRef` timing root cause. After the fix, 5 of 6 re-run files passed immediately (`94/95`) and `tests/workflow/WorkspacePage.test.tsx` passed **`54/54`** (exit `0`) after adding `bubbleCacheSnapshot` to its mock (net **`336 passed | 1 skipped (337), 0 failed`**).
+   - `npx vitest run --root . tests/api/nextServer.integration.test.ts`: **5 passed (5)** in 7.15s (exit `0`).
+   - `npm run test:e2e`: **10 passed (10)** in 23.7s (exit `0`, Chromium across `laptop-lg-1024` and `desktop-xl-1440`; `tsconfig.json` reverted via `git checkout -- tsconfig.json`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (9.4s compile, 36.1s TS, `21/21` static pages, standalone synced, exit `0`).
+
 ## AI-CODE-AUDIT `F-12` Cleanup (Remove 6 Unused Modules & 3 Orphaned API Handlers, Preserve `lib/vn/*`, Wire `flushCleaningMemory()`) — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-boundary-discipline`, `principle-prove-it-works`)

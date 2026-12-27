@@ -156,7 +156,18 @@ export function useTranslationOrchestrator({
     setTranslationResult,
   } = translation;
 
-  translationBridgeRef.current = {
+  useEffect(() => {
+    translationBridgeRef.current = {
+      refreshPageTranslation,
+      invalidatePageTranslation,
+      activeBubbles,
+      bubbleCacheRef,
+      getPageSourceRevision,
+      isTranslating,
+      isTranslatingAll,
+    };
+  }, [
+    translationBridgeRef,
     refreshPageTranslation,
     invalidatePageTranslation,
     activeBubbles,
@@ -164,7 +175,7 @@ export function useTranslationOrchestrator({
     getPageSourceRevision,
     isTranslating,
     isTranslatingAll,
-  };
+  ]);
 
   useEffect(() => {
     syncCleaningEvidence();

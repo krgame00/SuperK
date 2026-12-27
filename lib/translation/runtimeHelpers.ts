@@ -46,13 +46,7 @@ export const deduplicateBubbleSFX = (
 export function sendDesktopNotification(title: string, body: string): void {
   if (typeof window === "undefined") return;
 
-  const desktopApi = (
-    window as unknown as {
-      superkDesktop?: {
-        notify?: (payload: { title: string; body: string }) => void;
-      };
-    }
-  ).superkDesktop;
+  const desktopApi = window.superkDesktop;
 
   if (typeof desktopApi?.notify === "function") {
     try {

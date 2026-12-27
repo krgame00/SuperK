@@ -63,17 +63,18 @@ export function useTranslation({
   prefetchCap,
 }: UseTranslationProps) {
   const prefetchCapRef = useRef(prefetchCap);
-  prefetchCapRef.current = prefetchCap;
   const cleaningResultsByPageRef = useRef(cleaningResultsByPage);
-  cleaningResultsByPageRef.current = cleaningResultsByPage;
   const getCleanedPageUrlRef = useRef(getCleanedPageUrl);
-  getCleanedPageUrlRef.current = getCleanedPageUrl;
   const onTranslationResidueCleanupRef = useRef(onTranslationResidueCleanup);
-  onTranslationResidueCleanupRef.current = onTranslationResidueCleanup;
-
   const preparedSourceFingerprintsRef = useRef(new Map<string, string>());
   const suppliedSourceFingerprintsRef = useRef(pageSourceFingerprints);
-  suppliedSourceFingerprintsRef.current = pageSourceFingerprints;
+  useEffect(() => {
+    prefetchCapRef.current = prefetchCap;
+    cleaningResultsByPageRef.current = cleaningResultsByPage;
+    getCleanedPageUrlRef.current = getCleanedPageUrl;
+    onTranslationResidueCleanupRef.current = onTranslationResidueCleanup;
+    suppliedSourceFingerprintsRef.current = pageSourceFingerprints;
+  }, [prefetchCap, cleaningResultsByPage, getCleanedPageUrl, onTranslationResidueCleanup, pageSourceFingerprints]);
   const getPageSourceRevision = useCallback(
     (pageUrl: string): string | undefined =>
       suppliedSourceFingerprintsRef.current?.get(pageUrl) ??
@@ -131,7 +132,7 @@ export function useTranslation({
 
   const [targetLang, setTargetLang] = useState("Thai");
   const targetLangRef = useRef(targetLang);
-  targetLangRef.current = targetLang;
+  useEffect(() => { targetLangRef.current = targetLang; }, [targetLang]);
   const [sourceLang, setSourceLang] = useState("auto");
 
   const {
@@ -179,6 +180,7 @@ export function useTranslation({
     clearPageTranslationFailure,
     activePageRef,
     bubbleCacheRef,
+    bubbleCacheSnapshot,
     pageTargetCacheRef,
     renderedOutputEvidenceRef,
     renderedSignature,
@@ -205,9 +207,8 @@ export function useTranslation({
   });
 
   const pagesRef = useRef(pages);
-  pagesRef.current = pages;
   const currentPageRef = useRef(currentPage);
-  currentPageRef.current = currentPage;
+  useEffect(() => { pagesRef.current = pages; currentPageRef.current = currentPage; }, [pages, currentPage]);
 
   const { setTextStyle, setSfxMode, clearVisibleTranslation } = useTranslationOverlaySync({
     pages,
@@ -538,6 +539,7 @@ export function useTranslation({
     translatedImageCacheRef,
     bubbleCacheRef,
     pageTargetCacheRef,
+    bubbleCacheSnapshot,
     getPageTargetLanguage,
     inspectPageOutputEligibility: inspectPageOutputEligibilityForUrl,
     textStyleRef,

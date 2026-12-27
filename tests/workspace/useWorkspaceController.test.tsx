@@ -72,7 +72,6 @@ vi.mock("@/hooks/useCleaning", () => ({
     recheckPageRemnants: vi.fn(),
     setPageRemnantTextEvidence: vi.fn(),
     getExpectedRemnantEvidence: vi.fn(),
-    remnantEvidenceKey: vi.fn(),
     syncCleaningEvidence: vi.fn(),
   })),
 }));
@@ -94,6 +93,7 @@ vi.mock("@/hooks/useTranslation", () => ({
     translatedImages: new Map(),
     translatedImageCacheRef: translationRefs.translatedImageCacheRef,
     bubbleCacheRef: translationRefs.bubbleCacheRef,
+    bubbleCacheSnapshot: translationRefs.bubbleCacheRef.current,
     textStyleRef: translationRefs.textStyleRef,
     userApiKey: "",
     setUserApiKey: vi.fn(),

@@ -19,6 +19,7 @@ import {
   type GeminiWorkflow,
   type LastKnownGoodState,
   type ModelOverloadState,
+  type PersistedPoolState,
   type PersistedState,
   type PlanGeminiRoutesOptions,
   type PoolState,
@@ -347,13 +348,8 @@ export class GeminiCatalogManager {
     }
   }
 
-  private normalizePersistedState(raw: PoolState): PoolState {
-    const rawLastKnownGood =
-      (
-        raw as unknown as {
-          lastKnownGood?: Partial<Record<GeminiWorkflow, string | LastKnownGoodState>>;
-        }
-      ).lastKnownGood ?? {};
+  private normalizePersistedState(raw: PersistedPoolState): PoolState {
+    const rawLastKnownGood = raw.lastKnownGood ?? {};
     const lastKnownGood: Partial<Record<GeminiWorkflow, LastKnownGoodState>> = {};
     for (const workflow of ["text", "image"] as const) {
       const value = rawLastKnownGood[workflow];

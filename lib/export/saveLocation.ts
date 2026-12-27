@@ -302,7 +302,7 @@ declare global {
       id?: string;
       mode?: "read" | "readwrite";
       startIn?: string;
-    }) => Promise<FileSystemDirectoryHandle>;
+    }) => Promise<DirectoryHandleLike>;
   }
 }
 
@@ -361,7 +361,7 @@ export const pickExportDirectory = async (): Promise<DirectoryHandleLike | null>
       id: "superk-export",
       mode: "readwrite",
     });
-    return (handle as unknown as DirectoryHandleLike) ?? null;
+    return handle ?? null;
   } catch {
     // AbortError = user dismissed the picker; anything else falls back too.
     return null;

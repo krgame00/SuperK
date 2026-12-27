@@ -5,6 +5,12 @@
  * across recomputable page representations (decoded source, clean image, masks, translated renders).
  */
 
+declare global {
+  interface Navigator {
+    readonly deviceMemory?: number;
+  }
+}
+
 export interface ResourceItem<T = unknown> {
   key: string;
   category: "source" | "clean" | "mask" | "translated-render" | "image-layer";
@@ -43,7 +49,7 @@ export class ResourceBudgetManager<T = unknown> {
 
   private detectHostRamMB(): number {
     if (typeof navigator !== "undefined" && "deviceMemory" in navigator) {
-      const dm = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+      const dm = navigator.deviceMemory;
       if (typeof dm === "number" && dm > 0) {
         return dm * 1024;
       }

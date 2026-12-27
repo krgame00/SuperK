@@ -6,14 +6,6 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    // React 19/Next 16 enables compiler-oriented lint rules that this legacy
-    // workspace has not migrated to yet. Keep runtime correctness covered by
-    // TypeScript and tests while avoiding CI-only failures from those rules.
-    rules: {
-      "react-hooks/refs": "off",
-    },
-  },
-  {
     files: ["tests/**/*.{ts,tsx,js,jsx}"],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",

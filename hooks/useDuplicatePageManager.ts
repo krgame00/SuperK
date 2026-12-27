@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { WorkspaceExportPage } from "@/lib/export/types";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
+import { EMPTY_BUBBLE_MAP } from "@/lib/translation/observableBubbleMap";
 import {
   buildDuplicateInfoByIndex,
   cloneBubblesForPeer,
@@ -16,6 +17,7 @@ export interface UseDuplicatePageManagerOptions {
   setPages: Dispatch<SetStateAction<WorkspaceExportPage[]>>;
   currentPage: number;
   bubbleCacheRef: MutableRefObject<Map<string, TranslatedBubble[]>>;
+  bubbleCacheSnapshot?: ReadonlyMap<string, TranslatedBubble[]>;
   translationCacheRevision: number;
   setActiveBubbles?: (bubbles: TranslatedBubble[]) => void;
   onPageBubblesSynced?: (pageUrl: string, bubbles: TranslatedBubble[]) => void;
@@ -27,6 +29,7 @@ export function useDuplicatePageManager({
   setPages,
   currentPage,
   bubbleCacheRef,
+  bubbleCacheSnapshot,
   translationCacheRevision,
   setActiveBubbles,
   onPageBubblesSynced,
@@ -41,8 +44,8 @@ export function useDuplicatePageManager({
 
   const duplicateInfoByIndex = useMemo(() => {
     void translationCacheRevision;
-    return buildDuplicateInfoByIndex(pages, bubbleCacheRef.current);
-  }, [pages, bubbleCacheRef, translationCacheRevision]);
+    return buildDuplicateInfoByIndex(pages, bubbleCacheSnapshot ?? EMPTY_BUBBLE_MAP);
+  }, [pages, bubbleCacheSnapshot, translationCacheRevision]);
 
   // Alert user immediately when newly imported pages introduce unresolved duplicate groups.
   if (duplicateGroups.length === 0) {

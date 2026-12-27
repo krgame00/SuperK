@@ -12,11 +12,17 @@ interface TauriGlobal {
   };
 }
 
+declare global {
+  interface Window {
+    __TAURI__?: TauriGlobal;
+  }
+}
+
 let cachedDesktopApiKey: string | null = null;
 
 function getTauriInvoke(): TauriInvokeFn | null {
   if (typeof window === "undefined") return null;
-  const tauri = (window as unknown as { __TAURI__?: TauriGlobal }).__TAURI__;
+  const tauri = window.__TAURI__;
   return typeof tauri?.core?.invoke === "function" ? tauri.core.invoke : null;
 }
 

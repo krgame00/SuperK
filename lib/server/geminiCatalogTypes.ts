@@ -187,9 +187,13 @@ export interface ModelOverloadState {
   halfOpenInFlight: boolean;
 }
 
+export interface PersistedPoolState extends Omit<PoolState, "lastKnownGood"> {
+  lastKnownGood?: Partial<Record<GeminiWorkflow, string | LastKnownGoodState>>;
+}
+
 export interface PersistedState {
   version: 1 | 2;
-  pools: Record<string, PoolState>;
+  pools: Record<string, PersistedPoolState>;
 }
 
 function fingerprint(value: string): string {

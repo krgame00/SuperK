@@ -30,7 +30,7 @@ export function clampZoomScale(val: number, fitScale: number): number {
 export function clampZoomPan(
   nextPan: { x: number; y: number },
   targetScale: number,
-  container: HTMLElement | null,
+  container: Pick<HTMLElement, "clientWidth" | "clientHeight"> | null,
   imageNaturalWidth: number | undefined,
   imageNaturalHeight: number | undefined,
   isSplitView: boolean,

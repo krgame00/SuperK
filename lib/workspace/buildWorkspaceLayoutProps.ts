@@ -1,4 +1,4 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { WorkspaceHeaderHostProps } from "@/components/workspace/WorkspaceHeaderHost";
 import type { WorkspaceCanvasHostProps } from "@/components/workspace/WorkspaceCanvasHost";
 import type { WorkspaceBottomStripHostProps } from "@/components/workspace/WorkspaceBottomStripHost";
@@ -45,8 +45,6 @@ export interface BuildWorkspaceHeaderPropsInput {
   canUndo: boolean;
   canRedo: boolean;
   operationBusy: boolean;
-  exportTriggerRef: RefObject<HTMLButtonElement | null>;
-  advancedToolsTriggerRef: RefObject<HTMLButtonElement | null>;
 }
 
 export function buildWorkspaceHeaderProps({
@@ -62,9 +60,7 @@ export function buildWorkspaceHeaderProps({
   canUndo,
   canRedo,
   operationBusy,
-  exportTriggerRef,
-  advancedToolsTriggerRef,
-}: BuildWorkspaceHeaderPropsInput): WorkspaceHeaderHostProps {
+}: BuildWorkspaceHeaderPropsInput): Omit<WorkspaceHeaderHostProps, "exportTriggerRef" | "advancedToolsTriggerRef"> {
   const resolvedTextSizePoints = resolveTextSizePointsForPage({
     currentPageUrl: textActions.currentPageUrl,
     page: doc.pages[doc.currentPage],
@@ -101,7 +97,7 @@ export function buildWorkspaceHeaderProps({
     contaminatedPageCount: coordinator.contaminatedScan?.length ?? 0,
     canOrganizeAll:
       doc.pages?.some(
-        (p) => (translation.bubbleCacheRef?.current?.get(p.url)?.length ?? 0) > 0,
+        (p) => (translation.bubbleCacheSnapshot?.get(p.url)?.length ?? 0) > 0,
       ) ?? false,
     onCleanCurrentPage: () => void cleaning.handleCleanCurrentPage(),
     onCleanAllPages: () => void cleaning.handleCleanAllPages(),
@@ -119,11 +115,9 @@ export function buildWorkspaceHeaderProps({
     onExportProjectFile: () => void doc.handleExportProjectFile(),
     onImportProjectFile: doc.handleImportProjectFile,
     onOpenLogs: modals.openLogs,
-    advancedToolsTriggerRef,
     primaryAction: coordinator.primaryAction,
     onPrimaryAction: () => void coordinator.handlePrimaryAction(),
     onCancelPrimaryAction: translation.cancelTranslateAll,
-    exportTriggerRef,
     isZipping: exportOrch.isZipping,
     exportRenderProgress: exportOrch.exportRenderProgress,
     isChoosingExport: exportOrch.isChoosingExport,

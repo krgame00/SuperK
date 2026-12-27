@@ -92,37 +92,26 @@ export function useTranslationSessionPersistence({
   const prevCurrentPageRef = useRef<number>(currentPage);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "position_saved" | "error">("idle");
   const saveStatusRef = useRef(saveStatus);
-  saveStatusRef.current = saveStatus;
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const stablePagesRef = useRef(pages);
-  if (
-    stablePagesRef.current.length !== pages.length ||
-    pages.some((page, index) => page !== stablePagesRef.current[index])
-  ) {
-    stablePagesRef.current = pages;
-  }
   const pageIdsRef = useRef(pageIds);
-  pageIdsRef.current = pageIds;
   const sourceSelectionKey = JSON.stringify(pageExportSources);
   const pageExportSourcesRef = useRef(pageExportSources);
-  pageExportSourcesRef.current = pageExportSources;
   const duplicateMetaKey = JSON.stringify(pageDuplicateMeta);
   const pageDuplicateMetaRef = useRef(pageDuplicateMeta);
-  pageDuplicateMetaRef.current = pageDuplicateMeta;
   const pageNamesRef = useRef(pageNames);
-  useEffect(() => {
-    pageNamesRef.current = pageNames;
-  }, [pageNames]);
   const pageOriginUrlsRef = useRef(pageOriginUrls);
   const pageReaderImageUrlsRef = useRef(pageReaderImageUrls);
   useEffect(() => {
+    saveStatusRef.current = saveStatus;
+    pageIdsRef.current = pageIds;
+    pageExportSourcesRef.current = pageExportSources;
+    pageDuplicateMetaRef.current = pageDuplicateMeta;
+    pageNamesRef.current = pageNames;
     pageOriginUrlsRef.current = pageOriginUrls;
-  }, [pageOriginUrls]);
-  useEffect(() => {
     pageReaderImageUrlsRef.current = pageReaderImageUrls;
-  }, [pageReaderImageUrls]);
+  }, [saveStatus, pageIds, pageExportSources, pageDuplicateMeta, pageNames, pageOriginUrls, pageReaderImageUrls]);
 
   const performSaveRef = useRef<(targetRevision: number, options?: { positionOnly?: boolean }) => Promise<boolean>>(
     async () => false,

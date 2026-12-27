@@ -28,6 +28,7 @@ export interface UseWorkspaceCanvasCallbacksOptions {
   activeBubbles: TranslatedBubble[];
   setActiveBubbles: BatchApplyWorkspaceTypographyParams["setActiveBubbles"];
   bubbleCacheRef: BatchApplyWorkspaceTypographyParams["bubbleCacheRef"];
+  bubbleCacheSnapshot?: ReadonlyMap<string, TranslatedBubble[]>;
   cleaningResultsByPage: Map<string, PageCleaningResult>;
   dirtyExportPagesRef: BatchApplyWorkspaceTypographyParams["dirtyExportPagesRef"];
   confirmedMissingTranslationsRef: MutableRefObject<Map<string, string>>;
@@ -48,6 +49,7 @@ export function useWorkspaceCanvasCallbacks({
   activeBubbles,
   setActiveBubbles,
   bubbleCacheRef,
+  bubbleCacheSnapshot,
   cleaningResultsByPage,
   dirtyExportPagesRef,
   markPageDirty,
@@ -176,7 +178,7 @@ export function useWorkspaceCanvasCallbacks({
     bubbles:
       idx === currentPage && activeBubbles.length > 0
         ? activeBubbles
-        : (bubbleCacheRef?.current?.get(p.url) ?? []),
+        : (bubbleCacheSnapshot?.get(p.url) ?? []),
   }));
 
   return {

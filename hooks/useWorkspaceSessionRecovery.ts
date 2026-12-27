@@ -68,9 +68,11 @@ export function useWorkspaceSessionRecovery({
   // Check for saved IndexedDB session on mount; fall back to local disk auto-backup if empty
   useEffect(() => {
     let cancelled = false;
-    const restoreFn = sessionBridgeRef.current?.restoreSavedSession;
-    if (!restoreFn) return;
-    void restoreFn().then(async (saved) => {
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      const restoreFn = sessionBridgeRef.current?.restoreSavedSession;
+      if (!restoreFn) return;
+      const saved = await restoreFn();
       if (cancelled) return;
       if (saved && saved.pages && saved.pages.length > 0) {
         setSavedSessionData({

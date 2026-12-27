@@ -4,8 +4,12 @@ import {
   useState,
   useRef,
   useMemo,
+  useEffect,
+  useSyncExternalStore,
   type DragEvent,
 } from "react";
+import { createObservableRef } from "@/lib/state/observableRef";
+import { EMPTY_BUBBLE_MAP } from "@/lib/translation/observableBubbleMap";
 import type { WorkspaceHeaderHostProps } from "@/components/workspace/WorkspaceHeaderHost";
 import type { WorkspaceCanvasHostProps } from "@/components/workspace/WorkspaceCanvasHost";
 import type { WorkspaceBottomStripHostProps } from "@/components/workspace/WorkspaceBottomStripHost";
@@ -50,11 +54,18 @@ export interface WorkspaceControllerOutput {
 }
 
 export function useWorkspaceController(): WorkspaceControllerOutput {
-  const exportSnapshotRef = useRef<{ pages: WorkspaceExportPage[]; currentPage: number } | null>(null);
+  const [exportSnapshotStore] = useState(() =>
+    createObservableRef<{ pages: WorkspaceExportPage[]; currentPage: number } | null>(null),
+  );
+  const exportSnapshot = useSyncExternalStore(
+    exportSnapshotStore.subscribe,
+    exportSnapshotStore.getSnapshot,
+    exportSnapshotStore.getSnapshot,
+  );
   const sessionBridgeRef = useRef<WorkspaceDocumentSessionBridge>({});
 
   const doc = useWorkspaceDocumentManager({
-    exportSnapshotRef,
+    exportSnapshotRef: exportSnapshotStore,
     sessionBridgeRef,
   });
 
@@ -122,7 +133,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     cleaningCacheRevision: cleaning.cleaningCacheRevision,
     translatedImageCacheRef: translation.translatedImageCacheRef,
     dirtyExportPagesRef,
-    exportSnapshotRef,
+    exportSnapshotRef: exportSnapshotStore,
   });
 
   const extension = useExtensionWorkspaceBridge({
@@ -147,11 +158,13 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     collectExportReviewPages: exportOrch.collectExportReviewPages,
   });
 
+  const bubbleCacheSnapshot = translation.bubbleCacheSnapshot ?? EMPTY_BUBBLE_MAP;
   const textActions = useWorkspaceTextActions({
     pages: doc.pages,
     currentPage: doc.currentPage,
     activeBubbles: translation.activeBubbles,
     bubbleCacheRef: translation.bubbleCacheRef,
+    bubbleCacheSnapshot,
     translatedImages: translation.translatedImages,
     translationCacheRevision: translation.translationCacheRevision,
     setWorkspaceLayer: toolbar.setWorkspaceLayer,
@@ -209,14 +222,23 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     setIsMobileMenuOpen: toolbar.setIsMobileMenuOpen,
   });
 
-  sessionBridgeRef.current = {
-    restoreSavedSession: translation.restoreSavedSession,
-    clearSavedSession: translation.clearSavedSession,
-    setActiveBubbles: translation.setActiveBubbles,
-    setWorkspaceLayer: toolbar.setWorkspaceLayer,
-    inspectLegacyTargets: translation.inspectLegacyTargets,
-    setLegacyTargetPages: coordinator.setLegacyTargetPages,
-  };
+  useEffect(() => {
+    sessionBridgeRef.current = {
+      restoreSavedSession: translation.restoreSavedSession,
+      clearSavedSession: translation.clearSavedSession,
+      setActiveBubbles: translation.setActiveBubbles,
+      setWorkspaceLayer: toolbar.setWorkspaceLayer,
+      inspectLegacyTargets: translation.inspectLegacyTargets,
+      setLegacyTargetPages: coordinator.setLegacyTargetPages,
+    };
+  }, [
+    translation.restoreSavedSession,
+    translation.clearSavedSession,
+    translation.setActiveBubbles,
+    toolbar.setWorkspaceLayer,
+    translation.inspectLegacyTargets,
+    coordinator.setLegacyTargetPages,
+  ]);
 
   const { canUndo, canRedo } = useWorkspaceShortcuts({
     pagesCount: doc.pages.length,
@@ -226,7 +248,6 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
       void coordinator.handleTranslateCurrent();
     },
     canTranslate:
-      !uiOperationLockRef.current &&
       !operationBusy &&
       doc.pages.length > 0,
     onOpenFindReplace: modals.openFindReplace,
@@ -246,6 +267,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     activeBubbles: translation.activeBubbles,
     setActiveBubbles: translation.setActiveBubbles,
     bubbleCacheRef: translation.bubbleCacheRef,
+    bubbleCacheSnapshot,
     cleaningResultsByPage: cleaning.cleaningResultsByPage,
     dirtyExportPagesRef,
     confirmedMissingTranslationsRef: doc.confirmedMissingTranslationsRef,
@@ -273,6 +295,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     setPages: doc.setPages,
     currentPage: doc.currentPage,
     bubbleCacheRef: translation.bubbleCacheRef,
+    bubbleCacheSnapshot,
     translationCacheRevision: translation.translationCacheRevision,
     setActiveBubbles: translation.setActiveBubbles,
     onPageBubblesSynced: (targetUrl) => {
@@ -288,7 +311,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     void cleaning.cleaningCacheRevision;
     return computeBookReadinessSummary({
       pages: doc.pages,
-      bubbleCache: translation.bubbleCacheRef?.current ?? new Map(),
+      bubbleCache: bubbleCacheSnapshot,
       cleaningResultsByPage: cleaning.cleaningResultsByPage,
       confirmedPages: doc.confirmedPages,
       pageTranslationFailures: translation.pageTranslationFailures,
@@ -301,7 +324,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
   }, [
     doc.pages,
     doc.confirmedPages,
-    translation.bubbleCacheRef,
+    bubbleCacheSnapshot,
     translation.translationCacheRevision,
     translation.pageTranslationFailures,
     cleaning,
@@ -317,22 +340,24 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     [translation.failureGroups, translation.pageTranslationFailures, doc.pages],
   );
 
-  const headerProps = buildWorkspaceHeaderProps({
-    doc,
-    toolbar,
-    modals,
-    cleaning,
-    translation,
-    exportOrch,
-    extension,
-    textActions,
-    coordinator,
-    canUndo,
-    canRedo,
-    operationBusy,
+  const headerProps: WorkspaceHeaderHostProps = {
+    ...buildWorkspaceHeaderProps({
+      doc,
+      toolbar,
+      modals,
+      cleaning,
+      translation,
+      exportOrch,
+      extension,
+      textActions,
+      coordinator,
+      canUndo,
+      canRedo,
+      operationBusy,
+    }),
     exportTriggerRef,
     advancedToolsTriggerRef,
-  });
+  };
 
   const canvasProps = buildWorkspaceCanvasProps({
     doc,
@@ -374,7 +399,7 @@ export function useWorkspaceController(): WorkspaceControllerOutput {
     coordinator,
     operationBusy,
     effectiveFailureGroups,
-    exportSnapshotRef,
+    exportSnapshotPages: exportSnapshot?.pages,
   });
 
   return {

@@ -95,7 +95,7 @@ export interface BookReadinessSummary {
 
 export interface ComputeBookReadinessInput {
   pages: WorkspaceExportPage[];
-  bubbleCache: Map<string, TranslatedBubble[]>;
+  bubbleCache: ReadonlyMap<string, TranslatedBubble[]>;
   cleaningResultsByPage: Map<string, PageCleaningResult>;
   confirmedPages?: Set<string>;
   pageTranslationFailures?: Record<string, PageTranslationFailure>;

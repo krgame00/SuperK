@@ -68,7 +68,9 @@ export function useTranslationPreferences({
   });
   const [sfxMode, setSfxModeState] = useState<SfxMode>(() => getWorkspaceSetting("sfxPolicy"));
   const sfxModeRef = useRef<SfxMode>(sfxMode);
-  sfxModeRef.current = sfxMode;
+  useEffect(() => {
+    sfxModeRef.current = sfxMode;
+  }, [sfxMode]);
 
   const applySfxPolicyToBubbles = useCallback(
     (bubbles: TranslatedBubble[], mode: SfxMode = sfxModeRef.current): TranslatedBubble[] => {

@@ -34,7 +34,9 @@ export interface TranslationStopwatchState {
 export function useTranslationBatchRuntime() {
   const [isTranslatingAll, setIsTranslatingAll] = useState(false);
   const isTranslatingAllRef = useRef(isTranslatingAll);
-  isTranslatingAllRef.current = isTranslatingAll;
+  useEffect(() => {
+    isTranslatingAllRef.current = isTranslatingAll;
+  }, [isTranslatingAll]);
   const [translateAllProgress, setTranslateAllProgress] =
     useState<TranslateAllProgressState | null>(null);
   const translationStopwatchRef = useRef<TranslationStopwatchState>({

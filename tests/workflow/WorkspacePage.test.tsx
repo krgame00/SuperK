@@ -1189,9 +1189,11 @@ test("manual export report cannot release the snapshot during a deferred source 
 
 test("advanced tools organize-all option triggers auto-organization across pages", async () => {
   const dummyBubble = { id: "b1", originalText: "こんにちは", text: "สวัสดี", box: [10, 10, 100, 50] };
+  const mockBubbleCache = new Map([[ORIGINAL_URL, [dummyBubble]]]);
   vi.mocked(useTranslation).mockReturnValue({
     ...translationMockState,
-    bubbleCacheRef: { current: new Map([[ORIGINAL_URL, [dummyBubble]]]) },
+    bubbleCacheRef: { current: mockBubbleCache },
+    bubbleCacheSnapshot: mockBubbleCache,
     restoreSavedSession: vi.fn().mockResolvedValue({
       pages: [{ url: ORIGINAL_URL, name: PAGE_NAME }],
       currentPage: 0,

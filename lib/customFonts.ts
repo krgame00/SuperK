@@ -308,8 +308,8 @@ async function mountCustomFontIntoDocument(record: StoredCustomFontRecord): Prom
 
   // 2. Also register via Web FontFace API when supported
   try {
-    const FontFaceCtor = (globalThis as unknown as { FontFace?: typeof FontFace }).FontFace;
-    if (typeof FontFaceCtor === "function" && document.fonts && typeof document.fonts.add === "function") {
+    const FontFaceCtor = typeof globalThis.FontFace === "function" ? globalThis.FontFace : undefined;
+    if (FontFaceCtor && document.fonts && typeof document.fonts.add === "function") {
       const normalFace = new FontFaceCtor(record.familyName, record.buffer.slice(0), {
         weight: "normal",
         style: "normal",

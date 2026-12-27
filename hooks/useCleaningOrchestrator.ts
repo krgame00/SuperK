@@ -93,7 +93,6 @@ export type UseCleaningOrchestratorReturn = ReturnType<typeof useCleaning> & {
 
   // Remnant evidence helpers
   getExpectedRemnantEvidence: (pageUrl: string) => PageRemnantTextEvidence;
-  remnantEvidenceKey: string;
   syncCleaningEvidence: () => void;
 };
 
@@ -484,20 +483,6 @@ export function useCleaningOrchestrator(
     ],
   );
 
-  const remnantEvidenceKey = useMemo(
-    () => {
-      void evidenceSyncTrigger;
-      void cleaningCacheRevision;
-      return pages
-        .map((page, idx) => {
-          const ev = getExpectedRemnantEvidence(page.url);
-          return `${page.id ?? idx}:${ev.sourceContext}:${ev.textEvidence.map((t) => `${t.id}@${t.box.join(",")}`).join(";")}`;
-        })
-        .join("|");
-    },
-    [pages, evidenceSyncTrigger, cleaningCacheRevision, getExpectedRemnantEvidence],
-  );
-
   const lastSyncedEvidenceByPageRef = useRef<Map<string, string>>(new Map());
   useEffect(() => {
     const activeUrls = new Set(pages.map((p) => p.url));
@@ -511,7 +496,7 @@ export function useCleaningOrchestrator(
       lastSyncedEvidenceByPageRef.current.set(page.url, pageKey);
       setPageRemnantTextEvidence?.(page.url, ev);
     }
-  }, [pages, remnantEvidenceKey, evidenceSyncTrigger, getExpectedRemnantEvidence, setPageRemnantTextEvidence]);
+  }, [pages, cleaningCacheRevision, evidenceSyncTrigger, getExpectedRemnantEvidence, setPageRemnantTextEvidence]);
 
   return {
     ...cleaning,
@@ -527,7 +512,6 @@ export function useCleaningOrchestrator(
     refreshMaskProposal,
     preparePageForTranslation,
     getExpectedRemnantEvidence,
-    remnantEvidenceKey,
     syncCleaningEvidence,
   };
 }

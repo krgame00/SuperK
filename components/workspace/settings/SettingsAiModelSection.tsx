@@ -86,9 +86,11 @@ export function SettingsAiModelSection({
   const localProbeSeqRef = useRef(0);
 
   const modelPreferenceRef = useRef(modelPreference);
-  modelPreferenceRef.current = modelPreference;
   const onModelPreferenceChangeRef = useRef(onModelPreferenceChange);
-  onModelPreferenceChangeRef.current = onModelPreferenceChange;
+  useEffect(() => {
+    modelPreferenceRef.current = modelPreference;
+    onModelPreferenceChangeRef.current = onModelPreferenceChange;
+  }, [modelPreference, onModelPreferenceChange]);
 
   const probeLocalEngineStatus = useCallback(async (rawBaseUrl: string, rawApiKey?: string) => {
     const seq = ++localProbeSeqRef.current;
