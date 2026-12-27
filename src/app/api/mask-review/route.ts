@@ -7,6 +7,7 @@ import {
   withGeminiDeadline,
 } from "@/lib/server/geminiRequest";
 import { GeminiRoutingError } from "@/lib/server/geminiCatalog";
+import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
 import {
   executeGeminiTranslation,
   geminiRoutingHttpStatus,
@@ -199,11 +200,30 @@ export async function POST(req: Request): Promise<Response> {
       );
     }
 
-    const payloadReq = body as unknown as MaskReviewRequest;
+    const rawLocalStats = isRecord(body.localStats) ? body.localStats : undefined;
+    const localStats: MaskReviewRequest["localStats"] = rawLocalStats
+      ? {
+          ...(typeof rawLocalStats.currentPixels === "number" ? { currentPixels: rawLocalStats.currentPixels } : {}),
+          ...(typeof rawLocalStats.suggestedPixels === "number" ? { suggestedPixels: rawLocalStats.suggestedPixels } : {}),
+          ...(typeof rawLocalStats.addedCount === "number" ? { addedCount: rawLocalStats.addedCount } : {}),
+          ...(typeof rawLocalStats.removedCount === "number" ? { removedCount: rawLocalStats.removedCount } : {}),
+        }
+      : undefined;
+    const payloadReq: MaskReviewRequest = {
+      imageBase64: body.imageBase64,
+      ...(typeof body.mimeType === "string" ? { mimeType: body.mimeType } : {}),
+      ...(typeof body.regionId === "string" ? { regionId: body.regionId } : {}),
+      ...(localStats ? { localStats } : {}),
+      ...(typeof body.apiKey === "string" ? { apiKey: body.apiKey } : {}),
+      ...(body.modelPreference !== undefined
+        ? { modelPreference: typeof body.modelPreference === "string" ? body.modelPreference : String(body.modelPreference) }
+        : {}),
+      ...(typeof body.allowPreview === "boolean" ? { allowPreview: body.allowPreview } : {}),
+    };
     const syncedSettings = getSyncedExtensionSettings();
     const rawModelPref =
-      payloadReq.modelPreference !== undefined
-        ? payloadReq.modelPreference
+      body.modelPreference !== undefined
+        ? body.modelPreference
         : syncedSettings.modelPreference || "auto";
     const parsedPref = parseModelPreference(rawModelPref);
     if (!parsedPref) {
@@ -298,18 +318,9 @@ export async function POST(req: Request): Promise<Response> {
           },
         };
 
-        const parseKeyList = (raw: string | undefined) =>
-          typeof raw === "string"
-            ? raw
-                .split(/[\s,;]+/)
-                .map((k) => k.trim())
-                .filter(Boolean)
-            : [];
-        const keyPool = Array.from(
-          new Set([
-            ...parseKeyList(effectiveApiKey),
-            ...parseKeyList(process.env.GEMINI_API_KEY),
-          ]),
+        const { apiKeys: keyPool } = buildOrderedGeminiKeyPool(
+          effectiveApiKey,
+          process.env.GEMINI_API_KEY,
         );
 
         const useFixedRouter = process.env.SUPERK_GEMINI_IMAGE_ROUTER !== "dynamic";

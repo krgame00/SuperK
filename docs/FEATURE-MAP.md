@@ -12,7 +12,7 @@ Quick 1-page index of where each SuperK feature lives. Check this file before sc
 ## 2. Translation, Gemini Routing & Track 2
 - Single & batch orchestrators: `hooks/useTranslation.ts`, `hooks/useTranslationPageRunner.ts`, `hooks/useTranslationCropAndRender.ts`, `hooks/useTranslationPageCaches.ts`, `lib/translation/batchOrchestrator.ts`, `lib/translation/pageRunnerFinalize.ts`, `lib/translation/pageRunnerSlicing.ts`, `lib/translation/pageRunnerEnhancedRetry.ts`
 - Live translation API (verified baseline): `src/app/api/translate/route.ts`, `src/app/api/translate/handler.ts`, `lib/server/geminiRequest.ts`, `lib/server/geminiRouteRequest.ts`
-- Experimental dynamic catalog (not on live path): `lib/server/geminiCatalog.ts`, `lib/server/geminiCatalogDiscovery.ts`, `lib/server/geminiCatalogRouting.ts`
+- Dynamic catalog router (not on live `/api/translate` image baseline; used by `/api/translation-review` text review and `/api/translate/models`): `lib/server/geminiCatalog.ts`, `lib/server/geminiCatalogDiscovery.ts`, `lib/server/geminiCatalogRouting.ts`
 - Model preference & local engines: `lib/translation/modelPreference.ts`, `src/app/api/translate/local-models/route.ts`, `src/app/api/translate/models/route.ts`, `src/app/api/translate/validate-key/route.ts`
 - Glossary & Pronoun Matrix: `lib/translation/glossary.ts`, `lib/translation/pronounMatrix.ts`, `components/workspace/settings/SettingsGlossarySection.tsx`, `components/workspace/settings/SettingsPronounMatrixSection.tsx`
 - Track 2 (Story Summary & Cross-Page Memory): `lib/storyContextStore.ts`, `src/app/api/story-summary/route.ts`, `components/workspace/settings/SettingsStoryContextSection.tsx`

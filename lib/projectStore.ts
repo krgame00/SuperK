@@ -14,6 +14,7 @@ import {
   type StoredCleaningResult,
 } from "./storage/projectStoreDb";
 import {
+  deleteCleaningResultForPage,
   loadCleaningResultAssets,
   loadCleaningResultsMetadata,
   saveCleaningAssets,
@@ -46,6 +47,7 @@ export {
   clearProjectSession,
   dataUrlToBlob,
   deleteAsset,
+  deleteCleaningResultForPage,
   loadAsset,
   loadCleaningResultAssets,
   loadCleaningResultsMetadata,

@@ -68,8 +68,8 @@ export function useTranslationBatchRuntime() {
     );
     if (!hasActiveCooldown) return;
 
-    setQuotaClockMs(Date.now());
-    let timerId: number | null = window.setInterval(() => {
+    let timerId: number | null = null;
+    const tick = () => {
       const now = Date.now();
       setQuotaClockMs(now);
       const stillActive = Object.values(quotaCooldownByGroup).some(
@@ -79,9 +79,12 @@ export function useTranslationBatchRuntime() {
         window.clearInterval(timerId);
         timerId = null;
       }
-    }, 250);
+    };
+    const immediateId = window.setTimeout(tick, 0);
+    timerId = window.setInterval(tick, 250);
 
     return () => {
+      window.clearTimeout(immediateId);
       if (timerId !== null) {
         window.clearInterval(timerId);
         timerId = null;

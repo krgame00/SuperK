@@ -54,10 +54,7 @@ export function OcrAreaTool({
 
   // Find and re-attach to #pageContainer whenever active or pageKey changes
   useEffect(() => {
-    if (!active || typeof document === "undefined") {
-      setContainer(null);
-      return;
-    }
+    if (!active || typeof document === "undefined") return;
 
     const bindContainer = () => {
       const pageContainerEl = document.getElementById("pageContainer");
@@ -86,13 +83,13 @@ export function OcrAreaTool({
       return true;
     };
 
-    if (bindContainer()) return;
     const rafId = requestAnimationFrame(() => {
       bindContainer();
     });
     return () => cancelAnimationFrame(rafId);
   }, [active, pageKey]);
 
+  const activeContainer = active ? container : null;
   if (!active) return null;
 
   const nw = naturalDimensionsRef.current.width;
@@ -110,7 +107,7 @@ export function OcrAreaTool({
     const startClientY = e.clientY;
     const startRect = { ...rect };
 
-    const cRect = container ? container.getBoundingClientRect() : null;
+    const cRect = activeContainer ? activeContainer.getBoundingClientRect() : null;
     const scale = cRect && nw > 0 ? cRect.width / nw : 1;
 
     const onPointerMove = (moveEv: PointerEvent) => {
@@ -148,7 +145,7 @@ export function OcrAreaTool({
     const startClientY = e.clientY;
     const startRect = { ...rect };
 
-    const cRect = container ? container.getBoundingClientRect() : null;
+    const cRect = activeContainer ? activeContainer.getBoundingClientRect() : null;
     const scale = cRect && nw > 0 ? cRect.width / nw : 1;
 
     const onPointerMove = (moveEv: PointerEvent) => {
@@ -200,7 +197,7 @@ export function OcrAreaTool({
     target.addEventListener("pointercancel", onPointerUp);
   };
 
-  const portalBox = container
+  const portalBox = activeContainer
     ? createPortal(
         <div
           data-ocr-selection-box="true"
@@ -253,7 +250,7 @@ export function OcrAreaTool({
             title="ปรับขนาด (ล่าง-ขวา)"
           />
         </div>,
-        container,
+        activeContainer,
       )
     : null;
 

@@ -19,6 +19,7 @@ import {
   saveStoryContextState,
 } from "@/lib/storyContextStore";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
+import { deleteCleaningResultForPage } from "@/lib/projectStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import {
   fetchExtensionPairingToken,
@@ -294,6 +295,9 @@ export function useWorkspaceDocumentManager({
       if (targetPage?.id) {
         pageBlobStore.delete(targetPage.id);
       }
+      if (targetPage) {
+        void deleteCleaningResultForPage(targetPage.url, targetPage.id);
+      }
       setPages((prev) => {
         const newPages = prev.filter((_, idx) => idx !== i);
         if (newPages.length === 0) setCurrentPage(0);
@@ -313,6 +317,9 @@ export function useWorkspaceDocumentManager({
       const targetPage = pagesRef.current[idx];
       if (targetPage?.id) {
         pageBlobStore.delete(targetPage.id);
+      }
+      if (targetPage) {
+        void deleteCleaningResultForPage(targetPage.url, targetPage.id);
       }
       setPages((prev) => {
         const newPages = prev.filter((_, i) => i !== idx);

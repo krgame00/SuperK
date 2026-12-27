@@ -116,11 +116,13 @@ export function TextBlocksPanel({
   }, [bubbles]);
 
   // Reset local drafts when switching pages
-  useEffect(() => {
+  const [prevActivePageUrl, setPrevActivePageUrl] = useState(activePageUrl);
+  if (activePageUrl !== prevActivePageUrl) {
+    setPrevActivePageUrl(activePageUrl);
     setDrafts({});
     setActiveIndex(null);
     setSearchQuery("");
-  }, [activePageUrl]);
+  }
 
   useEffect(() => {
     return () => {

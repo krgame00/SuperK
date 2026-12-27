@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { useDismissable } from "@/hooks/useDismissable";
 import { FileText, Copy, Check, Download, Sparkles, X } from "lucide-react";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
@@ -107,10 +107,24 @@ export function TranscriptModal({
   const [textValue, setTextValue] = useState("");
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
+  const [prevSync, setPrevSync] = useState({
+    isOpen: false,
+    pagesData,
+    scope,
+    currentPageIndex,
+  });
+  if (
+    isOpen &&
+    (!prevSync.isOpen ||
+      prevSync.pagesData !== pagesData ||
+      prevSync.scope !== scope ||
+      prevSync.currentPageIndex !== currentPageIndex)
+  ) {
+    setPrevSync({ isOpen, pagesData, scope, currentPageIndex });
     setTextValue(formatTranscriptText(pagesData, scope, currentPageIndex));
-  }, [isOpen, pagesData, scope, currentPageIndex]);
+  } else if (!isOpen && prevSync.isOpen) {
+    setPrevSync({ isOpen, pagesData, scope, currentPageIndex });
+  }
 
   useDismissable(isOpen, onClose);
 

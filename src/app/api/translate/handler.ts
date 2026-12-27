@@ -5,6 +5,7 @@ import {
   requestGemini,
 } from "@/lib/server/geminiRequest";
 import { GeminiRoutingError } from "@/lib/server/geminiCatalog";
+import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
 import {
   executeGeminiTranslation,
   geminiRoutingHttpStatus,
@@ -276,14 +277,14 @@ async function handleTranslationRequest(
     let data: GeminiResponseData;
     let translationMeta: TranslationObservabilityMeta | undefined;
     const useFixedRouter = process.env.SUPERK_GEMINI_IMAGE_ROUTER !== "dynamic";
-    const parseKeyList = (raw: string | undefined) =>
-      typeof raw === "string"
-        ? raw.split(/[\s,;]+/).map((key) => key.trim()).filter(Boolean)
-        : [];
-    const userKeys = Array.from(new Set(parseKeyList(effectiveUserApiKey)));
-    const serverKeys = Array.from(new Set(parseKeyList(process.env.GEMINI_API_KEY)));
-    const keyPool = Array.from(new Set([...userKeys, ...serverKeys]));
-    const rotationLength = userKeys.length > 0 ? userKeys.length : keyPool.length;
+    const { apiKeys: keyPool, rotationLength } = buildOrderedGeminiKeyPool(
+      effectiveUserApiKey,
+      process.env.GEMINI_API_KEY,
+    );
+    const redactKeyPool = (message: string) =>
+      [...keyPool]
+        .sort((left, right) => right.length - left.length)
+        .reduce((acc, key) => acc.replaceAll(key, "[REDACTED]"), message);
 
     try {
       if (useFixedRouter && keyPool.length === 0) {
@@ -343,11 +344,7 @@ async function handleTranslationRequest(
       translationMeta = result.meta;
     } catch (error) {
       if (error instanceof GeminiRequestError) {
-        const safeMessage = useFixedRouter
-          ? [...keyPool]
-              .sort((left, right) => right.length - left.length)
-              .reduce((message, key) => message.replaceAll(key, "[REDACTED]"), error.message)
-          : error.message;
+        const safeMessage = redactKeyPool(error.message);
         writeServerLog({
           level: error.status >= 500 ? "error" : "warn",
           category: "translate",
@@ -367,15 +364,16 @@ async function handleTranslationRequest(
         );
       }
       if (error instanceof GeminiRoutingError) {
+        const safeMessage = redactKeyPool(error.message);
         writeServerLog({
           level: "warn",
           category: "translate",
-          message: `Gemini routing error: ${error.message} (code: ${error.code})`,
+          message: `Gemini routing error: ${safeMessage} (code: ${error.code})`,
           details: { code: error.code, model: error.model, retryAfterMs: error.retryAfterMs },
         });
         return NextResponse.json(
           {
-            error: error.message,
+            error: safeMessage,
             code: error.code,
             retryable: Boolean(error.nextRetryAt),
             retryAfterMs: error.retryAfterMs,

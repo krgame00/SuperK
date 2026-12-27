@@ -51,12 +51,14 @@ export function ExportReportModal({
   onExportImageFormatChange,
 }: ExportReportModalProps): ReactElement | null {
   const [filterMode, setFilterMode] = useState<"all" | "issues" | "untranslated">("all");
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (!isOpen) setFilterMode("all");
+  }
 
   useEffect(() => {
-    if (!isOpen) {
-      setFilterMode("all");
-      return;
-    }
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };

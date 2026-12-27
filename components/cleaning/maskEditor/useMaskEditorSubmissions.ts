@@ -125,9 +125,12 @@ export function useMaskEditorSubmissions({
     };
   }, [fastPreviewUrl]);
 
-  useEffect(() => {
+  const previewResetKey = `${cleanUrl ?? ""}\u0000${sourceUrl}`;
+  const [prevPreviewResetKey, setPrevPreviewResetKey] = useState(previewResetKey);
+  if (previewResetKey !== prevPreviewResetKey) {
+    setPrevPreviewResetKey(previewResetKey);
     setFastPreviewUrl(null);
-  }, [cleanUrl, sourceUrl]);
+  }
 
   const handleFastCropInpaint = async () => {
     if (submittingRef.current || !selectedRegion || !imageDataRef.current) return;

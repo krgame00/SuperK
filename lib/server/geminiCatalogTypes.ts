@@ -211,6 +211,25 @@ export function splitGeminiApiKeys(
     .slice(0, limit);
 }
 
+export interface OrderedGeminiKeyPool {
+  userKeys: string[];
+  serverKeys: string[];
+  apiKeys: string[];
+  rotationLength: number;
+}
+
+export function buildOrderedGeminiKeyPool(
+  userApiKeyRaw?: string | null,
+  serverApiKeyRaw?: string | null,
+  limit = getGeminiKeyLimit(),
+): OrderedGeminiKeyPool {
+  const userKeys = splitGeminiApiKeys(userApiKeyRaw, limit);
+  const serverKeys = splitGeminiApiKeys(serverApiKeyRaw, limit);
+  const apiKeys = [...new Set([...userKeys, ...serverKeys])].slice(0, limit);
+  const rotationLength = userKeys.length > 0 ? userKeys.length : apiKeys.length;
+  return { userKeys, serverKeys, apiKeys, rotationLength };
+}
+
 export function resolveActiveGeminiKeyPool(
   userApiKeyRaw?: string | null,
   serverApiKeyRaw?: string | null,

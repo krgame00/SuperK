@@ -15,7 +15,10 @@ export function ColabMagicConnectHost(): ReactElement | null {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const startupCheckedRef = useRef(false);
-  const [pendingConfig, setPendingConfig] = useState<RemoteCleanerConfig | null>(null);
+  const [pendingConfig, setPendingConfig] = useState<RemoteCleanerConfig | null>(() =>
+    typeof window !== "undefined" ? parseCleanerMagicConnectHash(window.location.hash) : null,
+  );
+  const initialMagicLinkRef = useRef(pendingConfig !== null);
   const [isConnecting, setIsConnecting] = useState(false);
 
   const inspectHash = useCallback((): boolean => {
@@ -28,14 +31,19 @@ export function ColabMagicConnectHost(): ReactElement | null {
   }, []);
 
   useEffect(() => {
-    const foundMagicLink = inspectHash();
+    const foundMagicLink =
+      typeof window !== "undefined" &&
+      Boolean(parseCleanerMagicConnectHash(window.location.hash));
+    if (foundMagicLink) {
+      clearCleanerMagicConnectHashFromLocation();
+    }
     const onHashChange = () => {
       inspectHash();
     };
     window.addEventListener("hashchange", onHashChange);
 
     // Perform a single silent startup status check only if a Remote/Colab URL is already saved.
-    if (!foundMagicLink && !startupCheckedRef.current) {
+    if (!initialMagicLinkRef.current && !foundMagicLink && !startupCheckedRef.current) {
       startupCheckedRef.current = true;
       const saved = loadRemoteCleanerConfig();
       if (saved.url) {

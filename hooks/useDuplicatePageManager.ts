@@ -33,7 +33,7 @@ export function useDuplicatePageManager({
   onDeletePage,
 }: UseDuplicatePageManagerOptions) {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const promptedGroupsRef = useRef<Set<string>>(new Set());
+  const [promptedSignatures, setPromptedSignatures] = useState<Set<string>>(() => new Set());
   const lastSignatureByPageUrlRef = useRef<Map<string, string>>(new Map());
   const isSyncingRef = useRef(false);
 
@@ -45,29 +45,29 @@ export function useDuplicatePageManager({
   }, [pages, bubbleCacheRef, translationCacheRevision]);
 
   // Alert user immediately when newly imported pages introduce unresolved duplicate groups.
-  useEffect(() => {
-    if (duplicateGroups.length === 0) {
-      promptedGroupsRef.current.clear();
-      return;
+  if (duplicateGroups.length === 0) {
+    if (promptedSignatures.size > 0) {
+      setPromptedSignatures(new Set());
     }
-
-    let hasNewUnresolvedDuplicate = false;
+  } else {
+    const newSignatures: string[] = [];
     for (const group of duplicateGroups) {
       const unresolvedIndices = group.duplicateIndices.filter(
         (idx) => !pages[idx]?.duplicatePolicy,
       );
       if (unresolvedIndices.length === 0) continue;
       const groupSignature = `${group.hash}:${unresolvedIndices.map((idx) => getPageStableKey(pages[idx])).join(",")}`;
-      if (!promptedGroupsRef.current.has(groupSignature)) {
-        promptedGroupsRef.current.add(groupSignature);
-        hasNewUnresolvedDuplicate = true;
+      if (!promptedSignatures.has(groupSignature)) {
+        newSignatures.push(groupSignature);
       }
     }
-
-    if (hasNewUnresolvedDuplicate) {
+    if (newSignatures.length > 0) {
+      const next = new Set(promptedSignatures);
+      for (const sig of newSignatures) next.add(sig);
+      setPromptedSignatures(next);
       setIsModalOpen(true);
     }
-  }, [duplicateGroups, pages]);
+  }
 
   // Keep linked "shared" duplicate pages synchronized when one page's translation changes.
   useEffect(() => {

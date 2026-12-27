@@ -41,6 +41,7 @@ export async function exportLayeredPack({
   destDir,
   excludedNote,
   exportableTotal,
+  assertCurrentOutput,
   cleaningResultsByPage,
   getPageBubbles,
   setTranslationResult,
@@ -57,25 +58,28 @@ export async function exportLayeredPack({
       if (p.exportExcluded) continue;
       setTranslationResult(`⏳ กำลังแพ็กเลเยอร์ Photoshop หน้า ${i + 1}/${activePages.length}... (${Math.round(((i + 1) / activePages.length) * 100)}%)`);
       const numStr = String(i + 1).padStart(3, "0");
-      const folder = layeredZip.folder(`Page_${numStr}`);
-      if (!folder) continue;
       const origName = `page_${numStr}_original.png`;
       const cleanName = `page_${numStr}_inpainted.png`;
+      let origBlob: Blob | null = null;
       try {
-        const origBlob = await exportImageBlob(p.url);
-        folder.file(origName, origBlob);
+        origBlob = await exportImageBlob(p.url);
       } catch {
         failedAssetPages.add(i + 1);
       }
       const cleanUrl = cleaningResultsByPage.get(p.url)?.cleanUrl;
+      let cleanBlob: Blob | null = null;
       if (cleanUrl) {
         try {
-          const cleanBlob = await exportImageBlob(cleanUrl);
-          folder.file(cleanName, cleanBlob);
+          cleanBlob = await exportImageBlob(cleanUrl);
         } catch {
           failedAssetPages.add(i + 1);
         }
       }
+      assertCurrentOutput();
+      const folder = layeredZip.folder(`Page_${numStr}`);
+      if (!folder) continue;
+      if (origBlob) folder.file(origName, origBlob);
+      if (cleanBlob) folder.file(cleanName, cleanBlob);
       const bubbles = getPageBubbles(p.url);
       folder.file(
         `page_${numStr}_layers.json`,
@@ -90,6 +94,7 @@ export async function exportLayeredPack({
       setExportRenderProgress({ completed: exportProcessedCount, total: exportableTotal });
     }
     const content = await layeredZip.generateAsync({ type: "blob", compression: "STORE" });
+    assertCurrentOutput();
     await saveBlob(content, "SuperK_Layered_Photoshop_Pack.zip", destDir);
     if (failedAssetPages.size > 0) {
       const failedList = [...failedAssetPages].sort((a, b) => a - b).join(", ");

@@ -36,30 +36,41 @@ export function SettingsSystemAndExportSection({
   const [isPurging, setIsPurging] = useState(false);
   const [isPurgingOldCache, setIsPurgingOldCache] = useState(false);
   const isPurgingBrowserRef = useRef(false);
-  const [memoryUsage, setMemoryUsage] = useState<{ usedMB: number; budgetMB: number } | null>(null);
+  const readMemoryUsage = (): { usedMB: number; budgetMB: number } | null => {
+    try {
+      return {
+        usedMB: Math.round(workspaceResourceManager.getCurrentUsageMB()),
+        budgetMB: Math.round(workspaceResourceManager.getBudgetMB()),
+      };
+    } catch {
+      return null;
+    }
+  };
+  const [memoryUsage, setMemoryUsage] = useState<{ usedMB: number; budgetMB: number } | null>(() =>
+    isOpen ? readMemoryUsage() : null,
+  );
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    setMemoryUsage(isOpen ? readMemoryUsage() : null);
+  }
   const [pairingToken, setPairingToken] = useState<string>("");
   const [isCopiedToken, setIsCopiedToken] = useState(false);
 
   // Live page-cache memory readout while the modal is open.
   useEffect(() => {
-    if (!isOpen) {
-      setMemoryUsage(null);
-      return;
-    }
+    if (!isOpen) return;
     const read = () => {
-      try {
-        setMemoryUsage({
-          usedMB: Math.round(workspaceResourceManager.getCurrentUsageMB()),
-          budgetMB: Math.round(workspaceResourceManager.getBudgetMB()),
-        });
-      } catch {
-        // Manager not ready yet — the next tick retries.
-      }
+      const snapshot = readMemoryUsage();
+      if (snapshot) setMemoryUsage(snapshot);
     };
-    read();
     const timer = window.setInterval(read, 2000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+    };
   }, [isOpen]);
+
+  const visibleMemoryUsage = isOpen ? memoryUsage : null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -139,7 +150,7 @@ export function SettingsSystemAndExportSection({
 
   return (
     <>
-      {memoryUsage && memoryUsage.budgetMB > 0 && (
+      {visibleMemoryUsage && visibleMemoryUsage.budgetMB > 0 && (
         <div className="rounded-xl border border-border/70 bg-background/45 p-3">
           <span className="mb-1 block text-xs font-medium text-muted">
             Memory (แรมแคชหน้าภาพในเบราว์เซอร์)
@@ -147,21 +158,21 @@ export function SettingsSystemAndExportSection({
           <div aria-label="การใช้หน่วยความจำแคชหน้าภาพ">
             <div className="flex items-center justify-between text-[10px] text-muted">
               <span>
-                {memoryUsage.usedMB} MB จาก {memoryUsage.budgetMB} MB
+                {visibleMemoryUsage.usedMB} MB จาก {visibleMemoryUsage.budgetMB} MB
               </span>
               <span>
-                {Math.round((memoryUsage.usedMB / memoryUsage.budgetMB) * 100)}%
+                {Math.round((visibleMemoryUsage.usedMB / visibleMemoryUsage.budgetMB) * 100)}%
               </span>
             </div>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-hover">
               <div
                 className={`h-full rounded-full transition-all ${
-                  memoryUsage.usedMB / memoryUsage.budgetMB > 0.9
+                  visibleMemoryUsage.usedMB / visibleMemoryUsage.budgetMB > 0.9
                     ? "bg-red-500"
                     : "bg-primary"
                 }`}
                 style={{
-                  width: `${Math.min(100, Math.round((memoryUsage.usedMB / memoryUsage.budgetMB) * 100))}%`,
+                  width: `${Math.min(100, Math.round((visibleMemoryUsage.usedMB / visibleMemoryUsage.budgetMB) * 100))}%`,
                 }}
               />
             </div>

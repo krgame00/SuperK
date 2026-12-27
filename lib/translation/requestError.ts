@@ -10,7 +10,7 @@ export type TranslationErrorCode =
   | "cancelled";
 
 export interface TranslationObservabilityMeta {
-  provider: "gemini" | "openai_compatible" | "mock";
+  provider: "gemini" | "openai_compatible";
   model: string;
   attemptCount: number;
   elapsedMs: number;

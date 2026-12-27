@@ -11,7 +11,6 @@ const eslintConfig = defineConfig([
     // TypeScript and tests while avoiding CI-only failures from those rules.
     rules: {
       "react-hooks/refs": "off",
-      "react-hooks/set-state-in-effect": "off",
     },
   },
   {

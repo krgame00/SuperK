@@ -82,6 +82,7 @@ describe("lib/projectStore characterization (Wave 4.1 prerequisite)", () => {
       "clearProjectSession",
       "dataUrlToBlob",
       "deleteAsset",
+      "deleteCleaningResultForPage",
       "exportPortableProjectBundle",
       "importPortableProjectBundle",
       "loadAsset",

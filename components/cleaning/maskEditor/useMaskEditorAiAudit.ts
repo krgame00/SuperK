@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useState,
   type Dispatch,
   type MutableRefObject,
@@ -87,10 +86,33 @@ export function useMaskEditorAiAudit({
   const [isRequestingGeminiMask, setIsRequestingGeminiMask] = useState(false);
   const [isAuditingAi, setIsAuditingAi] = useState(false);
 
-  useEffect(() => {
+  const [prevAuditDeps, setPrevAuditDeps] = useState({
+    sourceUrl,
+    maskUrl,
+    proposalMaskUrl,
+    regionId,
+    regions,
+    textRole: selectedRegion?.textRole,
+  });
+  if (
+    prevAuditDeps.sourceUrl !== sourceUrl ||
+    prevAuditDeps.maskUrl !== maskUrl ||
+    prevAuditDeps.proposalMaskUrl !== proposalMaskUrl ||
+    prevAuditDeps.regionId !== regionId ||
+    prevAuditDeps.regions !== regions ||
+    prevAuditDeps.textRole !== selectedRegion?.textRole
+  ) {
+    setPrevAuditDeps({
+      sourceUrl,
+      maskUrl,
+      proposalMaskUrl,
+      regionId,
+      regions,
+      textRole: selectedRegion?.textRole,
+    });
     setAiAudit(null);
     setAiViewMode("diff");
-  }, [sourceUrl, maskUrl, proposalMaskUrl, regionId, regions, selectedRegion?.textRole]);
+  }
 
   const dismissAiAuditForStroke = useCallback(() => {
     if (!aiAudit) return;

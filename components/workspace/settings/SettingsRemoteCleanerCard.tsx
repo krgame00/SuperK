@@ -78,6 +78,20 @@ export function SettingsRemoteCleanerCard({
   const [urlError, setUrlError] = useState<string | null>(null);
   const [hasEditedUrl, setHasEditedUrl] = useState(false);
   const [probeState, setProbeState] = useState<ProbeState>({ kind: "idle" });
+  const [prevIsOpen, setPrevIsOpen] = useState(false);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      const saved = loadRemoteCleanerConfig();
+      setUrlInput(saved.url);
+      setSecretInput(saved.secret);
+      setSavedUrl(saved.url);
+      setAutoFallback(Boolean(saved.autoFallback));
+      setUrlError(null);
+      setHasEditedUrl(false);
+      setProbeState(saved.url ? { kind: "checking" } : { kind: "idle" });
+    }
+  }
 
   const runProbe = async (config: RemoteCleanerConfig, signal?: AbortSignal) => {
     activeProbeRef.current?.abort();
@@ -112,21 +126,13 @@ export function SettingsRemoteCleanerCard({
     }
     const saved = loadRemoteCleanerConfig();
     savedConfigRef.current = { url: saved.url, secret: saved.secret };
-    setUrlInput(saved.url);
-    setSecretInput(saved.secret);
-    setSavedUrl(saved.url);
-    setAutoFallback(Boolean(saved.autoFallback));
-    setUrlError(null);
-    setHasEditedUrl(false);
 
     if (!saved.url) {
-      setProbeState({ kind: "idle" });
       return;
     }
 
     const controller = new AbortController();
     activeProbeRef.current = controller;
-    setProbeState({ kind: "checking" });
     void probeCleanerStatus(saved, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;

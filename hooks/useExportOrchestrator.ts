@@ -6,7 +6,7 @@ import {
   useEffect,
   useCallback,
 } from "react";
-import { getWorkspaceSetting, hasStoredWorkspaceSetting, setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
+import { useWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 import {
   normalizeExportImageFormat,
   type ExportImageFormat,
@@ -131,25 +131,20 @@ export function useExportOrchestrator({
   const internalExplicitlyApprovedExportPagesRef = useRef<Set<string>>(new Set());
   const explicitlyApprovedExportPagesRef = externalExplicitlyApprovedExportPagesRef ?? internalExplicitlyApprovedExportPagesRef;
 
-  const [exportImageFormat, setExportImageFormatState] = useState<ExportImageFormat>("jpg");
-  const exportImageFormatRef = useRef<ExportImageFormat>("jpg");
+  const [exportImageFormat, setExportImageFormatStore] = useWorkspaceSetting("exportImageFormat");
+  const exportImageFormatRef = useRef<ExportImageFormat>(exportImageFormat);
   const exportFormatExplicitRef = useRef(false);
 
   useEffect(() => {
-    if (hasStoredWorkspaceSetting("exportImageFormat")) {
-      const saved = getWorkspaceSetting("exportImageFormat");
-      setExportImageFormatState(saved);
-      exportImageFormatRef.current = saved;
-    }
-  }, []);
+    exportImageFormatRef.current = exportImageFormat;
+  }, [exportImageFormat]);
 
   const setExportImageFormat = useCallback((nextFormat: ExportImageFormat) => {
     const normalized = normalizeExportImageFormat(nextFormat);
     exportFormatExplicitRef.current = true;
     exportImageFormatRef.current = normalized;
-    setExportImageFormatState(normalized);
-    setWorkspaceSetting("exportImageFormat", normalized);
-  }, []);
+    setExportImageFormatStore(normalized);
+  }, [setExportImageFormatStore]);
 
   const {
     isExportReportOpen,

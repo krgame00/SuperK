@@ -5,6 +5,7 @@ import {
   requestGemini,
   requestOpenAICompatible,
 } from "@/lib/server/geminiRequest";
+import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import {
@@ -53,12 +54,6 @@ export interface ParsedStorySummaryResponse {
   summary: string;
   suggestedGlossary: SuggestedGlossaryItem[];
   suggestedPronouns: SuggestedPronounItem[];
-}
-
-function parseKeyList(raw: string | undefined): string[] {
-  return typeof raw === "string"
-    ? raw.split(/[\s,;]+/).map((key) => key.trim()).filter(Boolean)
-    : [];
 }
 
 function buildSummaryPrompt(
@@ -280,8 +275,9 @@ export async function POST(req: Request) {
       typeof body.apiKey === "string" && body.apiKey.trim()
         ? body.apiKey
         : syncedSettings.geminiApiKey;
-    const apiKeys = Array.from(
-      new Set([...parseKeyList(userApiKeyRaw), ...parseKeyList(process.env.GEMINI_API_KEY)]),
+    const { apiKeys } = buildOrderedGeminiKeyPool(
+      userApiKeyRaw,
+      process.env.GEMINI_API_KEY,
     );
     trackedSecrets.push(...apiKeys);
     if (apiKeys.length === 0) {

@@ -1,5 +1,57 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## AI-CODE-AUDIT Wave 5 Fixes (`F-08`, `F-14`, `F-15`, `F-06`, `F-13`: Unified Gemini Key Pool & Dynamic Redaction, `exportLayeredPack` Stale Guard, Cleaning Asset GC on Delete, Re-enable `react-hooks/set-state-in-effect`) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Fixes Implemented (Wave 5 from `AI-CODE-AUDIT.md`):
+   - **`F-08` (Unified Gemini Key Pool, Dynamic Redaction & `mask-review` Type Guard)**:
+     - `lib/server/geminiCatalogTypes.ts`: Added `buildOrderedGeminiKeyPool()` (user keys first, deduplicated, capped by `getGeminiKeyLimit()` / `SUPERK_GEMINI_MAX_KEYS` default 10, computing `rotationLength`).
+     - Replaced duplicate local `parseKeyList` in `src/app/api/translate/handler.ts`, `src/app/api/mask-review/route.ts`, `src/app/api/story-summary/route.ts`, and `src/app/api/translate-text/route.ts` with `buildOrderedGeminiKeyPool()`.
+     - `src/app/api/translate/handler.ts`: Applied `redactKeyPool()` unconditionally to `GeminiRequestError` (fixed AND dynamic branches) and `GeminiRoutingError` messages.
+     - `src/app/api/mask-review/route.ts`: Replaced `body as unknown as MaskReviewRequest` with explicit runtime-validated construction of `MaskReviewRequest` (including `localStats` numeric fields).
+     - `docs/FEATURE-MAP.md`: Clarified that `executeGeminiTranslation()` is not on the live `/api/translate` image baseline while `/api/translation-review` and `/api/translate/models` use the catalog router.
+   - **`F-14` & `F-15` (Stale-Export Guard & Dead Provider Cleanup)**:
+     - `lib/export/exportStrategies.ts`: Wired `assertCurrentOutput()` into `exportLayeredPack()` after per-page asset fetches and immediately before `saveBlob()`.
+     - `lib/translation/requestError.ts`: Removed unused `"mock"` from `TranslationObservabilityMeta.provider`.
+   - **`F-06` (Cleaning Asset Garbage Collection on Page Deletion)**:
+     - `lib/storage/projectStoreCleaning.ts` & `lib/projectStore.ts`: Added and re-exported `deleteCleaningResultForPage(pageUrl, pageId?)` to delete matching `cleaning_results` rows and unreferenced cleaning asset blobs while retaining any asset IDs referenced by remaining rows.
+     - `hooks/useWorkspaceDocumentManager.ts`: Invoked `void deleteCleaningResultForPage(targetPage.url, targetPage.id)` inside `handleDeletePage()` and `handleRemovePage()`.
+   - **`F-13` (Fixed All 20 `react-hooks/set-state-in-effect` Violations & Permanently Re-enabled Rule)**:
+     - Fixed all 17 files (`RemnantReviewPanel.tsx`, `useMaskEditorAiAudit.ts`, `useMaskEditorSubmissions.ts`, `OcrAreaTool.tsx`, `TextBlocksPanel.tsx`, `TranscriptModal.tsx`, `ColabMagicConnectHost.tsx`, `ExportReportModal.tsx`, `SystemLogsModal.tsx`, `SettingsRemoteCleanerCard.tsx`, `SettingsStoryContextSection.tsx`, `SettingsSystemAndExportSection.tsx`, `useDuplicatePageManager.ts`, `useExportOrchestrator.ts`, `useTranslationBatchRuntime.ts`, `useTranslationSessionPersistence.ts`, `useWorkspaceToolbarView.ts`) using render-time state sync, derived values, `useWorkspaceSetting`, lazy initialization, and async subscription/timer callbacks.
+     - `eslint.config.mjs`: Removed `"react-hooks/set-state-in-effect": "off"` so only `"react-hooks/refs": "off"` remains disabled.
+
+2) Regression Tests Added / Updated:
+   - Added `tests/storage/deleteCleaningResult.test.ts` (2 tests: removes deleted page metadata/blobs while preserving other pages and shared asset blobs).
+   - Added `tests/export/exportLayeredPack.test.ts` (2 tests: aborts before `saveBlob` on stale output after zip generation and during fetch loop).
+   - Extended `tests/translation/dynamicRoutingRoutes.test.ts` (`buildOrderedGeminiKeyPool` ordering/dedup/limit + dynamic-router `GeminiRequestError`/`GeminiRoutingError` secret redaction).
+   - Updated `tests/cleaning/projectStore.characterization.test.ts` (pinned `deleteCleaningResultForPage` export) and `tests/workspace/useWorkspaceDocumentManager.test.tsx` (added `deleteCleaningResultForPage` mock + assertions).
+
+3) Verification Evidence:
+   - `npm run typecheck`: exit `0`.
+   - `npm run lint`: exit `0` (0 errors, 0 warnings, with `react-hooks/set-state-in-effect`, `react-hooks/immutability`, `react-hooks/preserve-manual-memoization`, manual `chrome-extension/*.js`, and `public/sw.js` ALL active).
+   - `node scripts/check-file-size.mjs`: `426 files checked (< 600 lines)` (exit `0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 380 files (6.6s) — No circular dependency found!` (exit `0`).
+   - Targeted Wave 5 tests (7 files): `26 passed (26)` (exit `0`).
+   - Full Vitest prior to the 3 targeted fixes (`npx vitest run --root . --maxWorkers=4 --exclude tests/api/nextServer.integration.test.ts --exclude tests/integration/realWorkloadPatch6.test.ts`): `338 passed | 1 skipped | 3 failed (342)` (`2,744 passed | 3 skipped | 3 failed`); all 3 failures (`projectStore.characterization`, `SettingsModalMemory`, `useWorkspaceDocumentManager`) were fixed and re-verified (`3 passed (3), 23 passed (23)`, exit `0`), plus Settings/Workspace consumer suite (`SettingsModalMemory`, `SettingsRemoteCleanerCard`, `workspaceAccessibility`, `WorkspacePage`): `4 passed (4), 67 passed (67)` (exit `0`).
+   - `npx vitest run --root . tests/api/nextServer.integration.test.ts`: **5 passed (5)** in 6.85s (exit `0`; `tsconfig.json` reverted via `git checkout -- tsconfig.json`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (9.7s compile, 15.0s TS, 22/22 static pages, standalone synced, `proxyClientMaxBodySize: "85mb"`, exit `0`).
+
+## Integration & Playwright E2E Runtime Verification (`TC-25` Layout / `TC-27` HTTP Router) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-prove-it-works`)
+
+1) Verification Executed (on `HEAD` `30e4196`, ports `3000`/`8765` initially offline):
+   - `npx vitest run --root . tests/api/nextServer.integration.test.ts`: **5 passed (5)** in 4.43s (exit `0`, booted fresh private Next 16 dev server via `tests/api/nextServerChild.mjs`, `server.reused === false`, verified clean proxy forwarding to sidecar stub, dot-segment blocking, DNS-rebinding Host/Origin refusal, and pairing token enforcement over real HTTP).
+   - `npx vitest run --root . tests/integration/realWorkloadPatch6.test.ts`: **3 passed | 2 skipped (5)** in 2.25s (exit `0`; tests 3 and 4 skipped via `ctx.skip()` because `127.0.0.1:8765` and `127.0.0.1:3000` were offline).
+   - `npx playwright install chromium`: installed Chromium v1255 (`chromium-1255`, `chromium_headless_shell-1255`, `ffmpeg-1013`, `winldd-1007`) into user cache (exit `0`).
+   - `npm run test:e2e`: **10 passed (10)** in 13.5s (exit `0`, all 5 specs in `e2e/workspace.spec.mjs` across `laptop-lg-1024` and `desktop-xl-1440`).
+
+2) Hygiene & Environment Notes:
+   - Next.js 16.5.2 `next dev` auto-re-added `".next/dev/dev/types/**/*.ts"` to `tsconfig.json`; reverted via `git checkout -- tsconfig.json`.
+   - Verified port `3000` free and `git status --short` clean (apart from pre-existing untracked `.impeccable/`, `AI-CODE-AUDIT.md`, `Microsoft/`) prior to this note.
+   - Still unverified (external/live services): live Python `ocr-service` (`:8765`), live Gemini API translation quality (`TC-23`), real-browser reload persistence & binary PDF/ZIP/CBZ/Webtoon export round-trips (`TC-25` remainder), and Cloud Mode on Vercel + Modal/Colab (`TC-26`).
+
 ## AI-CODE-AUDIT Wave 4 Fixes (`F-13`, `F-15`, `F-06`, `F-16`: Re-enable React 19 `immutability`/`preserve-manual-memoization`, Remove 11 Double Casts, Drop `mock-mask-png`, Large Backup Notice & Safe Standalone Env Injection) — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)

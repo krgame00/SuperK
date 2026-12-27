@@ -50,6 +50,13 @@ export function SystemLogsModal({
   initialLogs,
 }: SystemLogsModalProps): ReactElement | null {
   const [logs, setLogs] = useState<LogEntry[]>(() => initialLogs ?? getLogs());
+  const [prevInitialLogs, setPrevInitialLogs] = useState(initialLogs);
+  if (initialLogs !== prevInitialLogs) {
+    setPrevInitialLogs(initialLogs);
+    if (initialLogs) {
+      setLogs(initialLogs);
+    }
+  }
   const [levelFilter, setLevelFilter] = useState<"ALL" | LogLevel>("ALL");
   const [sourceFilter, setSourceFilter] = useState<"ALL" | LogSource>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -125,7 +132,13 @@ export function SystemLogsModal({
 
   useEffect(() => {
     if (!isOpen || activeView !== "storage") return;
-    void fetchStorage();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void fetchStorage();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, activeView, fetchStorage]);
 
   useEffect(() => {
@@ -138,19 +151,22 @@ export function SystemLogsModal({
     window.addEventListener("keydown", handleKeyDown);
 
     if (initialLogs) {
-      setLogs(initialLogs);
       return () => {
         window.removeEventListener("keydown", handleKeyDown);
       };
     }
 
-    void fetchCombinedLogs();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void fetchCombinedLogs();
+    });
 
     const unsubscribe = subscribeLogs((newEntry) => {
       setLogs((prev) => [newEntry, ...prev]);
     });
 
     return () => {
+      cancelled = true;
       unsubscribe();
       window.removeEventListener("keydown", handleKeyDown);
     };

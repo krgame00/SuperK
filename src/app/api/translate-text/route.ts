@@ -5,6 +5,7 @@ import {
   requestGemini,
   requestOpenAICompatible,
 } from "@/lib/server/geminiRequest";
+import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import {
@@ -114,17 +115,13 @@ export async function POST(req: Request) {
     // The Gemini flow keeps speaking model-id strings.
     const modelPreference = parsedPreference.engine === "gemini" ? parsedPreference.model : "auto";
 
-    const parseKeyList = (raw: string | undefined) =>
-      typeof raw === "string"
-        ? raw.split(/[\s,;]+/).map((key) => key.trim()).filter(Boolean)
-        : [];
     const userApiKeyRaw = typeof apiKey === "string" && apiKey.trim()
       ? apiKey
       : syncedSettings.geminiApiKey;
-    const userKeys = Array.from(new Set(parseKeyList(userApiKeyRaw)));
-    const serverKeys = Array.from(new Set(parseKeyList(process.env.GEMINI_API_KEY)));
-    const apiKeys = Array.from(new Set([...userKeys, ...serverKeys]));
-    const rotationLength = userKeys.length > 0 ? userKeys.length : apiKeys.length;
+    const { apiKeys, rotationLength } = buildOrderedGeminiKeyPool(
+      userApiKeyRaw,
+      process.env.GEMINI_API_KEY,
+    );
     if (apiKeys.length === 0) {
       return NextResponse.json({ error: "Server missing API Key. Please add GEMINI_API_KEY to .env" }, { status: 500 });
     }

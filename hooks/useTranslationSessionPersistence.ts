@@ -274,6 +274,16 @@ export function useTranslationSessionPersistence({
     performSaveRef.current = performSave;
   }, [performSave]);
 
+  const isPagesEmpty = pages.length === 0;
+  const [wasPagesEmpty, setWasPagesEmpty] = useState(isPagesEmpty);
+  if (isPagesEmpty !== wasPagesEmpty) {
+    setWasPagesEmpty(isPagesEmpty);
+    if (isPagesEmpty) {
+      setSaveStatus("idle");
+      setSaveError(null);
+    }
+  }
+
   // Auto-save session to IndexedDB (debounced)
   useEffect(() => {
     if (debounceTimerRef.current !== null) {
@@ -284,8 +294,6 @@ export function useTranslationSessionPersistence({
       prevContentSignatureRef.current = null;
       prevCurrentPageRef.current = currentPage;
       isPositionOnlyPendingRef.current = false;
-      setSaveStatus("idle");
-      setSaveError(null);
       return;
     }
 

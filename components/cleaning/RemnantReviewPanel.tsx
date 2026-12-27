@@ -134,11 +134,13 @@ export function RemnantReviewPanel({
   // Auto-collapse when the user selects a text bubble or when the inspector is open:
   // effectiveSide docks left while the inspector is open or a bubble is selected,
   // without overwriting the user's saved side preference.
-  useEffect(() => {
+  const [prevInspectorOpen, setPrevInspectorOpen] = useState(isInspectorOpen);
+  if (isInspectorOpen !== prevInspectorOpen) {
+    setPrevInspectorOpen(isInspectorOpen);
     if (isInspectorOpen) {
       setIsCollapsed(true);
     }
-  }, [isInspectorOpen]);
+  }
 
   useEffect(() => {
     const unsubBubble = onWorkspaceEvent("superk:bubble-selected", (detail) => {
@@ -165,15 +167,14 @@ export function RemnantReviewPanel({
   const [comparison, setComparison] = useState<RemnantComparisonState>();
   const [wholeComparison, setWholeComparison] = useState<RemnantWholeComparisonState>();
   const [highlightedCandidateId, setHighlightedCandidateId] = useState<string | null>(null);
-  const prevSourceUrlRef = useRef<string | undefined>(sourceUrl);
-  useEffect(() => {
+  const [prevPageIdentity, setPrevPageIdentity] = useState({ sourceUrl, cleanUrl });
+  if (prevPageIdentity.sourceUrl !== sourceUrl || prevPageIdentity.cleanUrl !== cleanUrl) {
+    const switchedPage = Boolean(prevPageIdentity.sourceUrl && sourceUrl && prevPageIdentity.sourceUrl !== sourceUrl);
+    setPrevPageIdentity({ sourceUrl, cleanUrl });
     setHighlightedCandidateId(null);
-    if (prevSourceUrlRef.current && sourceUrl && prevSourceUrlRef.current !== sourceUrl) {
-      // Auto-collapse when switching to another page so the panel never blocks the newly opened page.
-      setIsCollapsed(true);
-    }
-    prevSourceUrlRef.current = sourceUrl;
-  }, [sourceUrl, cleanUrl]);
+    // Auto-collapse when switching to another page so the panel never blocks the newly opened page.
+    if (switchedPage) setIsCollapsed(true);
+  }
   const returnFocusRef = useRef<HTMLButtonElement | null>(null);
   const closeComparison = () => { setComparison(undefined); returnFocusRef.current?.focus(); };
 

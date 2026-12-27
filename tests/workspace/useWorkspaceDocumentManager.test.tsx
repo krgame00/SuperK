@@ -3,6 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 import { useWorkspaceDocumentManager } from "@/hooks/useWorkspaceDocumentManager";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
+import { deleteCleaningResultForPage } from "@/lib/projectStore";
 
 vi.mock("@/lib/lifecycle/pageBlobStore", () => ({
   pageBlobStore: {
@@ -35,6 +36,7 @@ vi.mock("react-hot-toast", () => {
 vi.mock("@/lib/projectStore", () => ({
   exportPortableProjectBundle: vi.fn(),
   importPortableProjectBundle: vi.fn(),
+  deleteCleaningResultForPage: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/customFonts", () => ({
@@ -102,6 +104,7 @@ describe("useWorkspaceDocumentManager", () => {
     });
 
     expect(pageBlobStore.delete).toHaveBeenCalledWith("p2");
+    expect(deleteCleaningResultForPage).toHaveBeenCalledWith("blob:p2", "p2");
     expect(result.current.pages).toHaveLength(2);
     expect(result.current.pages.map((p) => p.id)).toEqual(["p1", "p3"]);
     // currentPage was 2, now clamped to 1 because index 1 was deleted before it
@@ -113,6 +116,7 @@ describe("useWorkspaceDocumentManager", () => {
     });
 
     expect(pageBlobStore.delete).toHaveBeenCalledWith("p3");
+    expect(deleteCleaningResultForPage).toHaveBeenCalledWith("blob:p3", "p3");
     expect(result.current.pages).toHaveLength(1);
     expect(result.current.currentPage).toBe(0);
   });

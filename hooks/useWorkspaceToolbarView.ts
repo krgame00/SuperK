@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type SetStateAction } from "react";
 import { hydrateStoredCustomFonts } from "@/lib/customFonts";
-import { getWorkspaceSetting, setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
+import { getWorkspaceSetting, useWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 import type { WorkspaceLayer } from "@/components/cleaning/CleaningToolbar";
 
 export type ViewLayout = "single" | "scroll";
@@ -25,38 +25,54 @@ export function useWorkspaceToolbarView(options: WorkspaceToolbarViewOptions = {
   const [isSplitView, setIsSplitView] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [isFocusToolbarVisible, setIsFocusToolbarVisible] = useState(false);
-  const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition>("top");
-  const [isToolbarCollapsed, setIsToolbarCollapsed] = useState(false);
+  const [toolbarPosition, setToolbarPositionStore] = useWorkspaceSetting("cleanToolbarPosition");
+  const [isToolbarCollapsed, setIsToolbarCollapsedStore] = useWorkspaceSetting("cleanToolbarCollapsed");
 
-  // Restore toolbar preferences from central settings store and hydrate custom fonts
+  const setToolbarPosition = useCallback(
+    (update: SetStateAction<ToolbarPosition>) => {
+      const next =
+        typeof update === "function"
+          ? update(getWorkspaceSetting("cleanToolbarPosition"))
+          : update;
+      setToolbarPositionStore(next);
+    },
+    [setToolbarPositionStore],
+  );
+
+  const setIsToolbarCollapsed = useCallback(
+    (update: SetStateAction<boolean>) => {
+      const next =
+        typeof update === "function"
+          ? update(getWorkspaceSetting("cleanToolbarCollapsed"))
+          : update;
+      setIsToolbarCollapsedStore(next);
+    },
+    [setIsToolbarCollapsedStore],
+  );
+
+  // Hydrate custom fonts on mount
   useEffect(() => {
     void hydrateStoredCustomFonts();
-    setToolbarPosition(getWorkspaceSetting("cleanToolbarPosition"));
-    setIsToolbarCollapsed(getWorkspaceSetting("cleanToolbarCollapsed"));
   }, []);
 
   const toggleToolbarPosition = useCallback(() => {
-    setToolbarPosition((prev) => {
-      const next: ToolbarPosition = prev === "top" ? "bottom" : "top";
-      setWorkspaceSetting("cleanToolbarPosition", next);
-      return next;
-    });
-  }, []);
+    const next: ToolbarPosition =
+      getWorkspaceSetting("cleanToolbarPosition") === "top" ? "bottom" : "top";
+    setToolbarPositionStore(next);
+  }, [setToolbarPositionStore]);
 
   const toggleToolbarCollapsed = useCallback(() => {
-    setIsToolbarCollapsed((prev) => {
-      const next = !prev;
-      setWorkspaceSetting("cleanToolbarCollapsed", next);
-      return next;
-    });
-  }, []);
+    setIsToolbarCollapsedStore(!getWorkspaceSetting("cleanToolbarCollapsed"));
+  }, [setIsToolbarCollapsedStore]);
 
   // Reset focus toolbar visibility whenever entering focus mode
-  useEffect(() => {
+  const [prevFocusMode, setPrevFocusMode] = useState(isFocusMode);
+  if (isFocusMode !== prevFocusMode) {
+    setPrevFocusMode(isFocusMode);
     if (isFocusMode) {
       setIsFocusToolbarVisible(false);
     }
-  }, [isFocusMode]);
+  }
 
   const toggleFocusMode = useCallback(() => {
     setIsFocusMode((prev) => !prev);

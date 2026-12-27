@@ -194,3 +194,86 @@ export const loadCleaningResultAssets = async (
 
   return { cleanBlob, maskBlob, reviewMaskBlob, protectedMaskBlob };
 };
+
+function collectCleaningAssetIdsForKey(key: string): string[] {
+  return [
+    `clean_${key}`,
+    `mask_${key}`,
+    `review_mask_${key}`,
+    `protected_mask_${key}`,
+  ];
+}
+
+function collectCleaningAssetIds(row: StoredCleaningResult): string[] {
+  const ids = new Set<string>();
+  if (row.cleanAssetId) ids.add(row.cleanAssetId);
+  if (row.maskAssetId) ids.add(row.maskAssetId);
+  if (row.reviewMaskAssetId) ids.add(row.reviewMaskAssetId);
+  if (row.protectedMaskAssetId) ids.add(row.protectedMaskAssetId);
+  if (row.pageId) {
+    for (const id of collectCleaningAssetIdsForKey(row.pageId)) ids.add(id);
+  }
+  for (const id of collectCleaningAssetIdsForKey(encodeURIComponent(row.pageUrl))) {
+    ids.add(id);
+  }
+  return [...ids];
+}
+
+export const deleteCleaningResultForPage = async (
+  pageUrl: string,
+  pageId?: string,
+): Promise<void> => {
+  let db: IDBDatabase | undefined;
+  try {
+    db = await openDB();
+    const tx = db.transaction([CLEANING_STORE_NAME, ASSET_STORE_NAME], "readwrite");
+    const done = transactionDone(tx);
+    const cleaningStore = tx.objectStore(CLEANING_STORE_NAME);
+    const assetStore = tx.objectStore(ASSET_STORE_NAME);
+    const allRows = await requestResult<StoredCleaningResult[]>(
+      cleaningStore.getAll() as IDBRequest<StoredCleaningResult[]>,
+    );
+
+    const matching: StoredCleaningResult[] = [];
+    const remaining: StoredCleaningResult[] = [];
+    for (const row of allRows) {
+      if (row.pageUrl === pageUrl || (Boolean(pageId) && row.pageId === pageId)) {
+        matching.push(row);
+      } else {
+        remaining.push(row);
+      }
+    }
+
+    for (const row of matching) {
+      cleaningStore.delete(row.pageUrl);
+    }
+
+    const retainedAssetIds = new Set<string>();
+    for (const row of remaining) {
+      for (const id of collectCleaningAssetIds(row)) retainedAssetIds.add(id);
+    }
+
+    const candidateDeleteIds = new Set<string>();
+    for (const row of matching) {
+      for (const id of collectCleaningAssetIds(row)) candidateDeleteIds.add(id);
+    }
+    if (pageId) {
+      for (const id of collectCleaningAssetIdsForKey(pageId)) candidateDeleteIds.add(id);
+    }
+    for (const id of collectCleaningAssetIdsForKey(encodeURIComponent(pageUrl))) {
+      candidateDeleteIds.add(id);
+    }
+
+    for (const id of candidateDeleteIds) {
+      if (!retainedAssetIds.has(id)) {
+        assetStore.delete(id);
+      }
+    }
+
+    await done;
+  } catch (err) {
+    console.warn("Failed to delete cleaning result for page", err);
+  } finally {
+    db?.close?.();
+  }
+};

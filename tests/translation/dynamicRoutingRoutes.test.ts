@@ -16,7 +16,9 @@ vi.mock("@/lib/server/geminiTranslationRouter", async (importOriginal) => {
   };
 });
 
-import { requestGemini } from "@/lib/server/geminiRequest";
+import { GeminiRequestError, requestGemini } from "@/lib/server/geminiRequest";
+import { GeminiRoutingError } from "@/lib/server/geminiCatalog";
+import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
 import { executeGeminiTranslation } from "@/lib/server/geminiTranslationRouter";
 import { POST as translateImage } from "@/src/app/api/translate/route";
 import { POST as translateText } from "@/src/app/api/translate-text/route";
@@ -164,5 +166,75 @@ describe("translation routes use shared Gemini routing for image workflow", () =
       modelPreference: "gemini-3.8-flash",
     }));
     expect(requestGeminiMock).not.toHaveBeenCalled();
+  });
+
+  test("buildOrderedGeminiKeyPool deduplicates, orders user keys first, and enforces key limit", () => {
+    const manyUserKeys = Array.from({ length: 12 }, (_, i) => `user-k${i + 1}`).join(",");
+    const pool = buildOrderedGeminiKeyPool(
+      `user-k1,${manyUserKeys}`,
+      "user-k2,server-1,server-2",
+    );
+    expect(pool.userKeys).toHaveLength(10);
+    expect(pool.userKeys[0]).toBe("user-k1");
+    expect(pool.apiKeys).toHaveLength(10);
+    expect(pool.rotationLength).toBe(10);
+
+    const mixed = buildOrderedGeminiKeyPool("u1,u2", "u2,s1,s2");
+    expect(mixed.userKeys).toEqual(["u1", "u2"]);
+    expect(mixed.serverKeys).toEqual(["u2", "s1", "s2"]);
+    expect(mixed.apiKeys).toEqual(["u1", "u2", "s1", "s2"]);
+    expect(mixed.rotationLength).toBe(2);
+
+    const serverOnly = buildOrderedGeminiKeyPool("", "s1,s2,s1");
+    expect(serverOnly.userKeys).toEqual([]);
+    expect(serverOnly.apiKeys).toEqual(["s1", "s2"]);
+    expect(serverOnly.rotationLength).toBe(2);
+  });
+
+  test("dynamic image routing redacts API keys on GeminiRequestError and GeminiRoutingError", async () => {
+    executeMock.mockRejectedValueOnce(
+      new GeminiRequestError(
+        "upstream leaked user-secret-key and server-a",
+        "GEMINI_UPSTREAM",
+        502,
+        false,
+      ),
+    );
+    const reqErrRes = await translateImage(new Request("http://localhost/api/translate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        imageBase64: "valid-base64",
+        mimeType: "image/png",
+        targetLang: "Thai",
+        apiKey: "user-secret-key",
+      }),
+    }));
+    const reqErrBody = (await reqErrRes.json()) as { error: string };
+    expect(reqErrRes.status).toBe(502);
+    expect(reqErrBody.error).not.toContain("user-secret-key");
+    expect(reqErrBody.error).not.toContain("server-a");
+    expect(reqErrBody.error).toContain("[REDACTED]");
+
+    executeMock.mockRejectedValueOnce(
+      new GeminiRoutingError(
+        "routing leaked user-secret-key and server-b",
+        "GEMINI_ROUTE_UNAVAILABLE",
+      ),
+    );
+    const routingErrRes = await translateImage(new Request("http://localhost/api/translate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        imageBase64: "valid-base64",
+        mimeType: "image/png",
+        targetLang: "Thai",
+        apiKey: "user-secret-key",
+      }),
+    }));
+    const routingErrBody = (await routingErrRes.json()) as { error: string };
+    expect(routingErrBody.error).not.toContain("user-secret-key");
+    expect(routingErrBody.error).not.toContain("server-b");
+    expect(routingErrBody.error).toContain("[REDACTED]");
   });
 });

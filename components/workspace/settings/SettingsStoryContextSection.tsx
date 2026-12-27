@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import { BookOpen, Check, ChevronDown, ChevronUp, Loader2, Plus, Sparkles, Trash2, X } from "lucide-react";
 import {
   clearStoryContextPages,
@@ -50,11 +50,13 @@ export function SettingsStoryContextSection({
   const [draftPronouns, setDraftPronouns] = useState<SuggestedPronounItem[]>([]);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
     if (isOpen) {
       setState(loadStoryContextState());
     }
-  }, [isOpen]);
+  }
 
   const { storedPagesCount, storedLinesCount, chronologicalLines } = useMemo(() => {
     const sortedPages = Object.values(state.pages)
