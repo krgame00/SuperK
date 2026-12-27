@@ -12,6 +12,7 @@ import {
   buildPronounMatrixDirectives,
 } from "@/lib/translation/pronounMatrix";
 import type { ModelPreferenceWire } from "@/lib/translation/modelPreference";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 
 export const MAX_TRANSLATION_BODY_BYTES = 30 * 1024 * 1024;
 export const MAX_TRANSLATION_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -257,23 +258,19 @@ export type ParsedTranslationRequest =
 export async function parseAndValidateTranslationRequest(
   req: Request,
 ): Promise<ParsedTranslationRequest> {
-    const declaredLength = Number(req.headers.get("content-length") ?? "0");
-    if (
-      Number.isFinite(declaredLength) &&
-      declaredLength > MAX_TRANSLATION_BODY_BYTES
-    ) {
-      return { ok: false, response: NextResponse.json(
-        { error: "Translation request is too large" },
-        { status: 413 },
-      ) };
+    const parsedBody = await readJsonBodyWithLimit(req, MAX_TRANSLATION_BODY_BYTES);
+    if (!parsedBody.ok) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          parsedBody.status === 413
+            ? { error: "Translation request is too large" }
+            : { error: "Invalid translation payload", code: "INVALID_REQUEST" },
+          { status: parsedBody.status },
+        ),
+      };
     }
-
-    let body: unknown;
-    try {
-      body = await req.json();
-    } catch {
-      return { ok: false, response: NextResponse.json({ error: "Invalid translation payload", code: "INVALID_REQUEST" }, { status: 400 }) };
-    }
+    const body = parsedBody.data;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return { ok: false, response: NextResponse.json({ error: "Invalid translation payload", code: "INVALID_REQUEST" }, { status: 400 }) };
     }

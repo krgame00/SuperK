@@ -129,17 +129,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       settings.allowPreviewModels = allowPreview.checked;
       if (settings.translationMode === 'server') settings.serverUrl = SuperKServer.normalizeUrl(settings.serverUrl);
       if (settings.translationMode === 'direct' && !settings.apiKey) throw new Error('กรุณากรอก Gemini API Key');
-      // The pairing token is a local secret — it must never return to
-      // chrome.storage.sync.
-      const { pairingToken, ...syncSettings } = settings;
+      // Local secrets (pairingToken and apiKey) must NEVER be written to
+      // chrome.storage.sync — keep them strictly in chrome.storage.local.
+      const { pairingToken, apiKey, ...syncSettings } = settings;
       await chrome.storage.sync.set(syncSettings);
-      try {
+      await chrome.storage.sync?.remove?.(['pairingToken', 'apiKey']).catch?.(() => {});
+      if (chrome.storage?.local?.set) {
         if (pairingToken) await chrome.storage.local.set({ pairingToken });
-        else await chrome.storage.local.remove('pairingToken');
-      } catch {
-        // No local storage access — keep the legacy sync write so the token
-        // is not lost; the next read migrates it back to local.
-        await chrome.storage.sync.set({ pairingToken });
+        else await chrome.storage.local?.remove?.('pairingToken');
+        if (apiKey) await chrome.storage.local.set({ apiKey });
+        else await chrome.storage.local?.remove?.('apiKey');
+      } else if (pairingToken || apiKey) {
+        throw new Error('ไม่สามารถเข้าถึงพื้นที่จัดเก็บในเครื่อง (chrome.storage.local) สำหรับบันทึกคีย์ลับได้');
       }
       report('บันทึกแล้ว คลิกขวาที่ภาพเพื่อเริ่มแปล');
     } catch (error) {

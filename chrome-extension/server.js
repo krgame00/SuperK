@@ -6,6 +6,11 @@ globalThis.SuperKServer = {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
       throw new Error('ใช้ URL http:// หรือ https:// โดยไม่มีรหัสผ่าน query หรือ #');
     }
+    const hostname = url.hostname.toLowerCase();
+    const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
+    if (url.protocol === 'http:' && !isLoopback) {
+      throw new Error('URL เซิร์ฟเวอร์ระยะไกลต้องใช้ https:// เท่านั้น (http:// อนุญาตเฉพาะ localhost/127.0.0.1)');
+    }
     return url.href.replace(/\/+$/, '');
   },
 
@@ -548,12 +553,9 @@ globalThis.SuperKServer = {
   },
 };
 
-// The pairing token is a local secret: it must not live in
-// chrome.storage.sync (it would sync to the user's Google profile, and sync
-// quota churn can silently drop it). Reads prefer chrome.storage.local and
-// migrate any token found in sync over to local, scrubbing it from sync.
-// Every storage access is defensive — the helper must keep working in
-// contexts where sync or local is unavailable.
+// Local secrets (pairingToken and apiKey) must not live in chrome.storage.sync
+// (they would sync to the user's Google profile). Reads prefer chrome.storage.local
+// and migrate any legacy values found in sync over to local, scrubbing them from sync.
 async function loadExtensionSettings(defaults) {
   const fallback = { ...defaults };
   let syncStored = fallback;
@@ -563,13 +565,17 @@ async function loadExtensionSettings(defaults) {
     syncStored = fallback;
   }
   let localToken = '';
+  let localApiKey = '';
   try {
-    const localStored = (await chrome.storage?.local?.get?.({ pairingToken: '' })) || {};
+    const localStored = (await chrome.storage?.local?.get?.({ pairingToken: '', apiKey: '' })) || {};
     localToken = typeof localStored.pairingToken === 'string' ? localStored.pairingToken : '';
+    localApiKey = typeof localStored.apiKey === 'string' ? localStored.apiKey : '';
   } catch {
     localToken = '';
+    localApiKey = '';
   }
   const syncToken = typeof syncStored.pairingToken === 'string' ? syncStored.pairingToken : '';
+  const syncApiKey = typeof syncStored.apiKey === 'string' ? syncStored.apiKey : '';
   if (syncToken && !localToken) {
     try {
       await chrome.storage?.local?.set?.({ pairingToken: syncToken });
@@ -578,6 +584,18 @@ async function loadExtensionSettings(defaults) {
       // Best-effort migration; the merged read below still returns the token.
     }
   }
-  return { ...syncStored, pairingToken: localToken || syncToken };
+  if (syncApiKey && !localApiKey) {
+    try {
+      await chrome.storage?.local?.set?.({ apiKey: syncApiKey });
+      await chrome.storage?.sync?.remove?.('apiKey');
+    } catch {
+      // Best-effort migration; the merged read below still returns the key.
+    }
+  }
+  return {
+    ...syncStored,
+    pairingToken: localToken || syncToken,
+    apiKey: localApiKey || syncApiKey,
+  };
 }
 globalThis.loadExtensionSettings = loadExtensionSettings;

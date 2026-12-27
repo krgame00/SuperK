@@ -180,10 +180,21 @@ describe("Workspace Handoff & Session Append Protocol (Ticket 04)", () => {
 
       const handoffRes = await handoffEndpoint(handoffReq);
       expect(handoffRes.status).toBe(200);
+      expect(handoffRes.headers.get("cache-control")).toBe("no-store");
       const handoffData = await handoffRes.json();
       expect(handoffData.pageUrl).toBe("https://manga.test/p1.png");
       expect(handoffData.bubbles[0].t).toBe("แปลแล้ว");
       expect(handoffData.originUrl).toBe("https://manga.test/chapter/1");
+      expect(appendData.handoffId).toMatch(/^hnd_[a-f0-9]{32}$/);
+
+      // One-shot consumption (FND-05): second retrieval must return 404.
+      const replayRes = await handoffEndpoint(
+        new NextRequest(`http://127.0.0.1:3000/api/extension/workspace/append?id=${appendData.handoffId}`, {
+          method: "GET",
+          headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000", authorization: "Bearer test-token" },
+        }),
+      );
+      expect(replayRes.status).toBe(404);
     });
   });
 

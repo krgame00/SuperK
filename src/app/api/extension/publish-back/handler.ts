@@ -4,8 +4,11 @@ import {
   buildExtensionCorsHeaders,
   isExtensionOriginAllowed,
 } from "@/lib/server/extensionOrigin";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requirePairingAuth } from "@/lib/server/pairing";
 import { cleanAssetMatchesBackgroundProof } from "@/lib/extension/backgroundProof";
+
+export const MAX_PUBLISH_BACK_BODY_BYTES = 32 * 1024 * 1024;
 
 export interface PublishBackPayload extends ExtensionEvidence {
   pageUrl: string;
@@ -78,12 +81,14 @@ export async function POST(request: NextRequest) {
   const unauthorized = requirePairingAuth(request, corsHeaders);
   if (unauthorized) return unauthorized;
 
-  let body: PublishBackPayload;
-  try {
-    body = (await request.json()) as PublishBackPayload;
-  } catch {
-    return NextResponse.json({ error: "Failed to parse body" }, { status: 400, headers: corsHeaders });
+  const parsedBody = await readJsonBodyWithLimit(request, MAX_PUBLISH_BACK_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.status === 413 ? "Publication payload is too large" : "Failed to parse body" },
+      { status: parsedBody.status, headers: { ...corsHeaders, "cache-control": "no-store" } },
+    );
   }
+  const body = parsedBody.data as PublishBackPayload;
 
   try {
     if (!body || typeof body !== "object" || typeof body.pageUrl !== "string" || !body.pageUrl.trim()) {

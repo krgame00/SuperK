@@ -121,4 +121,21 @@ describe("log hardening (redaction, safe serialization, debounce, local guard)",
     });
     expect((await DELETE(foreignDelete)).status).toBe(403);
   });
+
+  it("redacts Basic auth, OpenAI-style sk- keys, and x-superk secret headers (FND-06)", () => {
+    expect(redactLogText("Auth Basic dXNlcjpwYXNzMTIz failed")).toBe(
+      "Auth Basic [REDACTED] failed",
+    );
+    expect(redactLogText("OpenAI key sk-1234567890abcdefghijkl failed")).toBe(
+      "OpenAI key [REDACTED_API_KEY] failed",
+    );
+    const headerRedacted = safeSerializeLogValue({
+      "x-superk-cleaner-secret": "sec-1",
+      "x-superk-access-token": "acc-1",
+      "x-superk-pairing-token": "pair-1",
+    }) as Record<string, unknown>;
+    expect(headerRedacted["x-superk-cleaner-secret"]).toBe("[REDACTED]");
+    expect(headerRedacted["x-superk-access-token"]).toBe("[REDACTED]");
+    expect(headerRedacted["x-superk-pairing-token"]).toBe("[REDACTED]");
+  });
 });

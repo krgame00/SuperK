@@ -103,6 +103,10 @@ def create_app(
     app = FastAPI(title="SuperK Cleaner", version="0.1.0", lifespan=lifespan)
 
     expected_secret = runtime_settings.cleaner_secret.strip()
+    if runtime_settings.require_cleaner_secret and not expected_secret:
+        raise RuntimeError(
+            "SUPERK_CLEANER_SECRET is required when SUPERK_REQUIRE_CLEANER_SECRET is enabled."
+        )
     if expected_secret:
 
         @app.middleware("http")
@@ -280,17 +284,22 @@ def create_app(
         mask_bytes = await _validated_upload(mask, max_upload_bytes=max_bytes, max_pixels=max_px)
         review_bytes = await _validated_upload(review_mask, max_upload_bytes=max_bytes, max_pixels=max_px)
         protected_bytes = await _validated_upload(protected_mask, max_upload_bytes=max_bytes, max_pixels=max_px)
-        restored = await asyncio.to_thread(
-            store.restore_client_job,
-            job_id=job_id,
-            source_bytes=source_bytes,
-            clean_bytes=clean_bytes,
-            mask_bytes=mask_bytes,
-            review_mask_bytes=review_bytes,
-            protected_mask_bytes=protected_bytes,
-            regions_json=regions,
-            cleaning_mode=cleaning_mode,
-        )
+        try:
+            restored = await asyncio.to_thread(
+                store.restore_client_job,
+                job_id=job_id,
+                source_bytes=source_bytes,
+                clean_bytes=clean_bytes,
+                mask_bytes=mask_bytes,
+                review_mask_bytes=review_bytes,
+                protected_mask_bytes=protected_bytes,
+                regions_json=regions,
+                cleaning_mode=cleaning_mode,
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
         return restored.snapshot()
 
     @app.delete("/v1/projects/{project_id}")

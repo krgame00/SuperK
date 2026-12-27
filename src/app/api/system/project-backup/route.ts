@@ -64,10 +64,10 @@ export async function GET(request: Request) {
     );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    const status = message === "Invalid backup filename" ? 400 : 500;
+    const isInvalidName = message === "Invalid backup filename";
     return NextResponse.json(
-      { error: message },
-      { status, headers: { "cache-control": "no-store" } },
+      { error: isInvalidName ? "Invalid backup filename" : "Failed to read project backup" },
+      { status: isInvalidName ? 400 : 500, headers: { "cache-control": "no-store" } },
     );
   }
 }
@@ -128,10 +128,9 @@ export async function POST(request: Request) {
       { ok: true, ...saved },
       { headers: { "cache-control": "no-store" } },
     );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
+  } catch {
     return NextResponse.json(
-      { error: "Failed to write project backup", details: message },
+      { error: "Failed to write project backup" },
       { status: 500, headers: { "cache-control": "no-store" } },
     );
   }

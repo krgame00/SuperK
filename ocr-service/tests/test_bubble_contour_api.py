@@ -79,3 +79,18 @@ def test_detect_bubbles_invalid_json(client: TestClient) -> None:
         },
     )
     assert response.status_code == 400
+
+
+def test_detect_bubbles_rejects_excessive_box_count(client: TestClient) -> None:
+    img = Image.new("RGB", (64, 64), (0, 0, 0))
+    too_many = [[0, 0, 10, 10] for _ in range(501)]
+    response = client.post(
+        "/v1/detect/bubbles",
+        files={
+            "image": ("page.png", _image_to_png_bytes(img), "image/png"),
+        },
+        data={
+            "boxes": json.dumps(too_many),
+        },
+    )
+    assert response.status_code == 413

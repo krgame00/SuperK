@@ -29,3 +29,17 @@ def test_cleaner_secret_protects_v1_routes_and_keeps_health_open(tmp_path) -> No
             headers={"x-superk-cleaner-secret": "super-secret-token"},
         )
         assert ok.status_code == 200
+
+
+def test_require_cleaner_secret_fails_closed_when_empty(tmp_path) -> None:
+    import pytest
+
+    with pytest.raises(RuntimeError, match="SUPERK_CLEANER_SECRET is required"):
+        create_app(
+            settings=Settings(
+                model_dir=tmp_path / "models",
+                cache_dir=tmp_path / "cache",
+                cleaner_secret="",
+                require_cleaner_secret=True,
+            )
+        )

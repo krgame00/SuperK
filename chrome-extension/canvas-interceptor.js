@@ -26,7 +26,7 @@
                 destCoords: { dx: args[4], dy: args[5], dw: args[6], dh: args[7] },
               },
             },
-            "*",
+            window.location.origin,
           );
         } catch {
           // Ignore message posting errors

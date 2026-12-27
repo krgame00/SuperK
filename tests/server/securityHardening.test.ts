@@ -65,10 +65,16 @@ describe("security guard consistency and baseline HTTP headers", () => {
     expect(headerMap.get("Referrer-Policy")).toBe("same-origin");
     expect(headerMap.get("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=()");
     expect(headerMap.get("Content-Security-Policy")).toBe(
-      "base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
     );
     expect(headerMap.get("Strict-Transport-Security")).toBe(
       "max-age=63072000; includeSubDomains",
     );
+
+    const apiRule = rules.find((rule) => rule.source === "/api/:path*");
+    expect(apiRule?.headers).toContainEqual({
+      key: "Cache-Control",
+      value: "no-store",
+    });
   });
 });

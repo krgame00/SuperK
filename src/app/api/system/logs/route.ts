@@ -47,10 +47,9 @@ export async function GET(request: Request) {
       },
       { headers: { "cache-control": "no-store" } },
     );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
+  } catch {
     return NextResponse.json(
-      { error: "Failed to read logs", details: message },
+      { error: "Failed to read logs" },
       { status: 500, headers: { "cache-control": "no-store" } },
     );
   }
@@ -68,10 +67,9 @@ export async function DELETE(request: Request) {
       { success: true },
       { headers: { "cache-control": "no-store" } },
     );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
+  } catch {
     return NextResponse.json(
-      { error: "Failed to clear logs", details: message },
+      { error: "Failed to clear logs" },
       { status: 500, headers: { "cache-control": "no-store" } },
     );
   }

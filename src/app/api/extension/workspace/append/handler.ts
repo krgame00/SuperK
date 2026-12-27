@@ -1,11 +1,16 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   buildExtensionCorsHeaders,
   isExtensionOriginAllowed,
 } from "@/lib/server/extensionOrigin";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { getAllowedCloudHosts, isCloudDeployMode } from "@/lib/server/localRequest";
 import { requirePairingAuth } from "@/lib/server/pairing";
 import type { PageTargetIdentity } from "@/lib/translation/pageEligibility";
+
+export const MAX_HANDOFF_BODY_BYTES = 32 * 1024 * 1024;
+export const MAX_HANDOFF_ENTRIES = 50;
 
 export interface WorkspaceHandoffPayload {
   pageUrl: string;
@@ -106,12 +111,14 @@ export async function POST(request: NextRequest) {
 
   sweepExpiredHandoffs();
 
-  let body: WorkspaceHandoffPayload;
-  try {
-    body = (await request.json()) as WorkspaceHandoffPayload;
-  } catch {
-    return NextResponse.json({ error: "Failed to parse body" }, { status: 400, headers: corsHeaders });
+  const parsedBody = await readJsonBodyWithLimit(request, MAX_HANDOFF_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.status === 413 ? "Workspace handoff payload is too large" : "Failed to parse body" },
+      { status: parsedBody.status, headers: { ...corsHeaders, "cache-control": "no-store" } },
+    );
   }
+  const body = parsedBody.data as WorkspaceHandoffPayload;
 
   try {
     if (!body || typeof body !== "object" || typeof body.pageUrl !== "string") {
@@ -124,7 +131,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid original source revision" }, { status: 400, headers: corsHeaders });
     }
 
-    const handoffId = `hnd_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+    while (handoffs.size >= MAX_HANDOFF_ENTRIES) {
+      const oldestKey = handoffs.keys().next().value;
+      if (oldestKey === undefined) break;
+      handoffs.delete(oldestKey);
+    }
+
+    const handoffId = `hnd_${crypto.randomBytes(16).toString("hex")}`;
     const stored: StoredHandoff = {
       ...body,
       handoffId,
@@ -141,7 +154,7 @@ export async function POST(request: NextRequest) {
         handoffId,
         editUrl,
       },
-      { headers: corsHeaders }
+      { headers: { ...corsHeaders, "cache-control": "no-store" } }
     );
   } catch {
     return NextResponse.json({ error: "Failed to store workspace handoff" }, { status: 500, headers: corsHeaders });
@@ -169,10 +182,15 @@ export async function GET(request: NextRequest) {
 
   const handoff = handoffs.get(id);
   if (!handoff) {
-    return NextResponse.json({ error: "Handoff not found or expired" }, { status: 404, headers: corsHeaders });
+    return NextResponse.json(
+      { error: "Handoff not found or expired" },
+      { status: 404, headers: { ...corsHeaders, "cache-control": "no-store" } },
+    );
   }
+  // One-shot invitation: consume on successful retrieval.
+  handoffs.delete(id);
 
   return NextResponse.json(handoff, {
-    headers: corsHeaders,
+    headers: { ...corsHeaders, "cache-control": "no-store" },
   });
 }

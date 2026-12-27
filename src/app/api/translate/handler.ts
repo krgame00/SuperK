@@ -425,15 +425,17 @@ async function handleTranslationRequest(
 
     const text = candidate?.content?.parts?.[0]?.text;
     if (!text) {
-      console.error(
-        "Gemini returned unexpected format:",
-        JSON.stringify(data, null, 2),
-      );
+      const safeMeta = {
+        candidateCount: data.candidates?.length ?? 0,
+        finishReason: candidate?.finishReason,
+        blockReason: data.promptFeedback?.blockReason,
+      };
+      console.error("Gemini returned unexpected format:", safeMeta);
       writeServerLog({
         level: "error",
         category: "translate",
         message: "Gemini returned empty or unexpected format response",
-        details: data,
+        details: safeMeta,
       });
       return NextResponse.json(
         { error: "AI ไม่สามารถอ่านข้อความจากภาพนี้ได้ หรือภาพถูกบล็อก" },

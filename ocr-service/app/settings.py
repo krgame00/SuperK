@@ -12,13 +12,7 @@ class Settings(BaseSettings):
     )
 
     model_dir: Path = Path("models")
-    cache_dir: Path = Field(
-        default_factory=lambda: (
-            Path("F:/manga-cache/ocr-jobs")
-            if Path("F:/manga-cache/ocr-jobs").exists()
-            else Path(".cache")
-        )
-    )
+    cache_dir: Path = Path(".cache")
     max_workers: int = Field(default=1, ge=1)
     max_upload_mb: int = Field(default=80, gt=0)
     # Completed job asset dirs older than this are swept on startup/submit/periodic
@@ -37,3 +31,5 @@ class Settings(BaseSettings):
     service_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:8765")
     # Optional shared secret (SUPERK_CLEANER_SECRET) required on /v1/* in cloud mode.
     cleaner_secret: str = Field(default="")
+    # Fail closed at startup when True and cleaner_secret is empty (env SUPERK_REQUIRE_CLEANER_SECRET).
+    require_cleaner_secret: bool = Field(default=False)

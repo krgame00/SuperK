@@ -1,9 +1,11 @@
 // Shared redaction and safe serialization helpers for clientLogger and serverLogger.
 
 const SENSITIVE_KEY_RE =
-  /(?:api[_-]?key|authorization|cookie|secret|password|passwd|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|(?:^|[_-])token$|bearer|x-goog-api-key)/i;
+  /(?:api[_-]?key|authorization|cookie|secret|password|passwd|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|(?:^|[_-])token$|bearer|x-goog-api-key|x-superk-(?:cleaner-secret|access-token|pairing-token))/i;
 const INLINE_GOOGLE_KEY_RE = /\bAIza[0-9A-Za-z_-]{20,}\b/g;
+const INLINE_OPENAI_KEY_RE = /\bsk-[A-Za-z0-9_-]{20,}\b/g;
 const INLINE_BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+const INLINE_BASIC_RE = /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi;
 const BASE64_FIELD_KEY_RE = /(?:imageBase64|base64|dataUrl|cleanDataUrl|maskDataUrl)/i;
 const MAX_STRING_LEN = 4000;
 
@@ -11,7 +13,9 @@ export function redactLogText(text: string): string {
   if (!text) return text;
   let cleaned = text
     .replace(INLINE_GOOGLE_KEY_RE, "[REDACTED_API_KEY]")
-    .replace(INLINE_BEARER_RE, "Bearer [REDACTED]");
+    .replace(INLINE_OPENAI_KEY_RE, "[REDACTED_API_KEY]")
+    .replace(INLINE_BEARER_RE, "Bearer [REDACTED]")
+    .replace(INLINE_BASIC_RE, "Basic [REDACTED]");
   if (cleaned.startsWith("data:image/") && cleaned.includes(";base64,") && cleaned.length > 200) {
     return `[Truncated data URL (${cleaned.length} chars)]`;
   }

@@ -87,12 +87,18 @@ def fastapi_app():
     from app.api import create_app
     from app.settings import Settings
 
+    if not os.environ.get("SUPERK_CLEANER_SECRET", "").strip():
+        raise RuntimeError(
+            "SUPERK_CLEANER_SECRET is required for Modal deployment (fail-closed)."
+        )
+
     asgi_app = create_app(
         settings=Settings(
             model_dir=model_dir,
             cache_dir=Path(CACHE_MOUNT),
             max_workers=1,
             model_idle_timeout_seconds=0.0,
+            require_cleaner_secret=True,
         )
     )
     store = asgi_app.state.job_store

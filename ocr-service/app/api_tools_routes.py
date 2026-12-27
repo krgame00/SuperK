@@ -17,6 +17,7 @@ from app.jobs import JobStore, _decode_mask, _decode_rgb
 from app.settings import Settings
 
 LOGGER = logging.getLogger(__name__)
+MAX_BUBBLE_BOXES = 500
 
 
 def register_tool_routes(
@@ -157,7 +158,7 @@ def register_tool_routes(
             raise
         except Exception as err:
             LOGGER.exception("clean_crop failed: %s", err)
-            raise HTTPException(status_code=500, detail=f"Inpainting failed: {err}")
+            raise HTTPException(status_code=500, detail="Inpainting failed.") from None
 
         return Response(
             content=output_png,
@@ -182,7 +183,14 @@ def register_tool_routes(
         try:
             raw_boxes = json.loads(boxes)
         except Exception:
-            raise HTTPException(status_code=400, detail="Invalid JSON for boxes.")
+            raise HTTPException(status_code=400, detail="Invalid JSON for boxes.") from None
+        if not isinstance(raw_boxes, list):
+            raise HTTPException(status_code=400, detail="boxes must be a JSON array.")
+        if len(raw_boxes) > MAX_BUBBLE_BOXES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Too many boxes (maximum {MAX_BUBBLE_BOXES}).",
+            )
 
         parsed_boxes: list[tuple[int, int, int, int]] = []
         for b in raw_boxes:
@@ -222,7 +230,7 @@ def register_tool_routes(
             profiles_data = await asyncio.to_thread(_process)
         except Exception as err:
             LOGGER.exception("detect_bubbles failed: %s", err)
-            raise HTTPException(status_code=500, detail=f"Bubble detection failed: {err}")
+            raise HTTPException(status_code=500, detail="Bubble detection failed.") from None
 
         return {"profiles": profiles_data}
 
@@ -283,5 +291,5 @@ def register_tool_routes(
             return await asyncio.to_thread(_process)
         except Exception as err:
             LOGGER.exception("detect_textless_pair failed: %s", err)
-            raise HTTPException(status_code=500, detail=f"Textless pair detection failed: {err}")
+            raise HTTPException(status_code=500, detail="Textless pair detection failed.") from None
 

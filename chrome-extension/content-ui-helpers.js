@@ -390,6 +390,40 @@ function hashCode(str) {
   return Math.abs(hash);
 }
 
+const SAFE_CSS_COLOR_RE =
+  /^(?:#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}(?:\.\d+)?%?\s*,\s*\d{1,3}(?:\.\d+)?%?\s*,\s*\d{1,3}(?:\.\d+)?%?(?:\s*,\s*(?:0|1|0?\.\d+|\d{1,3}%))?\s*\))$/;
+const SAFE_CSS_FONT_FAMILY_RE = /^[a-zA-Z0-9\u0E00-\u0E7F\s,'"-]{1,160}$/;
+
+function sanitizeCssColor(value, fallback) {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  return SAFE_CSS_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
+function sanitizeCssFontFamily(value, fallback = "'Itim', 'FC Subject', sans-serif") {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!trimmed || !SAFE_CSS_FONT_FAMILY_RE.test(trimmed)) return fallback;
+  if (/(?:url|expression|import|javascript)/i.test(trimmed)) return fallback;
+  return trimmed;
+}
+
+function sanitizeCleanImageSource(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,[A-Za-z0-9+/=\s_-]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.includes(':')) {
+    return null;
+  }
+  if (/^[A-Za-z0-9+/=\s_-]+$/.test(trimmed)) {
+    return `data:image/png;base64,${trimmed}`;
+  }
+  return null;
+}
+
 function createCleanBackgroundLayer(
   bubbles,
   cleanMode,
@@ -402,21 +436,19 @@ function createCleanBackgroundLayer(
   offsetY,
 ) {
   if (cleanImageBase64) {
+    const safeSrc = sanitizeCleanImageSource(cleanImageBase64);
+    if (!safeSrc) return null;
     const cleanImg = document.createElement('img');
     cleanImg.className = 'superk-clean-image';
-    cleanImg.src = (cleanImageBase64.startsWith('data:') || cleanImageBase64.startsWith('http://') || cleanImageBase64.startsWith('https://'))
-      ? cleanImageBase64
-      : `data:image/png;base64,${cleanImageBase64}`;
-    cleanImg.style.cssText = `
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: ${objectFit || 'fill'};
-      pointer-events: none;
-      z-index: 1;
-    `;
+    cleanImg.src = safeSrc;
+    cleanImg.style.position = 'absolute';
+    cleanImg.style.top = '0';
+    cleanImg.style.left = '0';
+    cleanImg.style.width = '100%';
+    cleanImg.style.height = '100%';
+    cleanImg.style.objectFit = ['contain', 'cover', 'fill', 'none', 'scale-down'].includes(objectFit) ? objectFit : 'fill';
+    cleanImg.style.pointerEvents = 'none';
+    cleanImg.style.zIndex = '1';
     return cleanImg;
   }
   if (cleanMode === 'stroke') return null;
@@ -504,18 +536,21 @@ function resolveBubbleOverlayStyle(bubble, pageStyle, textColor, textOutline) {
   const needsContrastOutline = (typeof bgLum === 'number' && bgLum < 170) || isMixedBg;
   const useInvertedMonochrome = isMonochromeAuto && bubbleProfile.bwContrastMode === 'auto' &&
     typeof bgLum === 'number' && bgLum <= 65 && (p80 === undefined || p80 <= 115);
+  const safeTextColor = sanitizeCssColor(textColor, '#000000');
+  const safeTextOutline = sanitizeCssColor(textOutline, '#FFFFFF');
   const bubbleTextColor = isMonochromeAuto
     ? (useInvertedMonochrome ? '#ffffff' : '#000000')
-    : (bubbleProfile.fill || textColor);
+    : sanitizeCssColor(bubbleProfile.fill, safeTextColor);
   const hasOutline = isMonochromeAuto
     ? (needsContrastOutline || useInvertedMonochrome)
     : bubbleProfile.hasOutline !== false;
   const bubbleTextOutline = isMonochromeAuto
     ? (useInvertedMonochrome ? '#000000' : '#ffffff')
-    : (bubbleProfile.outline || textOutline);
+    : sanitizeCssColor(bubbleProfile.outline, safeTextOutline);
+  const rawOutlineRatio = Number(bubbleProfile.outlineWidthRatio);
   const outlineRatio = isMonochromeAuto && hasOutline
     ? 0.22
-    : Math.max(0.04, Math.min(0.30, bubbleProfile.outlineWidthRatio || 0.09));
+    : Math.max(0.04, Math.min(0.30, Number.isFinite(rawOutlineRatio) && rawOutlineRatio > 0 ? rawOutlineRatio : 0.09));
 
   const outlineShadows = hasOutline ? [
     `-${outlineRatio}em -${outlineRatio}em 0 ${bubbleTextOutline}`,
@@ -539,6 +574,13 @@ function resolveBubbleOverlayStyle(bubble, pageStyle, textColor, textOutline) {
 function attachBubbleShadowDom(bubbleEl, style) {
   if (typeof bubbleEl.attachShadow !== 'function') return;
   try {
+    const safeColor = sanitizeCssColor(style.bubbleTextColor, '#000000');
+    const safeFont = sanitizeCssFontFamily(style.resolvedFontFamily);
+    const safeFontSize = Number.isFinite(Number(style.fontSize)) ? Math.max(6, Math.min(240, Number(style.fontSize))) : 16;
+    const safeLineHeight = Number.isFinite(Number(style.lineHeight)) ? Math.max(8, Math.min(320, Number(style.lineHeight))) : 20;
+    const safeShadow = typeof style.textShadowValue === 'string' && !/[;{}<>\\]|url\(/i.test(style.textShadowValue)
+      ? style.textShadowValue
+      : 'none';
     const shadow = bubbleEl.attachShadow({ mode: 'open' });
     const shadowStyle = document.createElement('style');
     shadowStyle.textContent = `
@@ -549,12 +591,12 @@ function attachBubbleShadowDom(bubbleEl, style) {
         align-items: center !important;
         justify-content: center !important;
         text-align: center !important;
-        color: ${style.bubbleTextColor} !important;
-        font-family: ${style.resolvedFontFamily} !important;
+        color: ${safeColor} !important;
+        font-family: ${safeFont} !important;
         font-weight: bold !important;
-        font-size: ${style.fontSize}px !important;
-        line-height: ${style.lineHeight}px !important;
-        text-shadow: ${style.textShadowValue} !important;
+        font-size: ${safeFontSize}px !important;
+        line-height: ${safeLineHeight}px !important;
+        text-shadow: ${safeShadow} !important;
         word-break: break-word !important;
         user-select: text !important;
         white-space: pre-line !important;
@@ -586,6 +628,9 @@ globalThis.SuperKContentHelpers = {
   removeExistingBadge,
   makeDraggable,
   hashCode,
+  sanitizeCssColor,
+  sanitizeCssFontFamily,
+  sanitizeCleanImageSource,
   createCleanBackgroundLayer,
   resolveBubbleOverlayStyle,
   attachBubbleShadowDom,

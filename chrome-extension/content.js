@@ -12,6 +12,8 @@ const {
   removeExistingBadge,
   makeDraggable,
   hashCode,
+  sanitizeCssColor,
+  sanitizeCssFontFamily,
   createCleanBackgroundLayer,
   resolveBubbleOverlayStyle,
   attachBubbleShadowDom,
@@ -189,20 +191,21 @@ function renderTranslationOverlay(imageUrl, bubbles, cleanMode, cleanImageBase64
   const scrollY = window.scrollY || window.pageYOffset;
 
   // Create overlay container that exactly matches image position using absolute positioning in the document
+  const safeContainerFont = sanitizeCssFontFamily
+    ? sanitizeCssFontFamily(textStyle?.fontFamily)
+    : "'Itim', 'FC Subject', sans-serif";
   const overlayContainer = document.createElement('div');
   overlayContainer.className = 'superk-overlay-container';
   overlayContainer.dataset.superkFor = hashCode(imageUrl);
-  overlayContainer.style.cssText = `
-    position: absolute;
-    top: ${imgRect.top + scrollY}px;
-    left: ${imgRect.left + scrollX}px;
-    width: ${imgRect.width}px;
-    height: ${imgRect.height}px;
-    pointer-events: none;
-    z-index: 99999;
-    font-family: ${textStyle?.fontFamily || "'Itim', 'FC Subject', sans-serif"};
-    overflow: hidden;
-  `;
+  overlayContainer.style.position = 'absolute';
+  overlayContainer.style.top = `${imgRect.top + scrollY}px`;
+  overlayContainer.style.left = `${imgRect.left + scrollX}px`;
+  overlayContainer.style.width = `${imgRect.width}px`;
+  overlayContainer.style.height = `${imgRect.height}px`;
+  overlayContainer.style.pointerEvents = 'none';
+  overlayContainer.style.zIndex = '99999';
+  overlayContainer.style.fontFamily = safeContainerFont;
+  overlayContainer.style.overflow = 'hidden';
 
   const layer = document.createElement('div');
   layer.style.cssText = `position:absolute;top:0;left:0;width:${imgRect.width}px;height:${imgRect.height}px;transform-origin:top left;pointer-events:none`;
@@ -243,10 +246,12 @@ function renderTranslationOverlay(imageUrl, bubbles, cleanMode, cleanImageBase64
   );
   if (cleanLayer) layer.appendChild(cleanLayer);
 
-  const textColor = textStyle?.textColor || '#000000';
-  const textOutline = textStyle?.textOutline || '#FFFFFF';
-  const fontFamily = textStyle?.fontFamily || "'Itim', 'FC Subject', sans-serif";
-  const fontSizeMultiplier = textStyle?.fontSizeMultiplier || 1.0;
+  const textColor = sanitizeCssColor ? sanitizeCssColor(textStyle?.textColor, '#000000') : (textStyle?.textColor || '#000000');
+  const textOutline = sanitizeCssColor ? sanitizeCssColor(textStyle?.textOutline, '#FFFFFF') : (textStyle?.textOutline || '#FFFFFF');
+  const fontFamily = safeContainerFont;
+  const fontSizeMultiplier = Number.isFinite(Number(textStyle?.fontSizeMultiplier)) && Number(textStyle?.fontSizeMultiplier) > 0
+    ? Number(textStyle.fontSizeMultiplier)
+    : 1.0;
 
   // 2. Render Thai text bubbles on top of the clean canvas
   bubbles.forEach((b) => {
@@ -277,37 +282,37 @@ function renderTranslationOverlay(imageUrl, bubbles, cleanMode, cleanImageBase64
       textColor,
       textOutline,
     );
-    const resolvedFontFamily = hasSnapshot ? snapshot.fontFamily : fontFamily;
+    const resolvedFontFamily = sanitizeCssFontFamily
+      ? sanitizeCssFontFamily(hasSnapshot ? snapshot.fontFamily : fontFamily, fontFamily)
+      : (hasSnapshot ? snapshot.fontFamily : fontFamily);
 
     const bubbleEl = document.createElement('div');
     bubbleEl.className = 'superk-text-bubble';
-    bubbleEl.style.cssText = `
-      position: absolute;
-      top: ${origY.toFixed(0)}px;
-      left: ${origX.toFixed(0)}px;
-      width: ${origW.toFixed(0)}px;
-      min-height: ${origH.toFixed(0)}px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      pointer-events: auto;
-      cursor: move;
-      color: ${bubbleTextColor};
-      font-family: ${hasSnapshot ? snapshot.fontFamily : fontFamily};
-      font-weight: bold;
-      font-size: ${fit.fontSize}px;
-      line-height: ${fit.lineHeight}px;
-      padding: 0;
-      background: transparent;
-      border: none;
-      box-shadow: none;
-      text-shadow: ${textShadowValue};
-      user-select: text;
-      word-break: break-word;
-      z-index: 2;
-    `;
+    bubbleEl.style.position = 'absolute';
+    bubbleEl.style.top = `${origY.toFixed(0)}px`;
+    bubbleEl.style.left = `${origX.toFixed(0)}px`;
+    bubbleEl.style.width = `${origW.toFixed(0)}px`;
+    bubbleEl.style.minHeight = `${origH.toFixed(0)}px`;
+    bubbleEl.style.display = 'flex';
+    bubbleEl.style.flexDirection = 'column';
+    bubbleEl.style.alignItems = 'center';
+    bubbleEl.style.justifyContent = 'center';
+    bubbleEl.style.textAlign = 'center';
+    bubbleEl.style.pointerEvents = 'auto';
+    bubbleEl.style.cursor = 'move';
+    bubbleEl.style.color = bubbleTextColor;
+    bubbleEl.style.fontFamily = resolvedFontFamily;
+    bubbleEl.style.fontWeight = 'bold';
+    bubbleEl.style.fontSize = `${fit.fontSize}px`;
+    bubbleEl.style.lineHeight = `${fit.lineHeight}px`;
+    bubbleEl.style.padding = '0';
+    bubbleEl.style.background = 'transparent';
+    bubbleEl.style.border = 'none';
+    bubbleEl.style.boxShadow = 'none';
+    bubbleEl.style.textShadow = textShadowValue;
+    bubbleEl.style.userSelect = 'text';
+    bubbleEl.style.wordBreak = 'break-word';
+    bubbleEl.style.zIndex = '2';
 
     bubbleEl.textContent = fit.lines.join('\n');
     bubbleEl.contentEditable = "false";

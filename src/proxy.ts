@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  clearCloudAuthFailures,
+  isCloudAuthRateLimited,
+  recordCloudAuthFailure,
+} from "@/lib/server/authRateLimit";
 import { isExtensionOriginAllowed } from "@/lib/server/extensionOrigin";
 import {
   isAuthorizedCloudRequest,
@@ -46,8 +51,31 @@ export function proxy(request: NextRequest) {
     );
   }
 
-  if (isAllowedExtensionPreflight(request) || isAuthorizedCloudRequest(request)) {
+  if (isAllowedExtensionPreflight(request)) {
     return NextResponse.next();
+  }
+
+  const rateStatus = isCloudAuthRateLimited(request);
+  if (rateStatus.limited) {
+    return new NextResponse("Too many authentication attempts. Please try again later.", {
+      status: 429,
+      headers: {
+        "retry-after": String(rateStatus.retryAfterSec),
+        "cache-control": "no-store",
+      },
+    });
+  }
+
+  if (isAuthorizedCloudRequest(request)) {
+    clearCloudAuthFailures(request);
+    return NextResponse.next();
+  }
+
+  if (
+    request.headers.get("authorization") ||
+    request.headers.get("x-superk-access-token")
+  ) {
+    recordCloudAuthFailure(request);
   }
 
   return new NextResponse("Authentication required", {

@@ -265,7 +265,15 @@ chrome.runtime.onMessage?.addListener?.(async (message, sender) => {
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
       const data = await res.json();
       if (data.editUrl && chrome.tabs?.create) {
-        await chrome.tabs.create({ url: data.editUrl });
+        const expectedOrigin = new URL(SuperKServer.normalizeUrl(stored.serverUrl)).origin;
+        const parsedEditUrl = new URL(String(data.editUrl));
+        if (
+          (parsedEditUrl.protocol !== "http:" && parsedEditUrl.protocol !== "https:") ||
+          parsedEditUrl.origin !== expectedOrigin
+        ) {
+          throw new Error("ปฏิเสธ URL เปิดตัวแก้ไขเนื่องจากอยู่นอกขอบเขตเซิร์ฟเวอร์ SuperK");
+        }
+        await chrome.tabs.create({ url: parsedEditUrl.toString() });
       }
     } catch (err) {
       console.error("[SuperK] Failed to open in editor:", err);
@@ -276,20 +284,56 @@ chrome.runtime.onMessage?.addListener?.(async (message, sender) => {
 const activeOriginRules = new Map(); // origin -> { ruleId: number, refCount: number, ready: Promise<void> }
 let nextOriginRuleId = 10000;
 
+function isPrivateOrLoopbackHostname(hostname) {
+  const host = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "0:0:0:0:0:0:0:1") {
+    return true;
+  }
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (host.includes(":")) {
+    const first = host.split(":")[0];
+    if (host === "::" || host.startsWith("::ffff:")) return true;
+    if (/^(?:fc|fd)[0-9a-f]{2}$/.test(first)) return true;
+    if (/^fe[89ab][0-9a-f]$/.test(first)) return true;
+  }
+  return false;
+}
+
 async function withAntiHotlinkRule(url, taskFn) {
   if (!/^https?:/i.test(url) || !chrome?.declarativeNetRequest?.updateDynamicRules) {
     return await taskFn();
   }
-  let origin;
+  let parsed;
   try {
-    origin = new URL(url).origin;
+    parsed = new URL(url);
   } catch {
     return await taskFn();
   }
-  let entry = activeOriginRules.get(origin);
+  const origin = parsed.origin;
+  const scopedUrlFilter = `${parsed.origin}${parsed.pathname}${parsed.search}`;
+  const key = scopedUrlFilter;
+  let entry = activeOriginRules.get(key);
   if (!entry) {
     nextOriginRuleId = 10000 + ((nextOriginRuleId - 9999) % 4000);
     const ruleId = nextOriginRuleId;
+    const condition = {
+      urlFilter: scopedUrlFilter,
+      tabIds: [-1],
+      resourceTypes: ["xmlhttprequest", "other"],
+      ...(chrome?.runtime?.id ? { initiatorDomains: [chrome.runtime.id] } : {}),
+    };
     const ready = chrome.declarativeNetRequest
       .updateDynamicRules({
         removeRuleIds: [ruleId],
@@ -304,16 +348,13 @@ async function withAntiHotlinkRule(url, taskFn) {
                 { header: "Origin", operation: "set", value: origin },
               ],
             },
-            condition: {
-              urlFilter: origin + "/*",
-              resourceTypes: ["xmlhttprequest", "image", "other"],
-            },
+            condition,
           },
         ],
       })
       .catch(() => {});
     entry = { ruleId, refCount: 0, ready };
-    activeOriginRules.set(origin, entry);
+    activeOriginRules.set(key, entry);
   }
   entry.refCount += 1;
   await entry.ready;
@@ -322,7 +363,7 @@ async function withAntiHotlinkRule(url, taskFn) {
   } finally {
     entry.refCount -= 1;
     if (entry.refCount <= 0) {
-      activeOriginRules.delete(origin);
+      activeOriginRules.delete(key);
       await chrome.declarativeNetRequest
         .updateDynamicRules({ removeRuleIds: [entry.ruleId] })
         .catch(() => {});
@@ -333,6 +374,17 @@ async function withAntiHotlinkRule(url, taskFn) {
 async function fetchImageAsBase64(url) {
   if (!/^(https?:|data:image\/)/i.test(url)) {
     throw new Error("ภาพชนิดนี้ยังไม่รองรับ กรุณาบันทึกภาพแล้วเปิดในเว็บ SuperK");
+  }
+  if (/^https?:/i.test(url)) {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new Error("URL ภาพไม่ถูกต้อง");
+    }
+    if (isPrivateOrLoopbackHostname(parsed.hostname)) {
+      throw new Error("ปฏิเสธการดึงภาพจากเครือข่ายภายในหรือ localhost");
+    }
   }
   return await withAntiHotlinkRule(url, async () => {
     const response = await fetch(url, { signal: AbortSignal.timeout(30000) });

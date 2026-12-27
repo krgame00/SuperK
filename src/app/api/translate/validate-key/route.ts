@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
+import { getGeminiKeyLimit } from "@/lib/server/geminiCatalog";
 import {
   GeminiRequestError,
   requestGemini,
 } from "@/lib/server/geminiRequest";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+
+const MAX_VALIDATE_KEY_BODY_BYTES = 64 * 1024;
 
 interface ValidationRequestBody {
   apiKey?: string;
@@ -13,15 +17,19 @@ interface ValidationRequestBody {
 export async function POST(req: Request) {
   const denial = requireLocalRequest(req);
   if (denial) return denial;
-  let body: ValidationRequestBody;
-  try {
-    body = (await req.json()) as ValidationRequestBody;
-  } catch {
+  const parsedBody = await readJsonBodyWithLimit(req, MAX_VALIDATE_KEY_BODY_BYTES);
+  if (!parsedBody.ok) {
     return NextResponse.json(
-      { valid: false, message: "รูปแบบคำขอไม่ถูกต้อง" },
-      { status: 400 },
+      {
+        valid: false,
+        message: parsedBody.status === 413 ? "คำขอมีขนาดใหญ่เกินกำหนด" : "รูปแบบคำขอไม่ถูกต้อง",
+      },
+      { status: parsedBody.status },
     );
   }
+  const body = (parsedBody.data && typeof parsedBody.data === "object"
+    ? parsedBody.data
+    : {}) as ValidationRequestBody;
 
   const rawApiKey = typeof body.apiKey === "string" ? body.apiKey : "";
   const apiKeys = Array.from(
@@ -35,6 +43,13 @@ export async function POST(req: Request) {
   if (apiKeys.length === 0) {
     return NextResponse.json(
       { valid: false, message: "กรุณากรอก Gemini API Key" },
+      { status: 400 },
+    );
+  }
+  const maxKeys = getGeminiKeyLimit();
+  if (apiKeys.length > maxKeys) {
+    return NextResponse.json(
+      { valid: false, message: `รองรับการตรวจสอบสูงสุด ${maxKeys} คีย์ต่อครั้ง` },
       { status: 400 },
     );
   }

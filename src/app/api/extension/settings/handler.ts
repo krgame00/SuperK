@@ -4,8 +4,11 @@ import {
   isExtensionOriginAllowed,
 } from "@/lib/server/extensionOrigin";
 import { geminiCatalogManager } from "@/lib/server/geminiCatalog";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { extractPairingToken, verifyPairingToken } from "@/lib/server/pairing";
 import type { FlexibleGlossaryEntry } from "@/lib/translation/glossary";
+
+export const MAX_EXTENSION_SETTINGS_BODY_BYTES = 256 * 1024;
 
 export interface ExtensionSettingsPayload {
   geminiApiKey: string;
@@ -152,15 +155,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
+  const parsedBody = await readJsonBodyWithLimit(request, MAX_EXTENSION_SETTINGS_BODY_BYTES);
+  if (!parsedBody.ok) {
     return NextResponse.json(
-      { error: "Failed to parse body" },
-      { status: 400, headers: corsHeaders },
+      { error: parsedBody.status === 413 ? "Extension settings payload is too large" : "Failed to parse body" },
+      { status: parsedBody.status, headers: { ...corsHeaders, "cache-control": "no-store" } },
     );
   }
+  const body = parsedBody.data as Record<string, unknown>;
 
   try {
     if (typeof body !== "object" || body === null) {

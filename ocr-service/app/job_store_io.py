@@ -132,7 +132,6 @@ class JobState:
 def restore_job_from_disk(self: JobStore, job_id: str) -> JobState | None:
     candidate_dirs = [self.cache_dir]
     for fallback in (
-        Path("F:/manga-cache/ocr-jobs/jobs"),
         Path(__file__).resolve().parent.parent / ".cache" / "jobs",
         Path(__file__).resolve().parent.parent.parent / ".cache" / "jobs",
     ):
@@ -199,10 +198,21 @@ def restore_client_job(
         if isinstance(job_id, str) and re.fullmatch(r"[0-9a-f]{32}", job_id)
         else uuid.uuid4().hex
     )
+    with self._jobs_lock:
+        existing = self._jobs.get(resolved_id)
+    if existing is not None:
+        with existing.lock:
+            if existing.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+                raise RuntimeError("Job is still active.")
     source_rgb = _decode_rgb(source_bytes)
     height, width = source_rgb.shape[:2]
-    raw_regions = json.loads(regions_json)
-    regions = [RegionRecord.model_validate(item) for item in raw_regions]
+    try:
+        raw_regions = json.loads(regions_json)
+        if not isinstance(raw_regions, list):
+            raise ValueError("regions must be a JSON array")
+        regions = [RegionRecord.model_validate(item) for item in raw_regions]
+    except Exception as exc:
+        raise ValueError("Invalid regions JSON payload.") from exc
 
     target = self.cache_dir / resolved_id
     target.parent.mkdir(parents=True, exist_ok=True)

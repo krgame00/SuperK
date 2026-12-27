@@ -6,6 +6,7 @@ import {
   requestOpenAICompatible,
 } from "@/lib/server/geminiRequest";
 import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import {
@@ -31,6 +32,7 @@ interface GeminiResponseData {
 }
 
 const AUTO_SUMMARY_TARGET_MAX_CHARS = 500;
+const MAX_STORY_SUMMARY_BODY_BYTES = 256 * 1024;
 const MAX_INPUT_LINES = 80;
 const MAX_INPUT_CHARS = 6000;
 const MAX_SUGGESTED_GLOSSARY = 8;
@@ -184,7 +186,21 @@ export async function POST(req: Request) {
     const denial = requireLocalRequest(req);
     if (denial) return denial;
 
-    const body = (await req.json()) as {
+    const parsedBody = await readJsonBodyWithLimit(req, MAX_STORY_SUMMARY_BODY_BYTES);
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        {
+          error:
+            parsedBody.status === 413
+              ? "Story summary request is too large"
+              : "Invalid story summary payload",
+        },
+        { status: parsedBody.status },
+      );
+    }
+    const body = (parsedBody.data && typeof parsedBody.data === "object"
+      ? parsedBody.data
+      : {}) as {
       lines?: unknown;
       existingSummary?: unknown;
       targetLang?: unknown;

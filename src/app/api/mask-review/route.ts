@@ -14,6 +14,7 @@ import {
 } from "@/lib/server/geminiTranslationRouter";
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { getSyncedExtensionSettings } from "@/src/app/api/extension/settings/handler";
 import type {
@@ -171,22 +172,20 @@ export async function POST(req: Request): Promise<Response> {
 
   try {
     throwIfRequestAborted(req.signal);
-    if (Number(req.headers.get("content-length") || "0") > MAX_BODY_BYTES) {
+    const parsedBody = await readJsonBodyWithLimit(req, MAX_BODY_BYTES);
+    if (!parsedBody.ok) {
       return NextResponse.json(
-        { error: "Mask review request is too large", code: "INVALID_REQUEST" },
-        { status: 413 },
+        {
+          error:
+            parsedBody.status === 413
+              ? "Mask review request is too large"
+              : "Invalid mask review payload",
+          code: "INVALID_REQUEST",
+        },
+        { status: parsedBody.status },
       );
     }
-
-    let body: unknown;
-    try {
-      body = await req.json();
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid mask review payload", code: "INVALID_REQUEST" },
-        { status: 400 },
-      );
-    }
+    const body = parsedBody.data;
 
     if (
       !isRecord(body) ||

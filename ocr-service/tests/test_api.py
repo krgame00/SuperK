@@ -514,6 +514,7 @@ def test_purge_endpoint_with_days_retention(tmp_path, png_bytes: bytes) -> None:
         assert response.json()["deleted"] == 1
         assert client.get(f"/v1/jobs/{ids[1]}/result").status_code == 404
 
+
 def test_purge_with_days_never_touches_os_temp_directory(
     monkeypatch, tmp_path, png_bytes: bytes
 ) -> None:
@@ -553,6 +554,27 @@ def test_purge_with_days_never_touches_os_temp_directory(
     assert not stale_app_temp_file.exists()
     assert fresh_app_temp_file.is_file()
 
+
+def test_restore_endpoint_returns_422_on_malformed_regions_json(
+    tmp_path, png_bytes: bytes
+) -> None:
+    app = create_app(
+        settings=Settings(cache_dir=tmp_path),
+        pipeline_factory=lambda: _IdentityPipeline(),
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/jobs/restore",
+            files={
+                "source": ("source.png", png_bytes, "image/png"),
+                "clean": ("clean.png", png_bytes, "image/png"),
+                "mask": ("mask.png", png_bytes, "image/png"),
+                "review_mask": ("review.png", png_bytes, "image/png"),
+                "protected_mask": ("protected.png", png_bytes, "image/png"),
+            },
+            data={"regions": "{not-a-json-array"},
+        )
+        assert response.status_code == 422
 
 def test_delete_endpoint_removes_single_job(tmp_path, png_bytes: bytes) -> None:
     app = create_app(

@@ -236,6 +236,8 @@ describe('Chrome extension translation workflow', () => {
       expect(() => context.SuperKServer.normalizeUrl(url)).toThrow();
     }
     expect(context.SuperKServer.normalizeUrl('http://localhost:3000/')).toBe('http://localhost:3000');
+    expect(context.SuperKServer.normalizeUrl('https://superk.example.com/')).toBe('https://superk.example.com');
+    expect(() => context.SuperKServer.normalizeUrl('http://remote.example.com')).toThrow();
     expect(() => context.SuperKServer.parseResult('{"bubbles":[{"t":"x","box":[0,0,1001,2]}]}')).toThrow();
   });
 });
