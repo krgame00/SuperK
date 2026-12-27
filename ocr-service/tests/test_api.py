@@ -514,6 +514,46 @@ def test_purge_endpoint_with_days_retention(tmp_path, png_bytes: bytes) -> None:
         assert response.json()["deleted"] == 1
         assert client.get(f"/v1/jobs/{ids[1]}/result").status_code == 404
 
+def test_purge_with_days_never_touches_os_temp_directory(
+    monkeypatch, tmp_path, png_bytes: bytes
+) -> None:
+    os_temp = tmp_path / "external_os_temp"
+    os_temp.mkdir()
+    os_temp_file = os_temp / "other-app.tmp"
+    os_temp_file.write_text("keep-me", encoding="utf-8")
+    os_temp_subdir = os_temp / "other-app-dir"
+    os_temp_subdir.mkdir()
+    os_temp_nested = os_temp_subdir / "nested.txt"
+    os_temp_nested.write_text("keep-dir", encoding="utf-8")
+
+    cache_dir = tmp_path / "superk_cache"
+    app_temp = cache_dir / "temp"
+    app_temp.mkdir(parents=True)
+    stale_app_temp_file = app_temp / "stale-superk.tmp"
+    stale_app_temp_file.write_text("delete-me", encoding="utf-8")
+    fresh_app_temp_file = app_temp / "fresh-superk.tmp"
+    fresh_app_temp_file.write_text("keep-fresh", encoding="utf-8")
+
+    stale_time = time.time() - 35 * 86400.0
+    for target in (os_temp_file, os_temp_subdir, os_temp_nested, stale_app_temp_file):
+        os.utime(target, (stale_time, stale_time))
+
+    monkeypatch.setenv("TEMP", str(os_temp))
+
+    app = create_app(
+        settings=Settings(cache_dir=cache_dir),
+        pipeline_factory=lambda: _IdentityPipeline(),
+    )
+    with TestClient(app) as client:
+        response = client.post("/v1/jobs/purge?days=30")
+        assert response.status_code == 200
+
+    assert os_temp_file.is_file()
+    assert os_temp_nested.is_file()
+    assert not stale_app_temp_file.exists()
+    assert fresh_app_temp_file.is_file()
+
+
 def test_delete_endpoint_removes_single_job(tmp_path, png_bytes: bytes) -> None:
     app = create_app(
         settings=Settings(cache_dir=tmp_path),

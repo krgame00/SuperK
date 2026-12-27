@@ -282,55 +282,48 @@ def sweep_completed(
         hours = self.retention_hours if retention_hours is None else retention_hours
     if retention_hours is None and days is None and self.retention_hours <= 0.0:
         return 0
-    if not self.cache_dir.exists():
-        return 0
     active = self._active_job_ids()
     cutoff = time.time() - max(hours, 0.0) * 3600.0
     removed = 0
-    for entry in self.cache_dir.iterdir():
-        if not entry.is_dir() or entry.name.startswith("."):
-            continue
-        if entry.name in active:
-            continue
-        # Project-tagged assets belong to the project lifetime unless sweeping expired projects
-        if not sweep_projects and (entry / "project_id.txt").is_file():
-            continue
-        marker = entry / "result.json"
-        try:
-            mtime = (
-                marker.stat().st_mtime
-                if marker.is_file()
-                else entry.stat().st_mtime
-            )
-        except OSError:
-            continue
-        if mtime > cutoff:
-            continue
-        shutil.rmtree(entry, ignore_errors=True)
-        removed += 1
+    if self.cache_dir.exists():
+        for entry in self.cache_dir.iterdir():
+            if not entry.is_dir() or entry.name.startswith(".") or entry.name in active:
+                continue
+            if not sweep_projects and (entry / "project_id.txt").is_file():
+                continue
+            marker = entry / "result.json"
+            try:
+                mtime = marker.stat().st_mtime if marker.is_file() else entry.stat().st_mtime
+            except OSError:
+                continue
+            if mtime <= cutoff:
+                shutil.rmtree(entry, ignore_errors=True)
+                removed += 1
 
     if sweep_temp:
-        temp_candidates = [
-            self.cache_dir.parent / "temp",
-            Path(os.environ.get("TEMP", "")) if os.environ.get("TEMP") else None,
-        ]
-        for temp_dir in temp_candidates:
-            if temp_dir and temp_dir.exists() and temp_dir.is_dir() and temp_dir != Path("/"):
-                try:
-                    for item in temp_dir.iterdir():
-                        try:
-                            if item.stat().st_mtime <= cutoff:
-                                if item.is_dir():
-                                    shutil.rmtree(item, ignore_errors=True)
-                                else:
-                                    item.unlink(missing_ok=True)
-                        except OSError:
-                            continue
-                except OSError:
-                    pass
+        _sweep_app_temp_dir(self.cache_dir.parent / "temp", cutoff)
 
     self._drop_jobs_with_missing_assets()
     return removed
+
+
+def _sweep_app_temp_dir(temp_dir: Path, cutoff: float) -> None:
+    if not (temp_dir.exists() and not temp_dir.is_symlink() and temp_dir.is_dir()):
+        return
+    try:
+        resolved_root = temp_dir.resolve()
+        if resolved_root == resolved_root.parent:
+            return
+        for item in temp_dir.iterdir():
+            try:
+                if item.is_symlink() or not item.resolve().is_relative_to(resolved_root):
+                    continue
+                if item.lstat().st_mtime <= cutoff:
+                    shutil.rmtree(item, ignore_errors=True) if item.is_dir() else item.unlink(missing_ok=True)
+            except OSError:
+                continue
+    except OSError:
+        pass
 
 
 def drop_jobs_with_missing_assets(self: JobStore) -> None:

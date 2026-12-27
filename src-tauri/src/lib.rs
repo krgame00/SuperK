@@ -52,6 +52,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(ServiceManager::new())
         .setup(|app| {
+            let allowlist_path = app
+                .path()
+                .app_local_data_dir()
+                .ok()
+                .map(|dir| dir.join("approved_export_dirs.json"));
+            app.manage(filesystem::ExportDirAllowlist::new(allowlist_path));
+
             let show_item = MenuItem::with_id(app, "show", "Show SuperK", true, None::<&str>)?;
             let restart_ocr_item = MenuItem::with_id(
                 app,

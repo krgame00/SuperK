@@ -16,17 +16,21 @@ function isLoopbackHostname(hostname: string): boolean {
 
 export function isExtensionOriginAllowed(origin: string | null): boolean {
   if (!origin) return true;
+  const cloudMode = isCloudDeployMode();
   try {
     const parsed = new URL(origin);
     if (parsed.protocol === "chrome-extension:" || parsed.protocol === "moz-extension:") {
       if (!parsed.hostname) return false;
       const allowedIds = getAllowedExtensionIds();
+      if (cloudMode) {
+        return Boolean(allowedIds && allowedIds.has(parsed.hostname.toLowerCase()));
+      }
       return !allowedIds || allowedIds.has(parsed.hostname.toLowerCase());
     }
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
       const hostname = parsed.hostname.toLowerCase();
-      if (isLoopbackHostname(hostname)) return true;
-      if (isCloudDeployMode() && getAllowedCloudHosts().has(hostname)) return true;
+      if (!cloudMode && isLoopbackHostname(hostname)) return true;
+      if (cloudMode && getAllowedCloudHosts().has(hostname)) return true;
     }
     return false;
   } catch {

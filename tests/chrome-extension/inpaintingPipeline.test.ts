@@ -52,12 +52,65 @@ describe('SuperK Extension Inpainting Pipeline (Ticket 02)', () => {
       base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
       mimeType: 'image/png',
     };
-    const settings = { serverUrl: 'http://127.0.0.1:3000' };
+    const settings = { serverUrl: 'http://127.0.0.1:3000', pairingToken: 'pair-tok-42' };
 
     const result = await context.SuperKServer.inpaintImage(image, settings);
     expect(result).toHaveProperty('cleanImageBase64');
     expect(result.jobId).toBe('job-123');
     expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:3000/api/clean/v1/jobs', expect.anything());
+    // Every /api/clean request must carry the pairing token (FND-02).
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.headers?.Authorization).toBe('Bearer pair-tok-42');
+      expect(init?.headers?.['x-superk-pairing-token']).toBe('pair-tok-42');
+    }
+  });
+
+  it('rejects cross-origin clean_asset URLs before fetching or forwarding pairing tokens', async () => {
+    const fetchMock = vi.fn(async (url: string, init?: any) => {
+      if (url.includes('/api/clean/v1/jobs') && init?.method === 'POST') {
+        return Response.json({ job_id: 'job-evil', status: 'succeeded' });
+      }
+      if (url.includes('/api/clean/v1/jobs/job-evil/result')) {
+        return Response.json({
+          job_id: 'job-evil',
+          clean_asset: 'https://evil.example.com/steal-token.png',
+        });
+      }
+      return Response.json({ error: 'Not found' }, { status: 404 });
+    });
+
+    const context = vm.createContext({
+      fetch: fetchMock,
+      crypto: webcrypto,
+      console,
+      URL,
+      FormData,
+      Blob,
+      Uint8Array,
+      btoa,
+      atob,
+      setTimeout,
+      clearTimeout,
+      AbortSignal,
+      AbortController,
+      Date,
+    });
+    vm.runInContext(read('server.js'), context);
+
+    const image = {
+      base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      mimeType: 'image/png',
+    };
+    await expect(
+      context.SuperKServer.inpaintImage(image, {
+        serverUrl: 'http://127.0.0.1:3000',
+        pairingToken: 'secret-pair-tok',
+      }),
+    ).rejects.toThrow('ปฏิเสธ URL');
+    expect(
+      fetchMock.mock.calls.some(([u]) => String(u).includes('evil.example.com')),
+    ).toBe(false);
   });
 
   it('throws descriptive error when inpainting backend fails, strictly without fallback to white boxes', async () => {

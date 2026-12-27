@@ -1,9 +1,103 @@
 use serde::Serialize;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::AppHandle;
+use std::sync::Mutex;
+use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
+
+pub const MAX_EXPORT_FILE_BYTES: usize = 512 * 1024 * 1024;
+const ALLOWED_EXPORT_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "webp", "zip", "cbz", "pdf", "superk", "json",
+];
+
+pub struct ExportDirAllowlist {
+    dirs: Mutex<HashSet<PathBuf>>,
+    store_path: Option<PathBuf>,
+}
+
+impl ExportDirAllowlist {
+    pub fn new(store_path: Option<PathBuf>) -> Self {
+        let mut dirs = HashSet::new();
+        if let Some(ref path) = store_path {
+            if let Ok(raw) = fs::read_to_string(path) {
+                if let Ok(saved) = serde_json::from_str::<Vec<String>>(&raw) {
+                    for entry in saved {
+                        if let Ok(canonical) = fs::canonicalize(PathBuf::from(entry)) {
+                            if canonical.is_dir() {
+                                dirs.insert(canonical);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Self {
+            dirs: Mutex::new(dirs),
+            store_path,
+        }
+    }
+
+    pub fn approve(&self, dir: &Path) -> Result<PathBuf, String> {
+        let canonical = fs::canonicalize(dir)
+            .map_err(|err| format!("Failed to resolve approved export directory: {err}"))?;
+        if !canonical.is_dir() {
+            return Err("Approved path is not a directory".to_string());
+        }
+        let snapshot: Vec<String> = {
+            let mut guard = self
+                .dirs
+                .lock()
+                .map_err(|_| "Export allowlist lock poisoned".to_string())?;
+            guard.insert(canonical.clone());
+            guard
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect()
+        };
+        if let Some(ref path) = self.store_path {
+            if let Some(parent) = path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if let Ok(serialized) = serde_json::to_string_pretty(&snapshot) {
+                let _ = fs::write(path, serialized);
+            }
+        }
+        Ok(canonical)
+    }
+
+    pub fn verify_approved(&self, dir: &Path) -> Result<PathBuf, String> {
+        if !dir.exists() || !dir.is_dir() {
+            return Err(format!("Directory does not exist: {}", dir.display()));
+        }
+        let canonical = fs::canonicalize(dir)
+            .map_err(|err| format!("Failed to resolve directory path: {err}"))?;
+        let guard = self
+            .dirs
+            .lock()
+            .map_err(|_| "Export allowlist lock poisoned".to_string())?;
+        if !guard.contains(&canonical) {
+            return Err(
+                "Export directory is not approved. Please select it with the folder picker first."
+                    .to_string(),
+            );
+        }
+        Ok(canonical)
+    }
+}
+
+fn validate_export_extension(filename: &str) -> Result<(), String> {
+    let ext = Path::new(filename)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext.is_empty() || !ALLOWED_EXPORT_EXTENSIONS.contains(&ext.as_str()) {
+        return Err(format!("Unsupported export file extension: .{ext}"));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,8 +178,11 @@ fn resolve_unique_filename(dir: &Path, desired: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn pick_export_directory(app: AppHandle) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn pick_export_directory(
+    app: AppHandle,
+    allowlist: State<'_, ExportDirAllowlist>,
+) -> Result<Option<String>, String> {
+    let picked_path: Option<PathBuf> = tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
         let picked = app
             .dialog()
             .file()
@@ -97,26 +194,34 @@ pub async fn pick_export_directory(app: AppHandle) -> Result<Option<String>, Str
                 let path = file_path
                     .into_path()
                     .map_err(|err| format!("Failed to resolve folder path: {err}"))?;
-                Ok(Some(path.to_string_lossy().into_owned()))
+                Ok(Some(path))
             }
             None => Ok(None),
         }
     })
     .await
-    .map_err(|err| format!("Folder picker task failed: {err}"))?
+    .map_err(|err| format!("Folder picker task failed: {err}"))??;
+
+    match picked_path {
+        Some(path) => {
+            let approved = allowlist.approve(&path)?;
+            Ok(Some(approved.to_string_lossy().into_owned()))
+        }
+        None => Ok(None),
+    }
 }
 
 #[tauri::command]
-pub fn open_folder_in_explorer(path: String) -> Result<String, String> {
+pub fn open_folder_in_explorer(
+    path: String,
+    allowlist: State<'_, ExportDirAllowlist>,
+) -> Result<String, String> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err("Directory path is empty".to_string());
     }
 
-    let dir = PathBuf::from(trimmed);
-    if !dir.exists() || !dir.is_dir() {
-        return Err(format!("Directory does not exist: {trimmed}"));
-    }
+    let dir = allowlist.verify_approved(&PathBuf::from(trimmed))?;
 
     #[cfg(target_os = "windows")]
     {
@@ -145,25 +250,28 @@ pub fn open_folder_in_explorer(path: String) -> Result<String, String> {
     Ok(dir.to_string_lossy().into_owned())
 }
 
-#[tauri::command]
-pub fn save_export_file(
-    dir_path: String,
-    filename: String,
-    bytes: Vec<u8>,
+fn save_export_file_checked(
+    allowlist: &ExportDirAllowlist,
+    dir_path: &str,
+    filename: &str,
+    bytes: &[u8],
 ) -> Result<SaveExportFileResult, String> {
     let trimmed_dir = dir_path.trim();
     if trimmed_dir.is_empty() {
         return Err("Export directory path is empty".to_string());
     }
-
-    let dir = PathBuf::from(trimmed_dir);
-    if !dir.exists() || !dir.is_dir() {
-        return Err(format!("Export directory does not exist: {trimmed_dir}"));
+    if bytes.len() > MAX_EXPORT_FILE_BYTES {
+        return Err("Export file exceeds maximum allowed size".to_string());
     }
 
-    let safe_name = sanitize_filename(&filename)?;
+    let dir = allowlist.verify_approved(&PathBuf::from(trimmed_dir))?;
+    let safe_name = sanitize_filename(filename)?;
+    validate_export_extension(&safe_name)?;
     let unique_name = resolve_unique_filename(&dir, &safe_name);
     let target_path = dir.join(&unique_name);
+    if target_path.parent() != Some(dir.as_path()) {
+        return Err("Invalid export target path".to_string());
+    }
 
     fs::write(&target_path, bytes)
         .map_err(|err| format!("Failed to write export file: {err}"))?;
@@ -173,6 +281,16 @@ pub fn save_export_file(
         saved_name: unique_name,
         full_path: target_path.to_string_lossy().into_owned(),
     })
+}
+
+#[tauri::command]
+pub fn save_export_file(
+    dir_path: String,
+    filename: String,
+    bytes: Vec<u8>,
+    allowlist: State<'_, ExportDirAllowlist>,
+) -> Result<SaveExportFileResult, String> {
+    save_export_file_checked(&allowlist, &dir_path, &filename, &bytes)
 }
 
 #[cfg(test)]
@@ -212,5 +330,58 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&base_dir);
+    }
+
+    #[test]
+    fn rejects_unapproved_dirs_and_dangerous_extensions_and_persists_approvals() {
+        let root = std::env::temp_dir().join(format!(
+            "superk_fs_allowlist_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        let approved_dir = root.join("approved");
+        let unapproved_dir = root.join("unapproved");
+        let store_path = root.join("approved_export_dirs.json");
+        fs::create_dir_all(&approved_dir).unwrap();
+        fs::create_dir_all(&unapproved_dir).unwrap();
+
+        let allowlist = ExportDirAllowlist::new(Some(store_path.clone()));
+        assert!(save_export_file_checked(
+            &allowlist,
+            &unapproved_dir.to_string_lossy(),
+            "ch01.zip",
+            b"data",
+        )
+        .is_err());
+
+        allowlist.approve(&approved_dir).unwrap();
+        for bad_name in ["run.bat", "script.ps1", "evil.exe", "drop.vbs", "noext"] {
+            assert!(
+                save_export_file_checked(
+                    &allowlist,
+                    &approved_dir.to_string_lossy(),
+                    bad_name,
+                    b"payload",
+                )
+                .is_err(),
+                "expected {bad_name} to be rejected"
+            );
+        }
+
+        // Reload allowlist from disk to verify persistence across app restarts.
+        let reloaded = ExportDirAllowlist::new(Some(store_path));
+        assert!(reloaded.verify_approved(&unapproved_dir).is_err());
+        let saved = save_export_file_checked(
+            &reloaded,
+            &approved_dir.to_string_lossy(),
+            "chapter_01.cbz",
+            b"cbz-bytes",
+        )
+        .unwrap();
+        assert!(saved.success);
+        assert_eq!(saved.saved_name, "chapter_01.cbz");
+        assert_eq!(fs::read(approved_dir.join("chapter_01.cbz")).unwrap(), b"cbz-bytes");
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

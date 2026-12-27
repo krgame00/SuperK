@@ -1,3 +1,5 @@
+import { extractPairingToken, verifyPairingToken } from "@/lib/server/pairing";
+
 const isLoopback = (hostname: string): boolean =>
   hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 
@@ -90,7 +92,7 @@ export function requireLocalRequest(
 
   const isAllowedHost = (hostname: string): boolean => {
     const normalized = hostname.toLowerCase();
-    if (isLoopback(normalized)) return true;
+    if (!cloudMode && isLoopback(normalized)) return true;
     return Boolean(allowedCloudHosts && allowedCloudHosts.has(normalized));
   };
 
@@ -126,14 +128,31 @@ export function requireLocalRequest(
         isAllowedHost(parsed.hostname);
       const isExtensionProtocol =
         parsed.protocol === "chrome-extension:" || parsed.protocol === "moz-extension:";
-      const isAllowedExtensionId =
-        !allowedExtensionIds || allowedExtensionIds.has(parsed.hostname.toLowerCase());
-      const isExtensionOrigin =
-        allowExtensionOrigins &&
-        isExtensionProtocol &&
-        !!parsed.hostname &&
-        isAllowedExtensionId;
-      if (isAllowedOriginHost || isExtensionOrigin) return null;
+      if (isExtensionProtocol) {
+        const isAllowedExtensionId = cloudMode
+          ? Boolean(allowedExtensionIds && allowedExtensionIds.has(parsed.hostname.toLowerCase()))
+          : !allowedExtensionIds || allowedExtensionIds.has(parsed.hostname.toLowerCase());
+        if (!allowExtensionOrigins || !parsed.hostname || !isAllowedExtensionId) {
+          return Response.json(
+            { detail: "Forbidden origin: local access only." },
+            {
+              status: 403,
+              headers: { "cache-control": "no-store" },
+            },
+          );
+        }
+        if (!verifyPairingToken(extractPairingToken(request))) {
+          return Response.json(
+            { detail: "Unauthorized: valid extension pairing token required." },
+            {
+              status: 401,
+              headers: { "cache-control": "no-store" },
+            },
+          );
+        }
+        return null;
+      }
+      if (isAllowedOriginHost) return null;
     } catch {
       // Opaque and malformed origins are denied.
     }

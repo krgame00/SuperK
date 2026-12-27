@@ -18,7 +18,9 @@ import { OPTIONS as extensionPublishBackOptions } from "@/src/app/api/extension/
 import { OPTIONS as extensionWorkspaceAppendOptions } from "@/src/app/api/extension/workspace/append/handler";
 import { GET as extensionPairGet } from "@/src/app/api/extension/pair/route";
 import { getOrCreatePairingToken } from "@/lib/server/pairing";
-import { GET as cleanGet } from "@/src/app/api/clean/[...path]/handler";
+import { GET as cleanGet, POST as cleanPost } from "@/src/app/api/clean/[...path]/handler";
+import { isExtensionOriginAllowed } from "@/lib/server/extensionOrigin";
+import { createPinnedLookup, getPinnedDispatcher } from "@/lib/server/pinnedFetch";
 import { config as proxyConfig, proxy } from "@/src/proxy";
 
 function basicAuth(password: string): string {
@@ -447,5 +449,143 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe("CLOUD_MODE_DISABLED");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("FND-02: blocks loopback and unlisted extension origins in cloud mode and secures /api/extension/pair", async () => {
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "cloud");
+    vi.stubEnv("SUPERK_ALLOWED_HOSTS", "super-k-navy.vercel.app");
+    vi.stubEnv("SUPERK_ACCESS_PASSWORD", "my-personal-pass");
+    vi.stubEnv("SUPERK_ALLOWED_EXTENSION_IDS", "");
+
+    expect(isExtensionOriginAllowed("http://localhost:3000")).toBe(false);
+    expect(isExtensionOriginAllowed("http://127.0.0.1:3000")).toBe(false);
+    expect(isExtensionOriginAllowed("chrome-extension://wildcardid")).toBe(false);
+
+    const loopbackPreflight = proxy(
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/settings", {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "http://localhost:3000",
+          "access-control-request-method": "POST",
+        },
+      }),
+    );
+    expect(loopbackPreflight.status).toBe(401);
+
+    const loopbackApiReq = new Request("https://super-k-navy.vercel.app/api/translate", {
+      method: "POST",
+      headers: {
+        host: "super-k-navy.vercel.app",
+        origin: "http://localhost:3000",
+        authorization: basicAuth("my-personal-pass"),
+      },
+    });
+    expect(requireLocalRequest(loopbackApiReq)?.status).toBe(403);
+
+    const unauthPairRes = await extensionPairGet(
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/pair", {
+        method: "GET",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "https://super-k-navy.vercel.app",
+        },
+      }),
+    );
+    expect(unauthPairRes.status).toBe(401);
+    expect(unauthPairRes.headers.get("cache-control")).toBe("no-store");
+
+    const authPairRes = await extensionPairGet(
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/pair", {
+        method: "GET",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "https://super-k-navy.vercel.app",
+          authorization: basicAuth("my-personal-pass"),
+        },
+      }),
+    );
+    expect(authPairRes.status).toBe(200);
+    expect(authPairRes.headers.get("cache-control")).toBe("no-store");
+
+    const crossSitePairRes = await extensionPairGet(
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/pair", {
+        method: "GET",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          "sec-fetch-site": "cross-site",
+          authorization: basicAuth("my-personal-pass"),
+        },
+      }),
+    );
+    expect(crossSitePairRes.status).toBe(403);
+    expect(crossSitePairRes.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("FND-03: blocks admin cleaner proxy routes in cloud mode and pins validated DNS IPs", async () => {
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "cloud");
+    vi.stubEnv("SUPERK_ALLOWED_HOSTS", "super-k-navy.vercel.app");
+    vi.stubEnv("SUPERK_ACCESS_PASSWORD", "my-personal-pass");
+
+    const headers = {
+      host: "super-k-navy.vercel.app",
+      authorization: basicAuth("my-personal-pass"),
+    };
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    const storageRes = await cleanGet(
+      new Request("https://super-k-navy.vercel.app/api/clean/v1/system/storage", {
+        method: "GET",
+        headers,
+      }),
+      { params: Promise.resolve({ path: ["v1", "system", "storage"] }) },
+    );
+    expect(storageRes.status).toBe(403);
+
+    const purgeRes = await cleanPost(
+      new Request("https://super-k-navy.vercel.app/api/clean/v1/jobs/purge?days=30", {
+        method: "POST",
+        headers,
+      }),
+      { params: Promise.resolve({ path: ["v1", "jobs", "purge"] }) },
+    );
+    expect(purgeRes.status).toBe(403);
+
+    const unloadRes = await cleanPost(
+      new Request("https://super-k-navy.vercel.app/api/clean/v1/models/unload", {
+        method: "POST",
+        headers,
+      }),
+      { params: Promise.resolve({ path: ["v1", "models", "unload"] }) },
+    );
+    expect(unloadRes.status).toBe(403);
+
+    const unknownRes = await cleanGet(
+      new Request("https://super-k-navy.vercel.app/api/clean/v1/internal/debug", {
+        method: "GET",
+        headers,
+      }),
+      { params: Promise.resolve({ path: ["v1", "internal", "debug"] }) },
+    );
+    expect(unknownRes.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Verify pinned DNS lookup returns only pre-validated IPs and rejects host mismatches.
+    const lookup = createPinnedLookup("manga-gpu.trycloudflare.com", ["104.21.10.20"]);
+    await new Promise<void>((resolve, reject) => {
+      lookup("manga-gpu.trycloudflare.com", {}, (err, addr, family) => {
+        if (err) return reject(err);
+        expect(addr).toBe("104.21.10.20");
+        expect(family).toBe(4);
+        resolve();
+      });
+    });
+    await new Promise<void>((resolve) => {
+      lookup("rebound.evil.example", {}, (err) => {
+        expect(err?.code).toBe("ERR_PINNED_HOST_MISMATCH");
+        resolve();
+      });
+    });
+    expect(getPinnedDispatcher("manga-gpu.trycloudflare.com", ["104.21.10.20"])).toBeDefined();
   });
 });

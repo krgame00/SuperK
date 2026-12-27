@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { getOrCreatePairingToken } from "@/lib/server/pairing";
 import {
   GET,
   MAX_PROXY_BODY_BYTES,
@@ -20,12 +21,33 @@ test("rejects an external multipart request before invoking the cleaner", async 
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-test.each(["http://localhost:3000", "http://127.0.0.1:3000", "chrome-extension://test-extension"])("accepts a local/extension cleaner origin: %s", async (origin) => {
+test.each(["http://localhost:3000", "http://127.0.0.1:3000"])("accepts a local cleaner origin: %s", async (origin) => {
   const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
   const response = await POST(new Request("http://localhost/api/clean/v1/jobs", {
     method: "POST", headers: { origin }, body: "test",
   }), { params: Promise.resolve({ path: ["v1", "jobs"] }) });
   expect(response.status).toBe(200);
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+test("requires a valid pairing token for chrome-extension cleaner origins (FND-02)", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+  const unpaired = await POST(new Request("http://localhost/api/clean/v1/jobs", {
+    method: "POST", headers: { origin: "chrome-extension://test-extension" }, body: "test",
+  }), { params: Promise.resolve({ path: ["v1", "jobs"] }) });
+  expect(unpaired.status).toBe(401);
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  const token = getOrCreatePairingToken();
+  const paired = await POST(new Request("http://localhost/api/clean/v1/jobs", {
+    method: "POST",
+    headers: {
+      origin: "chrome-extension://test-extension",
+      "x-superk-pairing-token": token,
+    },
+    body: "test",
+  }), { params: Promise.resolve({ path: ["v1", "jobs"] }) });
+  expect(paired.status).toBe(200);
   expect(fetchMock).toHaveBeenCalledOnce();
 });
 

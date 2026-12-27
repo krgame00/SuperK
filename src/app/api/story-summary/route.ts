@@ -246,6 +246,8 @@ export async function POST(req: Request) {
           attemptTimeoutMs: 25_000,
           totalBudgetMs: 45_000,
           signal: req.signal,
+          pinnedHostname: validation.hostname,
+          resolvedIps: validation.resolvedIps,
         });
         const rawText = result.data.choices?.[0]?.message?.content ?? "";
         const parsed = parseStorySummaryResponse(rawText);

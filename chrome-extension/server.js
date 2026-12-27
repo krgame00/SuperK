@@ -267,6 +267,13 @@ globalThis.SuperKServer = {
       // Keep default
     }
 
+    const baseOrigin = new URL(base).origin;
+    const authHeaders = {};
+    if (settings?.pairingToken) {
+      authHeaders['Authorization'] = `Bearer ${settings.pairingToken}`;
+      authHeaders['x-superk-pairing-token'] = settings.pairingToken;
+    }
+
     const binary = atob(image.base64);
     const array = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) array[i] = binary.charCodeAt(i);
@@ -280,6 +287,7 @@ globalThis.SuperKServer = {
     try {
       postRes = await fetch(`${base}/api/clean/v1/jobs`, {
         method: 'POST',
+        headers: authHeaders,
         body: formData,
         signal: AbortSignal.timeout(30000),
       });
@@ -305,6 +313,7 @@ globalThis.SuperKServer = {
       }
       await new Promise(r => setTimeout(r, 500));
       const pollRes = await fetch(`${base}/api/clean/v1/jobs/${encodeURIComponent(jobId)}`, {
+        headers: authHeaders,
         signal: AbortSignal.timeout(10000),
       });
       if (!pollRes.ok) throw new Error('เกิดข้อผิดพลาดระหว่างตรวจสอบสถานะ Inpainting');
@@ -316,6 +325,7 @@ globalThis.SuperKServer = {
     }
 
     const resultRes = await fetch(`${base}/api/clean/v1/jobs/${encodeURIComponent(jobId)}/result`, {
+      headers: authHeaders,
       signal: AbortSignal.timeout(30000),
     });
     if (!resultRes.ok) throw new Error('ไม่สามารถดาวน์โหลดผลลัพธ์ภาพที่คลีนแล้วได้');
@@ -324,14 +334,29 @@ globalThis.SuperKServer = {
     const cleanAssetPath = resultData.clean_asset || resultData.cleanAsset;
     let cleanImageBase64 = '';
     if (cleanAssetPath) {
-      let assetUrl = cleanAssetPath;
-      if (!assetUrl.startsWith('http')) {
-        const cleanPathNormalized = cleanAssetPath.startsWith('/api/clean')
-          ? cleanAssetPath
-          : `/api/clean${cleanAssetPath.startsWith('/') ? '' : '/'}${cleanAssetPath}`;
+      let assetUrl = String(cleanAssetPath).trim();
+      if (!assetUrl.startsWith('http://') && !assetUrl.startsWith('https://')) {
+        const cleanPathNormalized = assetUrl.startsWith('/api/clean')
+          ? assetUrl
+          : `/api/clean${assetUrl.startsWith('/') ? '' : '/'}${assetUrl}`;
         assetUrl = `${base}${cleanPathNormalized}`;
       }
-      const assetRes = await fetch(assetUrl, { signal: AbortSignal.timeout(30000) });
+      let parsedAsset;
+      try {
+        parsedAsset = new URL(assetUrl);
+      } catch {
+        throw new Error('URL ของไฟล์ภาพที่คลีนแล้วไม่ถูกต้อง');
+      }
+      if (
+        parsedAsset.origin !== baseOrigin ||
+        !parsedAsset.pathname.startsWith('/api/clean/')
+      ) {
+        throw new Error('ปฏิเสธ URL ของไฟล์ภาพที่คลีนแล้วเนื่องจากอยู่นอกขอบเขตเซิร์ฟเวอร์ SuperK');
+      }
+      const assetRes = await fetch(parsedAsset.toString(), {
+        headers: authHeaders,
+        signal: AbortSignal.timeout(30000),
+      });
       if (!assetRes.ok) {
         throw new Error(`ไม่สามารถดาวน์โหลดไฟล์ภาพที่ลบข้อความแล้วได้ (HTTP ${assetRes.status})`);
       }

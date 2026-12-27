@@ -1,16 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  getAllowedCloudHosts,
+  isAuthorizedCloudRequest,
+  isCloudDeployMode,
+} from "@/lib/server/localRequest";
 import { getOrCreatePairingToken } from "@/lib/server/pairing";
 
+const NO_STORE_HEADERS = { "cache-control": "no-store" } as const;
+
 function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase();
   return (
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname === "::1" ||
-    hostname === "[::1]"
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "::1" ||
+    normalized === "[::1]"
   );
 }
 
-function isAuthorizedPairingOrigin(request: NextRequest): boolean {
+function isAllowedTargetHostname(hostname: string, cloudMode: boolean): boolean {
+  const normalized = hostname.toLowerCase();
+  if (!cloudMode) {
+    return isLoopbackHostname(normalized);
+  }
+  return getAllowedCloudHosts().has(normalized);
+}
+
+function isAuthorizedPairingOrigin(request: NextRequest, cloudMode: boolean): boolean {
+  const fetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+    return false;
+  }
+
   const origin = request.headers.get("origin");
   const host = request.headers.get("host") || "";
   let hostName = "";
@@ -21,13 +42,12 @@ function isAuthorizedPairingOrigin(request: NextRequest): boolean {
   }
 
   if (!origin) {
-    // If no Origin header, only permit if Host or request URL is loopback
-    if (isLoopbackHostname(hostName)) {
+    if (isAllowedTargetHostname(hostName, cloudMode)) {
       return true;
     }
     try {
       const reqUrl = new URL(request.url);
-      if (isLoopbackHostname(reqUrl.hostname)) {
+      if (isAllowedTargetHostname(reqUrl.hostname, cloudMode)) {
         return true;
       }
     } catch {
@@ -39,13 +59,13 @@ function isAuthorizedPairingOrigin(request: NextRequest): boolean {
   try {
     const originUrl = new URL(origin);
     // Only the app page's own origin, as served by this listener: the origin
-    // host must equal the request Host header and be a loopback hostname. A
+    // host must equal the request Host header and match an allowed hostname. A
     // DNS-rebound public domain points at 127.0.0.1 but keeps its hostname,
-    // so requiring the loopback hostname here defeats reading the token.
+    // so requiring the allowed hostname here defeats reading the token.
     return (
       host !== "" &&
       originUrl.host === host &&
-      isLoopbackHostname(originUrl.hostname)
+      isAllowedTargetHostname(originUrl.hostname, cloudMode)
     );
   } catch {
     return false;
@@ -53,13 +73,33 @@ function isAuthorizedPairingOrigin(request: NextRequest): boolean {
 }
 
 export async function GET(request: NextRequest) {
-  if (!isAuthorizedPairingOrigin(request)) {
-    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+  const cloudMode = isCloudDeployMode();
+  if (!isAuthorizedPairingOrigin(request, cloudMode)) {
+    return NextResponse.json(
+      { error: "Forbidden origin" },
+      { status: 403, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  if (cloudMode && !isAuthorizedCloudRequest(request)) {
+    return NextResponse.json(
+      { error: "Unauthorized: valid personal access password required." },
+      {
+        status: 401,
+        headers: {
+          ...NO_STORE_HEADERS,
+          "www-authenticate": 'Basic realm="SuperK"',
+        },
+      },
+    );
   }
 
   const token = getOrCreatePairingToken();
-  return NextResponse.json({
-    success: true,
-    pairingToken: token,
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      pairingToken: token,
+    },
+    { headers: NO_STORE_HEADERS },
+  );
 }

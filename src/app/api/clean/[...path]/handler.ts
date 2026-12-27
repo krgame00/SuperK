@@ -1,5 +1,6 @@
-import { requireLocalRequest } from "@/lib/server/localRequest";
+import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 import { validateRemoteCleanerUrl } from "@/lib/server/cleanerUrlGuard";
+import { getPinnedDispatcher, type PinnedRequestInit } from "@/lib/server/pinnedFetch";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 
 const DEFAULT_CLEANER_URL = "http://127.0.0.1:8765";
@@ -34,6 +35,60 @@ export async function DELETE(
   context: CleanRouteContext,
 ): Promise<Response> {
   return forward(request, context, false);
+}
+
+type CleanRoutePolicy = "allowed" | "local_only" | "out_of_scope";
+
+function classifyCleanProxyRoute(method: string, path: readonly string[]): CleanRoutePolicy {
+  if (
+    path.length < 2 ||
+    path[0] !== "v1" ||
+    path.some((segment) => !segment || segment === "." || segment === "..")
+  ) {
+    return "out_of_scope";
+  }
+
+  const m = method.toUpperCase();
+  const [, a, b, c, d, e] = path;
+
+  if (m === "GET") {
+    if (path.length === 2 && a === "health") return "allowed";
+    if (path.length === 3 && a === "models" && b === "status") return "allowed";
+    if (path.length === 3 && a === "system" && b === "storage") return "local_only";
+    if (path.length === 3 && a === "jobs" && b) return "allowed";
+    if (path.length === 4 && a === "jobs" && b && c === "result") return "allowed";
+    if (path.length === 5 && a === "jobs" && b && c === "assets" && d) return "allowed";
+    return "out_of_scope";
+  }
+
+  if (m === "POST") {
+    if (path.length === 2 && a === "jobs") return "allowed";
+    if (path.length === 3 && a === "jobs" && b === "restore") return "allowed";
+    if (path.length === 3 && a === "jobs" && (b === "purge" || b === "flush-memory")) {
+      return "local_only";
+    }
+    if (path.length === 3 && a === "models" && b === "unload") return "local_only";
+    if (path.length === 6 && a === "jobs" && b && c === "regions" && d && e === "retry") {
+      return "allowed";
+    }
+    if (path.length === 3 && a === "clean" && b === "crop") return "allowed";
+    if (
+      path.length === 3 &&
+      a === "detect" &&
+      (b === "bubbles" || b === "textless-pair")
+    ) {
+      return "allowed";
+    }
+    return "out_of_scope";
+  }
+
+  if (m === "DELETE") {
+    if (path.length === 3 && a === "jobs" && b) return "allowed";
+    if (path.length === 3 && a === "projects" && b) return "allowed";
+    return "out_of_scope";
+  }
+
+  return "out_of_scope";
 }
 
 function buildProxyResponse(upstream: Response, fallbackUsed: boolean): Response {
@@ -73,14 +128,15 @@ async function forward(
   if (body && body.byteLength > MAX_PROXY_BODY_BYTES) return tooLarge();
 
   const { path } = await context.params;
-  // encodeURIComponent leaves "." and ".." untouched, and new URL() then
-  // normalizes them away — so dot-segments and any non-/v1 scope must be
-  // rejected before the upstream URL is ever built.
-  if (
-    path[0] !== "v1" ||
-    path.some((segment) => segment === "." || segment === "..")
-  ) {
+  const routePolicy = classifyCleanProxyRoute(request.method, path);
+  if (routePolicy === "out_of_scope") {
     return outOfScope();
+  }
+  if (routePolicy === "local_only" && isCloudDeployMode()) {
+    return Response.json(
+      { detail: "Requested cleaning administration route is disabled in cloud deploy mode." },
+      { status: 403, headers: { "cache-control": "no-store" } },
+    );
   }
   const encodedPath = path.map(encodeURIComponent).join("/");
 
@@ -88,6 +144,7 @@ async function forward(
   const defaultBase = (process.env.SUPERK_CLEANER_URL ?? DEFAULT_CLEANER_URL).replace(/\/+$/, "");
   let base: string;
   let isCustomOverride = false;
+  let pinnedDispatcher: unknown;
   if (requestedOverrideUrl) {
     const validated = await validateRemoteCleanerUrl(requestedOverrideUrl);
     if (!validated.ok) {
@@ -98,6 +155,7 @@ async function forward(
     }
     base = validated.baseUrl;
     isCustomOverride = true;
+    pinnedDispatcher = getPinnedDispatcher(validated.hostname, validated.resolvedIps);
   } else {
     base = defaultBase;
   }
@@ -163,13 +221,15 @@ async function forward(
   let lastBadGatewayResponse: Response | null = null;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const upstream = await fetch(target.toString(), {
+      const fetchInit: PinnedRequestInit = {
         method: request.method,
         headers,
         body,
         cache: "no-store",
         redirect: "error",
-      });
+        ...(pinnedDispatcher ? { dispatcher: pinnedDispatcher } : {}),
+      };
+      const upstream = await fetch(target.toString(), fetchInit);
       if (allowFallback && FALLBACK_TRIGGER_STATUSES.has(upstream.status)) {
         lastBadGatewayResponse = upstream;
         break;

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import logging
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -17,7 +18,7 @@ from app.cleaners.screentone import ScreentoneCleaner
 from app.cleaners.tier_router import TieredInpainter
 from app.detector import HybridTextDetector
 from app.jobs import JobStore, Pipeline
-from app.model_store import ModelStore
+from app.model_store import ChecksumMismatch, ModelStore
 from app.pipeline import RETRY_CLEANER_ALIASES, CleaningPipeline
 from app.residual_probe import CompositeResidualProbe
 from app.schemas import CleanerRoute
@@ -127,11 +128,13 @@ def _job_or_404(store: JobStore, job_id: str):
     return job
 
 
+LOGGER = logging.getLogger(__name__)
+
+
 def _load_lama_cleaner(model_store: ModelStore):
     """Load Big LaMa cleaner: prefers ONNX (Windows DirectML baseline) unless SUPERK_PREFER_TORCH_LAMA=1,
-    falling back to locally present TorchScript anime-manga-big-lama.pt (ideal for Colab CUDA T4)."""
+    falling back to locally present manifest-verified TorchScript anime-manga-big-lama.pt."""
     prefer_torch = os.getenv("SUPERK_PREFER_TORCH_LAMA") == "1"
-    pt_path = model_store.model_dir / "anime-manga-big-lama.pt"
 
     def _try_onnx():
         try:
@@ -140,10 +143,18 @@ def _load_lama_cleaner(model_store: ModelStore):
             return None
 
     def _try_torch():
+        spec = model_store.manifest.get("anime-lama")
+        if spec is None:
+            return None
+        pt_path = model_store.model_dir / spec.filename
         if not pt_path.is_file():
             return None
         try:
+            model_store._verify(pt_path, spec)
             return AnimeLamaCleaner.from_model_path(pt_path)
+        except ChecksumMismatch as exc:
+            LOGGER.warning("Rejecting unverified TorchScript checkpoint %s: %s", pt_path, exc)
+            return None
         except Exception:
             return None
 

@@ -12,6 +12,7 @@ import {
   waitForGeminiRetry,
   type OpenAICompatibleResult,
 } from "@/lib/server/geminiRetryPolicy";
+import { getPinnedDispatcher, type PinnedRequestInit } from "@/lib/server/pinnedFetch";
 
 function redactKey(message: string, apiKey: string): string {
   return apiKey ? message.replaceAll(apiKey, "[REDACTED]") : message;
@@ -29,6 +30,9 @@ export interface OpenAICompatibleOptions {
   sleep?: (milliseconds: number) => Promise<void>;
   /** Aborts the in-flight upstream attempt and stops further attempts. */
   signal?: AbortSignal;
+  /** Optional pre-validated hostname & resolved IPs for DNS-rebinding TOCTOU pinning. */
+  pinnedHostname?: string;
+  resolvedIps?: readonly string[];
 }
 
 export async function requestOpenAICompatible<T = unknown>(
@@ -45,7 +49,14 @@ export async function requestOpenAICompatible<T = unknown>(
     now = Date.now,
     sleep = defaultSleep,
     signal,
+    pinnedHostname,
+    resolvedIps,
   } = options;
+
+  const pinnedDispatcher =
+    pinnedHostname && resolvedIps && resolvedIps.length > 0
+      ? getPinnedDispatcher(pinnedHostname, resolvedIps)
+      : undefined;
 
   const startedAt = now();
   const normalizedBase = baseUrl.replace(/\/+$/, "");
@@ -90,14 +101,16 @@ export async function requestOpenAICompatible<T = unknown>(
     let data: unknown;
 
     try {
-      response = await fetchImpl(url, {
+      const fetchInit: PinnedRequestInit = {
         method: "POST",
         headers,
         body: JSON.stringify({ ...payload, model }),
         signal: controller.signal,
         cache: "no-store",
         redirect: "error",
-      });
+        ...(pinnedDispatcher ? { dispatcher: pinnedDispatcher } : {}),
+      };
+      response = await fetchImpl(url, fetchInit);
 
       try {
         data = await response.json();

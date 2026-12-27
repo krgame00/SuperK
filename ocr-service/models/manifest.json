@@ -12,7 +12,7 @@
     "license": "GPL-3.0-only"
   },
   "anime-lama": {
-    "url": "https://huggingface.co/df1412/anime-big-lama/resolve/main/anime-manga-big-lama.pt",
+    "url": "https://huggingface.co/df1412/anime-big-lama/resolve/0916974d4b1b98cc255d6379070730c4144bc400/anime-manga-big-lama.pt",
     "sha256": "479d3afdcb7ed2fd944ed4ebcc39ca45b33491f0f2e43eb1000bd623cfb41823",
     "filename": "anime-manga-big-lama.pt",
     "license": "MIT"

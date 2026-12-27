@@ -330,15 +330,29 @@ def test_anime_lama_cuda_selection_fallback_and_unload(monkeypatch, tmp_path) ->
 
 
 def test_load_lama_cleaner_prefers_torch_when_env_set_or_onnx_missing(monkeypatch, tmp_path) -> None:
-    from app.api_helpers import _load_lama_cleaner
+    import hashlib
 
-    manifest = tmp_path / "manifest.json"
-    manifest.write_text("{}", encoding="utf-8")
+    from app.api_helpers import _load_lama_cleaner
+    from app.model_store import ModelSpec
+
     model_dir = tmp_path / "models"
     model_dir.mkdir()
     pt_file = model_dir / "anime-manga-big-lama.pt"
-    pt_file.write_bytes(b"fake")
-    store = ModelStore(model_dir=model_dir, manifest={})
+    payload = b"verified-torchscript-bytes"
+    pt_file.write_bytes(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    store = ModelStore(
+        model_dir=model_dir,
+        manifest={
+            "anime-lama": ModelSpec(
+                id="anime-lama",
+                url="https://example.invalid/anime-manga-big-lama.pt",
+                sha256=digest,
+                license="MIT",
+                filename="anime-manga-big-lama.pt",
+            )
+        },
+    )
 
     onnx_sentinel = object()
     torch_sentinel = object()
@@ -352,7 +366,7 @@ def test_load_lama_cleaner_prefers_torch_when_env_set_or_onnx_missing(monkeypatc
     monkeypatch.setenv("SUPERK_PREFER_TORCH_LAMA", "1")
     assert _load_lama_cleaner(store) is torch_sentinel
 
-    # Without env override, if ONNX fails/missing, falls back to local .pt
+    # Without env override, if ONNX fails/missing, falls back to local verified .pt
     monkeypatch.delenv("SUPERK_PREFER_TORCH_LAMA", raising=False)
 
     def _raise(_s):
@@ -360,4 +374,48 @@ def test_load_lama_cleaner_prefers_torch_when_env_set_or_onnx_missing(monkeypatc
 
     monkeypatch.setattr("app.api_helpers.LamaLargeCleaner.from_model_store", _raise)
     assert _load_lama_cleaner(store) is torch_sentinel
+
+
+def test_load_lama_cleaner_rejects_unverified_or_corrupted_torch_checkpoint(
+    monkeypatch, tmp_path
+) -> None:
+    from app.api_helpers import _load_lama_cleaner
+    from app.model_store import ModelSpec
+
+    model_dir = tmp_path / "models"
+    model_dir.mkdir()
+    pt_file = model_dir / "anime-manga-big-lama.pt"
+    pt_file.write_bytes(b"tampered-checkpoint-bytes")
+
+    called: list[Path] = []
+    monkeypatch.setattr(
+        "app.api_helpers.LamaLargeCleaner.from_model_store",
+        lambda _s: (_ for _ in ()).throw(RuntimeError("no onnx")),
+    )
+    monkeypatch.setattr(
+        "app.api_helpers.AnimeLamaCleaner.from_model_path",
+        lambda p: called.append(Path(p)) or object(),
+    )
+    monkeypatch.setenv("SUPERK_PREFER_TORCH_LAMA", "1")
+
+    # 1. Missing manifest entry must refuse to load TorchScript
+    store_no_manifest = ModelStore(model_dir=model_dir, manifest={})
+    assert _load_lama_cleaner(store_no_manifest) is None
+    assert called == []
+
+    # 2. Mismatched SHA-256 digest must refuse to load TorchScript
+    store_wrong_hash = ModelStore(
+        model_dir=model_dir,
+        manifest={
+            "anime-lama": ModelSpec(
+                id="anime-lama",
+                url="https://example.invalid/anime-manga-big-lama.pt",
+                sha256="0" * 64,
+                license="MIT",
+                filename="anime-manga-big-lama.pt",
+            )
+        },
+    )
+    assert _load_lama_cleaner(store_wrong_hash) is None
+    assert called == []
 

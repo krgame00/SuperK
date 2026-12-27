@@ -258,6 +258,8 @@ export async function handleLocalTranslate({
       attemptTimeoutMs: 300_000,
       totalBudgetMs: 400_000,
       signal,
+      pinnedHostname: validation.hostname,
+      resolvedIps: validation.resolvedIps,
     });
 
     const choice = result.data.choices?.[0];

@@ -7,6 +7,7 @@ import { POST as validateKey } from "@/src/app/api/translate/validate-key/route"
 import { POST as translationReview } from "@/src/app/api/translation-review/route";
 import { OPTIONS as extensionSettingsOptions } from "@/src/app/api/extension/settings/handler";
 import { requestGemini } from "@/lib/server/geminiRequest";
+import { getOrCreatePairingToken } from "@/lib/server/pairing";
 import { getSyncedExtensionSettings } from "@/src/app/api/extension/settings/handler";
 
 vi.mock("@/lib/server/geminiRequest", async (importOriginal) => {
@@ -23,10 +24,15 @@ const protectedRoutes = [
   ["/api/translation-review", translationReview],
 ] as const;
 
-function request(url: string, body: string, origin = "https://evil.example.com") {
+function request(
+  url: string,
+  body: string,
+  origin = "https://evil.example.com",
+  extraHeaders: Record<string, string> = {},
+) {
   return new Request(`http://127.0.0.1:3000${url}`, {
     method: "POST",
-    headers: { origin, "content-type": "application/json" },
+    headers: { origin, "content-type": "application/json", ...extraHeaders },
     body,
   });
 }
@@ -46,12 +52,21 @@ describe("local API request protection", () => {
     expect(response.status).toBe(403);
   });
 
-  it.each(protectedRoutes)("permits loopback and extension origins for %s", async (path, handler) => {
+  it.each(protectedRoutes)("permits loopback and paired extension origins, and rejects unpaired extensions for %s", async (path, handler) => {
     const body = "{";
+    const token = getOrCreatePairingToken();
     const loopback = await handler(request(path, body, "http://localhost:3000"));
-    const extension = await handler(request(path, body, "chrome-extension://abcdefghijklmnop"));
+    const unpairedExtension = await handler(request(path, body, "chrome-extension://abcdefghijklmnop"));
+    const pairedExtension = await handler(
+      request(path, body, "chrome-extension://abcdefghijklmnop", {
+        "x-superk-pairing-token": token,
+      }),
+    );
     expect(loopback.status).not.toBe(403);
-    expect(extension.status).not.toBe(403);
+    expect(loopback.status).not.toBe(401);
+    expect(unpairedExtension.status).toBe(401);
+    expect(pairedExtension.status).not.toBe(403);
+    expect(pairedExtension.status).not.toBe(401);
   });
 
   it("uses the explicit or synced user key before server keys and the canonical model order", async () => {

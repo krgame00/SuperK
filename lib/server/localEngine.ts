@@ -3,6 +3,7 @@ import {
   validateLocalBaseUrl,
   type ValidateLocalBaseUrlOptions,
 } from "@/lib/server/localBaseUrlGuard";
+import { getPinnedDispatcher, type PinnedRequestInit } from "@/lib/server/pinnedFetch";
 
 export type LocalProbeResult =
   | { ok: true; baseUrl: string; models: Array<{ id: string }>; latencyMs: number }
@@ -137,13 +138,16 @@ export async function probeLocalEngine(options: {
       if (options.apiKey && options.apiKey.trim()) {
         headers.Authorization = `Bearer ${options.apiKey.trim()}`;
       }
-      response = await fetchImpl(`${normalized}/models`, {
+      const dispatcher = getPinnedDispatcher(validation.hostname, validation.resolvedIps);
+      const fetchInit: PinnedRequestInit = {
         method: "GET",
         headers,
         cache: "no-store",
         redirect: "error",
         signal: controller.signal,
-      });
+        ...(dispatcher ? { dispatcher } : {}),
+      };
+      response = await fetchImpl(`${normalized}/models`, fetchInit);
     } catch {
       return unreachable();
     }

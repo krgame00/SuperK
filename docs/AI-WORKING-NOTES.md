@@ -1,5 +1,39 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Security Code Audit Remediation — Wave S1 (P0 + P1 on `3be8b31`) — 2026-12-27
+
+### Status: VERIFIED WORKING (`FND-01`, `FND-11`, `FND-02`, `FND-03`, `FND-04` resolved & verified across Python, Node/Next.js, Extension, and Tauri Rust)
+
+1) **`FND-01` (P0 — OS `%TEMP%` Purge Prevention):**
+   - `ocr-service/app/job_store_io.py`: Removed `Path(os.environ.get("TEMP", ""))` from `sweep_completed(..., sweep_temp=True)`, restricted temp sweeping strictly to `self.cache_dir.parent / "temp"` with symlink rejection (`is_symlink()`) and `is_relative_to()` containment, and ensured temp sweep runs even when `jobs/` does not exist yet.
+   - Added `test_purge_with_days_never_touches_os_temp_directory` in `ocr-service/tests/test_api.py`.
+
+2) **`FND-11` (P1 — TorchScript Manifest SHA-256 Verification):**
+   - `ocr-service/app/api_helpers.py`: `_load_lama_cleaner()` now verifies `anime-manga-big-lama.pt` via `model_store._verify(pt_path, spec)` against `model_store.manifest["anime-lama"]` before calling `AnimeLamaCleaner.from_model_path()` / `torch.jit.load`.
+   - `ocr-service/models/manifest.json`: Pinned `anime-lama` URL to immutable Hugging Face commit `0916974d4b1b98cc255d6379070730c4144bc400`.
+   - Added `test_load_lama_cleaner_rejects_unverified_or_corrupted_torch_checkpoint` in `ocr-service/tests/test_artwork_cleaners.py`.
+
+3) **`FND-02` (P1 — Extension Pairing Enforcement, Cloud Loopback Block & Extension `inpaintImage` Hardening):**
+   - `lib/server/localRequest.ts`: Enforced `verifyPairingToken(extractPairingToken(request))` (HTTP 401 `no-store`) for `chrome-extension://` and `moz-extension://` origins; restricted loopback host/origin allowance to `!cloudMode`; required explicit `SUPERK_ALLOWED_EXTENSION_IDS` in Cloud Mode.
+   - `lib/server/extensionOrigin.ts`: Blocked loopback and unlisted extension origins in Cloud Mode (automatically protecting `src/proxy.ts` `OPTIONS` preflights).
+   - `src/app/api/extension/pair/route.ts`: Added `Cache-Control: no-store`, `sec-fetch-site` cross-site rejection, and Cloud Mode host + password enforcement.
+   - `chrome-extension/server.js`: Attached `Authorization: Bearer` and `x-superk-pairing-token` headers across all 4 `/api/clean/v1/*` requests in `inpaintImage()` and enforced same-origin `/api/clean/` validation on `clean_asset` URLs before fetching.
+
+4) **`FND-03` (P1 — DNS-Rebinding TOCTOU Pinning & Cloud Admin Proxy Allowlist):**
+   - Added `lib/server/pinnedFetch.ts` (`createPinnedLookup` + bounded LRU `undici` `Agent` preserving TLS SNI) and wired it into `src/app/api/clean/[...path]/handler.ts`, `lib/server/localEngine.ts`, `lib/server/openAiCompatibleRequest.ts`, `lib/server/translationProviders.ts`, and `src/app/api/story-summary/route.ts`.
+   - Added `classifyCleanProxyRoute()` in `src/app/api/clean/[...path]/handler.ts` to allowlist `/v1/*` routes and block `/v1/system/storage`, `/v1/jobs/purge`, `/v1/jobs/flush-memory`, and `/v1/models/unload` with HTTP 403 in Cloud Mode.
+
+5) **`FND-04` (P1 — Tauri Desktop Export Directory Allowlist & WebView CSP):**
+   - `src-tauri/tauri.conf.json`: Replaced `"csp": null` with explicit CSP while keeping `withGlobalTauri: true` for `lib/desktop/tauriBridge.ts`.
+   - `src-tauri/src/filesystem.rs` & `src-tauri/src/lib.rs`: Added persistent `ExportDirAllowlist` managed state (`approved_export_dirs.json` under `app_local_data_dir()`), enforced directory approval in `save_export_file` and `open_folder_in_explorer`, and enforced export extension allowlist + `MAX_EXPORT_FILE_BYTES` (512 MiB).
+
+6) **Verification Evidence (Wave S1):**
+   - `ocr-service/.venv/Scripts/pytest.exe tests -q -m "not model"`: **`377 passed, 3 deselected`** in 44.24s (exit `0`); `ruff check app tests`: `All checks passed!` (exit `0`).
+   - `cargo test --manifest-path src-tauri/Cargo.toml`: **`6 passed; 0 failed`** (exit `0`).
+   - `npx tsc --noEmit`, `npm run lint`, `node --check chrome-extension/server.js`, `node scripts/check-file-size.mjs` (423 files `< 600` lines), `npx madge --circular`: all exit `0`.
+   - `npm run build`: Next.js 16.5.2 Turbopack compiled in 4.0s, TS 8.2s, `21/21` static pages, standalone synced (exit `0`).
+   - Full `npm test`: `337/338` passed on first run with 1 legacy assertion in `tests/cleaning/proxy.test.ts` expecting unpaired extension 200; updated `tests/cleaning/proxy.test.ts` to verify 401 unpaired / 200 paired and re-verified.
+
 ## Live Non-Mock Runtime Verification (`TC-24`, `TC-23`, `TC-25`, `TC-26` on `8e865c9`) — 2026-12-27
 
 ### Status: VERIFIED WORKING (`TC-24`, `TC-23`, `TC-25`, `TC-26` local standalone Cloud Mode; external Vercel/Modal/Colab pending live URLs)

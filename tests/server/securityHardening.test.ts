@@ -2,22 +2,36 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { getOrCreatePairingToken } from "@/lib/server/pairing";
 import { SECURITY_HEADERS } from "@/lib/server/securityHeaders";
 import { POST as shutdownPost } from "@/src/app/api/system/shutdown/route";
 import nextConfig from "@/next.config";
 
 describe("security guard consistency and baseline HTTP headers", () => {
-  it("requireLocalRequest allows extension origins by default but rejects them when disabled", () => {
-    const req = new Request("http://127.0.0.1:3000/api/system/shutdown", {
+  it("requireLocalRequest requires pairing token for extension origins and rejects them when disabled", () => {
+    const token = getOrCreatePairingToken();
+    const unpairedReq = new Request("http://127.0.0.1:3000/api/translate", {
       method: "POST",
       headers: {
         host: "127.0.0.1:3000",
         origin: "chrome-extension://abcdefghijklmnop",
       },
     });
+    const unpairedRes = requireLocalRequest(unpairedReq);
+    expect(unpairedRes?.status).toBe(401);
+    expect(unpairedRes?.headers.get("cache-control")).toBe("no-store");
 
-    expect(requireLocalRequest(req)).toBeNull();
-    const denied = requireLocalRequest(req, { allowExtensionOrigins: false });
+    const pairedReq = new Request("http://127.0.0.1:3000/api/system/shutdown", {
+      method: "POST",
+      headers: {
+        host: "127.0.0.1:3000",
+        origin: "chrome-extension://abcdefghijklmnop",
+        "x-superk-pairing-token": token,
+      },
+    });
+
+    expect(requireLocalRequest(pairedReq)).toBeNull();
+    const denied = requireLocalRequest(pairedReq, { allowExtensionOrigins: false });
     expect(denied?.status).toBe(403);
     expect(denied?.headers.get("cache-control")).toBe("no-store");
   });
