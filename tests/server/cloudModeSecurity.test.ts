@@ -8,7 +8,7 @@ import {
 } from "@/lib/server/localRequest";
 import { POST as shutdownPost } from "@/src/app/api/system/shutdown/route";
 import { GET as backupGet, POST as backupPost, MAX_PROJECT_BACKUP_BODY_BYTES } from "@/src/app/api/system/project-backup/route";
-import { GET as logsGet, POST as logsPost, DELETE as logsDelete } from "@/src/app/api/system/logs/route";
+import { GET as logsGet, DELETE as logsDelete } from "@/src/app/api/system/logs/route";
 import { GET as storageGet } from "@/src/app/api/system/storage/route";
 import { GET as extensionSettingsGet } from "@/src/app/api/extension/settings/handler";
 import { GET as extensionPairGet } from "@/src/app/api/extension/pair/route";
@@ -172,7 +172,6 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
     };
 
     expect((await logsGet(new Request("https://super-k-navy.vercel.app/api/system/logs", { headers }))).status).toBe(403);
-    expect((await logsPost(new Request("https://super-k-navy.vercel.app/api/system/logs", { method: "POST", headers, body: "{}" }))).status).toBe(403);
     expect((await logsDelete(new Request("https://super-k-navy.vercel.app/api/system/logs", { method: "DELETE", headers }))).status).toBe(403);
     expect((await storageGet(new Request("https://super-k-navy.vercel.app/api/system/storage", { headers }))).status).toBe(403);
 

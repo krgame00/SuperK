@@ -33,7 +33,6 @@ import {
 import { executeGeminiTranslation } from "@/lib/server/geminiTranslationRouter";
 import { probeLocalEngine } from "@/lib/server/localEngine";
 import { POST as translateImage } from "@/src/app/api/translate/route";
-import { POST as translateText } from "@/src/app/api/translate-text/route";
 import { POST as localModelsRoute } from "@/src/app/api/translate/local-models/route";
 import { isVisionModelName } from "@/lib/translation/modelPreference";
 
@@ -66,14 +65,6 @@ function imageRequest(body: Record<string, unknown>, origin?: string) {
     method: "POST",
     headers: { "content-type": "application/json", ...(origin ? { origin } : {}) },
     body: JSON.stringify({ imageBase64: "test-image", mimeType: "image/png", targetLang: "Thai", ...body }),
-  });
-}
-
-function textRequest(body: Record<string, unknown>, origin?: string) {
-  return new Request("http://localhost/api/translate-text", {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(origin ? { origin } : {}) },
-    body: JSON.stringify({ bubbles: [{ t: "hello", box: [0, 0, 100, 100] }], targetLang: "Thai", ...body }),
   });
 }
 
@@ -124,28 +115,6 @@ test("a local timeout answers 504 LOCAL_UNREACHABLE and a daemon error passes it
   expect(executeGeminiTranslationMock).not.toHaveBeenCalled();
 });
 
-test("the text route keeps a local failure local without any Gemini key configured", async () => {
-  requestOpenAICompatibleMock.mockRejectedValue(transportError());
-
-  const response = await translateText(textRequest({ modelPreference: localPreference }));
-
-  expect(response.status).toBe(502);
-  const body = await response.json();
-  expect(body).toMatchObject({ code: "LOCAL_UNREACHABLE", engine: "local" });
-  expect(body.error).not.toContain("Server missing API Key");
-  expect(requestOpenAICompatibleMock).toHaveBeenCalledWith(expect.objectContaining({
-    baseUrl: "http://localhost:11434/v1",
-    payload: expect.objectContaining({
-      response_format: { type: "json_object" },
-      messages: [expect.objectContaining({
-        content: expect.stringContaining("You are an expert manga translator"),
-      })],
-    }),
-  }));
-  expect(requestGeminiMock).not.toHaveBeenCalled();
-  expect(executeGeminiTranslationMock).not.toHaveBeenCalled();
-});
-
 test.each([
   ["bare local marker", "local"],
   ["empty local object", { engine: "local", baseUrl: "", model: "" }],
@@ -175,39 +144,6 @@ test("a local selection translates through the daemon and returns the sanitized 
   expect(parsed.bubbles[0].t).toBe("สวัสดี");
   expect(requestGeminiMock).not.toHaveBeenCalled();
   expect(executeGeminiTranslationMock).not.toHaveBeenCalled();
-});
-
-test("the text route translates a local selection through the daemon", async () => {
-  requestOpenAICompatibleMock.mockResolvedValue({
-    data: { choices: [{ message: { content: '{"bubbles":[{"t":"สวัสดี","box":[0,0,100,100]}]}' } }] },
-    model: "qwen2.5:14b",
-    meta: { provider: "openai_compatible", model: "qwen2.5:14b", attemptCount: 1, elapsedMs: 5, fallbackCount: 0 },
-  } as never);
-
-  const response = await translateText(textRequest({ modelPreference: { ...localPreference, model: "qwen2.5:14b" } }));
-
-  expect(response.status).toBe(200);
-  const { text } = await response.json();
-  expect(JSON.parse(text).bubbles).toHaveLength(1);
-  expect(requestGeminiMock).not.toHaveBeenCalled();
-});
-
-test("a Gemini object preference on the text route keeps the raw model id in the cloud flow", async () => {
-  process.env.GEMINI_API_KEY = "server-key";
-  requestGeminiMock.mockResolvedValue({
-    data: { candidates: [{ content: { parts: [{ text: '{"bubbles":[]}' }] } }] },
-    keyIndex: 0,
-    model: "gemini-3.8-flash",
-    meta: { provider: "gemini", model: "gemini-3.8-flash", attemptCount: 1, elapsedMs: 1, fallbackCount: 0 },
-  } as never);
-
-  const response = await translateText(textRequest({ modelPreference: { engine: "gemini", model: "gemini-3.8-flash" } }));
-
-  expect(response.status).toBe(200);
-  expect(requestGeminiMock).toHaveBeenCalledWith(expect.objectContaining({
-    models: ["gemini-3.8-flash"],
-  }));
-  expect(requestOpenAICompatibleMock).not.toHaveBeenCalled();
 });
 
 test("a malformed preference object answers 400 INVALID_REQUEST before any engine runs", async () => {

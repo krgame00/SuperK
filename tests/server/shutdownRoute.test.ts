@@ -1,23 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { GET, POST } from "@/src/app/api/system/shutdown/route";
+import { POST } from "@/src/app/api/system/shutdown/route";
 
 describe("System Shutdown API Route", () => {
   beforeEach(() => {
     vi.resetModules();
-  });
-
-  it("GET returns system status and loopback verification", async () => {
-    const req = new NextRequest("http://127.0.0.1:3000/api/system/shutdown", {
-      method: "GET",
-      headers: { host: "127.0.0.1:3000" },
-    });
-    const res = await GET(req);
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toHaveProperty("status", "ok");
-    expect(body).toHaveProperty("pid");
   });
 
   it("POST rejects requests from external non-loopback hosts", async () => {

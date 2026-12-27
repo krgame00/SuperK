@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as translateImage } from "@/src/app/api/translate/route";
-import { POST as translateText } from "@/src/app/api/translate-text/route";
 import { POST as translateModels } from "@/src/app/api/translate/models/route";
 import { POST as localModels } from "@/src/app/api/translate/local-models/route";
 import { POST as validateKey } from "@/src/app/api/translate/validate-key/route";
@@ -18,7 +17,6 @@ vi.mock("@/lib/server/geminiRequest", async (importOriginal) => {
 const requestGeminiMock = vi.mocked(requestGemini);
 const protectedRoutes = [
   ["/api/translate", translateImage],
-  ["/api/translate-text", translateText],
   ["/api/translate/models", translateModels],
   ["/api/translate/local-models", localModels],
   ["/api/translate/validate-key", validateKey],
@@ -49,7 +47,7 @@ describe("local API request protection", () => {
   });
 
   it.each(protectedRoutes)("permits loopback and extension origins for %s", async (path, handler) => {
-    const body = path === "/api/translate-text" ? JSON.stringify({ bubbles: [] }) : "{";
+    const body = "{";
     const loopback = await handler(request(path, body, "http://localhost:3000"));
     const extension = await handler(request(path, body, "chrome-extension://abcdefghijklmnop"));
     expect(loopback.status).not.toBe(403);
@@ -60,11 +58,15 @@ describe("local API request protection", () => {
     const settings = getSyncedExtensionSettings() as { geminiApiKey: string };
     const previousKey = settings.geminiApiKey;
     const previousServerKey = process.env.GEMINI_API_KEY;
+    const previousRouter = process.env.SUPERK_GEMINI_IMAGE_ROUTER;
     settings.geminiApiKey = "synced-user-key";
     process.env.GEMINI_API_KEY = "server-key";
+    delete process.env.SUPERK_GEMINI_IMAGE_ROUTER;
     try {
-      const response = await translateText(request("/api/translate-text", JSON.stringify({
-        bubbles: [{ t: "hello", box: [0, 0, 100, 100] }],
+      const response = await translateImage(request("/api/translate", JSON.stringify({
+        imageBase64: "valid-base64",
+        mimeType: "image/png",
+        targetLang: "Thai",
         apiKey: "explicit-user-key",
         modelPreference: "auto",
       }), "http://localhost:3000"));
@@ -80,8 +82,10 @@ describe("local API request protection", () => {
       ]);
 
       requestGeminiMock.mockClear();
-      const syncedResponse = await translateText(request("/api/translate-text", JSON.stringify({
-        bubbles: [{ t: "hello", box: [0, 0, 100, 100] }],
+      const syncedResponse = await translateImage(request("/api/translate", JSON.stringify({
+        imageBase64: "valid-base64",
+        mimeType: "image/png",
+        targetLang: "Thai",
       }), "http://localhost:3000"));
       expect(syncedResponse.status).toBe(200);
       expect(requestGeminiMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -92,6 +96,8 @@ describe("local API request protection", () => {
       settings.geminiApiKey = previousKey;
       if (previousServerKey === undefined) delete process.env.GEMINI_API_KEY;
       else process.env.GEMINI_API_KEY = previousServerKey;
+      if (previousRouter === undefined) delete process.env.SUPERK_GEMINI_IMAGE_ROUTER;
+      else process.env.SUPERK_GEMINI_IMAGE_ROUTER = previousRouter;
     }
   });
 

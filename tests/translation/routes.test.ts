@@ -26,7 +26,6 @@ import {
 import { executeGeminiTranslation } from "@/lib/server/geminiTranslationRouter";
 import { POST as translateImage } from "@/src/app/api/translate/route";
 import { validateTranslationResponse } from "@/src/app/api/translate/handler";
-import { POST as translateText } from "@/src/app/api/translate-text/route";
 import { POST as validateGeminiKey } from "@/src/app/api/translate/validate-key/route";
 import { POST as syncExtensionSettings, _resetSettingsForTest } from "@/src/app/api/extension/settings/handler";
 import { getOrCreatePairingToken } from "@/lib/server/pairing";
@@ -521,27 +520,6 @@ test("image route rejects unsupported image MIME types", async () => {
   expect(executeGeminiTranslationMock).not.toHaveBeenCalled();
 });
 
-test("text route returns 504 for Gemini timeout", async () => {
-  process.env.GEMINI_API_KEY = "server-key";
-  requestGeminiMock.mockRejectedValue(timeoutError());
-  const response = await translateText(new Request("http://localhost/api/translate-text", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      bubbles: [{ t: "hello", box: [0, 0, 100, 100] }],
-      targetLang: "Thai",
-      modelPreference: "auto",
-    }),
-  }));
-  const body = await response.json();
-
-  expect(response.status).toBe(504);
-  expect(body).toMatchObject({
-    code: "GEMINI_TIMEOUT",
-    retryable: true,
-  });
-});
-
 test("image prompt translates story text and excludes interface labels", async () => {
   process.env.GEMINI_API_KEY = "server-key";
   requestGeminiMock.mockResolvedValue(imageSuccess());
@@ -601,44 +579,6 @@ test("image route supports custom translation policy (sfx: translate)", async ()
   expect(prompt).not.toContain("IGNORE all Sound Effects (SFX)");
 });
 
-test("text route supports custom translation policy (sfx: ignore)", async () => {
-  process.env.GEMINI_API_KEY = "server-key";
-  requestGeminiMock.mockResolvedValue({
-    data: {
-      candidates: [{ content: { parts: [{ text: '{"bubbles":[]}' }] } }],
-    },
-    keyIndex: 0,
-    model: "test-model",
-    meta: {
-      provider: "gemini",
-      model: "test-model",
-      attemptCount: 1,
-      elapsedMs: 100,
-      fallbackCount: 0,
-    },
-  });
-
-  const response = await translateText(new Request("http://localhost/api/translate-text", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      bubbles: [{ t: "hello", box: [0, 0, 100, 100] }],
-      targetLang: "Thai",
-      policy: { sfx: "ignore" },
-    }),
-  }));
-  expect(response.status).toBe(200);
-
-  const options = requestGeminiMock.mock.calls[0][0];
-  const payload = options.payload as {
-    contents: Array<{ parts: Array<{ text?: string }> }>;
-  };
-  const prompt = payload.contents[0].parts[0].text ?? "";
-
-  expect(prompt).toContain("IGNORE all Sound Effects (SFX). Do NOT translate them.");
-  expect(prompt).not.toContain("Translate Sound Effects (SFX) and wrap them in asterisks");
-});
-
 test("fixed image route advances initialKeyIndex round-robin and uses 15s timeout", async () => {
   process.env.SUPERK_GEMINI_IMAGE_ROUTER = "fixed";
   process.env.GEMINI_API_KEY = "key-0,key-1,key-2";
@@ -665,46 +605,6 @@ test("fixed image route advances initialKeyIndex round-robin and uses 15s timeou
   await makeReq();
   const secondCall = requestGeminiMock.mock.calls[1][0];
   expect(secondCall.attemptTimeoutMs).toBe(28_000);
-  expect(secondCall.initialKeyIndex).toBe((firstKeyIndex + 1) % 3);
-});
-
-test("text route advances initialKeyIndex round-robin and uses 15s timeout", async () => {
-  process.env.GEMINI_API_KEY = "key-0,key-1,key-2";
-  requestGeminiMock.mockResolvedValue({
-    data: {
-      candidates: [{ content: { parts: [{ text: '{"bubbles":[]}' }] } }],
-    },
-    keyIndex: 0,
-    model: "test-model",
-    meta: {
-      provider: "gemini",
-      model: "test-model",
-      attemptCount: 1,
-      elapsedMs: 100,
-      fallbackCount: 0,
-    },
-  });
-
-  const makeReq = () =>
-    translateText(
-      new Request("http://localhost/api/translate-text", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          bubbles: [{ t: "hello", box: [0, 0, 100, 100] }],
-          targetLang: "Thai",
-        }),
-      }),
-    );
-
-  await makeReq();
-  const firstCall = requestGeminiMock.mock.calls[0][0];
-  expect(firstCall.attemptTimeoutMs).toBe(15_000);
-  const firstKeyIndex = firstCall.initialKeyIndex ?? 0;
-
-  await makeReq();
-  const secondCall = requestGeminiMock.mock.calls[1][0];
-  expect(secondCall.attemptTimeoutMs).toBe(15_000);
   expect(secondCall.initialKeyIndex).toBe((firstKeyIndex + 1) % 3);
 });
 

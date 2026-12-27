@@ -7,7 +7,7 @@ import {
   readRecentServerLogs,
   writeServerLog,
 } from "@/lib/logger/serverLogger";
-import { DELETE, GET, POST } from "@/src/app/api/system/logs/route";
+import { DELETE, GET } from "@/src/app/api/system/logs/route";
 
 const mockStorage = (() => {
   const values = new Map<string, string>();
@@ -108,7 +108,7 @@ describe("log hardening (redaction, safe serialization, debounce, local guard)",
     expect(mockStorage.setItemSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("enforces requireLocalRequest and accurate written count on /api/system/logs", async () => {
+  it("enforces requireLocalRequest on /api/system/logs", async () => {
     const foreignGet = new Request("http://localhost:3000/api/system/logs", {
       method: "GET",
       headers: { origin: "https://evil.example" },
@@ -120,27 +120,5 @@ describe("log hardening (redaction, safe serialization, debounce, local guard)",
       headers: { origin: "https://evil.example" },
     });
     expect((await DELETE(foreignDelete)).status).toBe(403);
-
-    const foreignPost = new Request("http://localhost:3000/api/system/logs", {
-      method: "POST",
-      headers: { origin: "https://evil.example", "content-type": "application/json" },
-      body: JSON.stringify({ entry: { level: "info", category: "ui", message: "x" } }),
-    });
-    expect((await POST(foreignPost)).status).toBe(403);
-
-    // Local POST with 1 valid and 1 incomplete entry reports count = 1 (not 2)
-    const localPost = new Request("http://localhost:3000/api/system/logs", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        entries: [
-          { level: "info", category: "ui", message: "valid" },
-          { level: "info", message: "missing-category" },
-        ],
-      }),
-    });
-    const postRes = await POST(localPost);
-    expect(postRes.status).toBe(200);
-    expect((await postRes.json()).count).toBe(1);
   });
 });

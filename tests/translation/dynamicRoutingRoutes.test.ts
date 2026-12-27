@@ -21,7 +21,6 @@ import { GeminiRoutingError } from "@/lib/server/geminiCatalog";
 import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
 import { executeGeminiTranslation } from "@/lib/server/geminiTranslationRouter";
 import { POST as translateImage } from "@/src/app/api/translate/route";
-import { POST as translateText } from "@/src/app/api/translate-text/route";
 
 const requestGeminiMock = vi.mocked(requestGemini);
 const executeMock = vi.mocked(executeGeminiTranslation);
@@ -118,29 +117,6 @@ describe("translation routes use shared Gemini routing for image workflow", () =
     expect(validateSuccess?.({ promptFeedback: { blockReason: "SAFETY" } })).toBe(false);
     expect(validateSuccess?.({ candidates: [{ content: { parts: [{ text: "not json" }] } }] })).toBe(false);
     expect(validateSuccess?.({ candidates: [{ content: { parts: [{ text: '{"bubbles":[]}' }] } }] })).toBe(true);
-  });
-
-  test("text translation honors the request's user key and canonical model order", async () => {
-    const response = await translateText(new Request("http://localhost/api/translate-text", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        bubbles: [{ t: "hello", box: [0, 0, 100, 100] }],
-        targetLang: "Thai",
-        modelPreference: "auto",
-        apiKey: "user-text-key",
-      }),
-    }));
-
-    expect(response.status).toBe(200);
-    expect(requestGeminiMock).toHaveBeenCalledWith(expect.objectContaining({
-      apiKeys: ["user-text-key", "server-a", "server-b"],
-      models: expect.arrayContaining(["gemini-3.5-flash-lite", "gemini-3.8-flash"]),
-    }));
-    expect(requestGeminiMock.mock.calls[0][0].models.slice(0, 5)).toEqual([
-      "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-helium",
-    ]);
-    expect(executeMock).not.toHaveBeenCalled();
   });
 
   test("manual model selection stays on the requested model in shared image routing", async () => {

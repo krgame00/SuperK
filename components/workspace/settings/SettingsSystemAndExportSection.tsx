@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Flame, Layers, Sparkles } from "lucide-react";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
+import { flushCleaningMemory } from "@/lib/cleaning/client";
 import { withCleanerProxyHeaders } from "@/lib/cleaning/cleanerEndpoint";
 import { SettingsExportDirectoryCard } from "./SettingsExportDirectoryCard";
 import { SettingsRemoteCleanerCard } from "./SettingsRemoteCleanerCard";
@@ -91,7 +92,12 @@ export function SettingsSystemAndExportSection({
       const res = await fetch("/api/clean/v1/jobs/purge", withCleanerProxyHeaders({ method: "POST" }));
       const data = (await res.json().catch(() => ({}))) as { deleted?: number };
       if (res.ok) {
-        toast.success(`ล้างภาพค้างบนเซิร์ฟเวอร์แล้ว ${data.deleted ?? 0} งาน`);
+        const flushed = await flushCleaningMemory();
+        toast.success(
+          flushed
+            ? `ล้างภาพค้างบนเซิร์ฟเวอร์แล้ว ${data.deleted ?? 0} งาน และคืนหน่วยความจำโมเดลแล้ว`
+            : `ล้างภาพค้างบนเซิร์ฟเวอร์แล้ว ${data.deleted ?? 0} งาน`,
+        );
       } else {
         toast.error("ล้างแคชเซิร์ฟเวอร์ไม่สำเร็จ (เซิร์ฟเวอร์คลีนอาจไม่ได้เปิด)");
       }

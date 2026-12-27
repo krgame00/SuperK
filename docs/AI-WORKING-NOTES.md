@@ -1,5 +1,32 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## AI-CODE-AUDIT `F-12` Cleanup (Remove 6 Unused Modules & 3 Orphaned API Handlers, Preserve `lib/vn/*`, Wire `flushCleaningMemory()`) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-laziness-protocol`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Changes Implemented (user-confirmed `F-12` decisions):
+   - **Deleted 6 unused production modules** (and removed empty `lib/inspector/`): `components/cleaning/PageReviewNotice.tsx`, `lib/server/rateLimiter.ts`, `lib/inspector/selectionManager.ts`, `lib/layout/viewportClamp.ts`, `lib/lifecycle/benchmark.ts`, `lib/lifecycle/types.ts`.
+   - **Preserved `lib/vn/*`** (`pipeServer.ts`, `monotonicDebounce.ts`, `types.ts`) and all `tests/vn/*` + `tests/integration/nextGenUnifiedPipeline.test.ts` for future VN work.
+   - **Deleted orphaned API route & methods** (and empty `src/app/api/translate-text/`): `src/app/api/translate-text/route.ts`, `POST` in `src/app/api/system/logs/route.ts` (kept `GET`/`DELETE` with cloud/local guards), and `GET` in `src/app/api/system/shutdown/route.ts` (kept `POST` with loopback/cloud guard).
+   - **Wired `flushCleaningMemory()`** into `handlePurgeServerCache()` in `components/workspace/settings/SettingsSystemAndExportSection.tsx` (best-effort call after successful `/api/clean/v1/jobs/purge`, reporting released model memory when `res.ok`).
+   - Updated stale comment in `components/cleaning/RemnantReviewPanel.tsx:62`.
+
+2) Tests Deleted / Added / Updated:
+   - Deleted 7 dedicated test files: `tests/cleaning/PageReviewNotice.test.tsx`, `tests/export/PageReviewNotice.test.tsx`, `tests/server/rateLimiter.test.ts`, `tests/workspace/selectionManager.test.ts`, `tests/workspace/viewportClamp.test.ts`, `tests/lifecycle/lifecycleBenchmark.test.ts`, `tests/translation/translateTextGlossary.test.ts`.
+   - Added `tests/workspace/SettingsServerCachePurge.test.tsx` (verifies `purge` -> `flush-memory` order and toast text).
+   - Updated 10 shared suites while preserving security/routing/lifecycle coverage: `tests/lifecycle/resourcePlateauBenchmark.test.ts`, `tests/api/localRequestProtection.test.ts` (ported key-precedence & model-order test to `/api/translate`), `tests/api/localSsrfProtection.test.ts` (ported transport-error redaction to `/api/story-summary` and local no-leak check to `/api/translate`), `tests/api/localTranslateBranch.test.ts`, `tests/translation/dynamicRoutingRoutes.test.ts`, `tests/translation/routes.test.ts`, `tests/unit/systemLogsRoute.test.ts`, `tests/unit/logHardening.test.ts`, `tests/server/cloudModeSecurity.test.ts`, `tests/server/securityHardening.test.ts`, `tests/server/shutdownRoute.test.ts`.
+
+3) Verification Evidence:
+   - Leftover-reference scan across `src`, `lib`, `hooks`, `components`, `tests`, `chrome-extension`, `scripts`, `e2e`: 0 code references (only test title string in `RemnantReviewPanel.docking.test.tsx:49`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (7.3s compile, 18.0s TS, `21/21` static pages, `/api/translate-text` absent from route table, standalone synced, exit `0`).
+   - `npm run typecheck`: exit `0` (after build regenerated `.next/types/validator.ts`).
+   - `npm run lint`: exit `0` (0 errors, 0 warnings).
+   - `node scripts/check-file-size.mjs`: `419 files checked (< 600 lines)` (exit `0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 373 files (5.8s) — No circular dependency found!` (exit `0`).
+   - Targeted tests (12 files): `101 passed (101)` (exit `0`).
+   - `npx vitest run --root . tests/api/nextServer.integration.test.ts`: **5 passed (5)** in 3.34s (exit `0`; `tsconfig.json` reverted via `git checkout -- tsconfig.json`).
+   - Full Vitest (`npx vitest run --root . --maxWorkers=4 --exclude tests/api/nextServer.integration.test.ts --exclude tests/integration/realWorkloadPatch6.test.ts`): **335 passed | 1 skipped (336), 2,707 passed | 3 skipped (2,710), 0 failed** (211.85s, exit `0`).
+
 ## AI-CODE-AUDIT Wave 5 Fixes (`F-08`, `F-14`, `F-15`, `F-06`, `F-13`: Unified Gemini Key Pool & Dynamic Redaction, `exportLayeredPack` Stale Guard, Cleaning Asset GC on Delete, Re-enable `react-hooks/set-state-in-effect`) — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)

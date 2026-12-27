@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { SECURITY_HEADERS } from "@/lib/server/securityHeaders";
-import { GET as shutdownGet, POST as shutdownPost } from "@/src/app/api/system/shutdown/route";
+import { POST as shutdownPost } from "@/src/app/api/system/shutdown/route";
 import nextConfig from "@/next.config";
 
 describe("security guard consistency and baseline HTTP headers", () => {
@@ -22,20 +22,11 @@ describe("security guard consistency and baseline HTTP headers", () => {
     expect(denied?.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("shutdown GET and POST reject foreign and chrome-extension origins with 403 and no-store", async () => {
+  it("shutdown POST rejects foreign and chrome-extension origins with 403 and no-store", async () => {
     for (const origin of [
       "https://evil.example.com",
       "chrome-extension://abcdefghijklmnop",
     ]) {
-      const getReq = new NextRequest("http://127.0.0.1:3000/api/system/shutdown", {
-        method: "GET",
-        headers: { host: "127.0.0.1:3000", origin },
-      });
-      const getRes = await shutdownGet(getReq);
-      expect(getRes.status).toBe(403);
-      expect(getRes.headers.get("cache-control")).toBe("no-store");
-      expect((await getRes.json()).error).toContain("Forbidden");
-
       const postReq = new NextRequest("http://127.0.0.1:3000/api/system/shutdown", {
         method: "POST",
         headers: { host: "127.0.0.1:3000", origin },

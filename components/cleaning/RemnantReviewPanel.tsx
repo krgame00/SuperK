@@ -59,7 +59,7 @@ export interface RemnantReviewPanelProps {
   onRecheck?: () => void;
   /** Active position of the workspace cleaning toolbar. */
   toolbarPosition?: "top" | "bottom";
-  /** Whether the active page requires review before export (displays PageReviewNotice below toolbar). */
+  /** Whether the active page requires review before export (shows review status below toolbar). */
   isPageReviewRequired?: boolean;
   isInspectorOpen?: boolean;
   pageTranslationFailure?: {

@@ -1,99 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  computeRunSummary,
-  evaluateLifecycleBenchmark,
-} from "@/lib/lifecycle/benchmark";
-
 import { PageBlobStoreClass } from "@/lib/lifecycle/pageBlobStore";
 import { WorkspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
-import type { LifecycleRunReport } from "@/lib/lifecycle/types";
 
 describe("Resource Budget Integration & Memory Plateau Benchmark (Ticket PR-4 / ADR 0013)", () => {
-  describe("Baseline Memory Behavior (Unbudgeted Eager Base64 Retention)", () => {
-    it("fails the <= 20% memory plateau gate due to linear O(N) memory growth when retaining all pages as Base64", () => {
-      // Simulation of unbudgeted legacy behavior:
-      // Every page retains a ~10MB Base64 string in RAM without eviction.
-      const baselineCheckpoints = {
-        "cold-start": { checkpoint: "cold-start", timestamp: 1000, totalMemoryMB: 150 },
-        "settled-idle": { checkpoint: "settled-idle", timestamp: 2000, totalMemoryMB: 180, cpuPercent: 1.5 },
-        "page-1": { checkpoint: "page-1", timestamp: 3000, totalMemoryMB: 190 },
-        "page-20": { checkpoint: "page-20", timestamp: 8000, totalMemoryMB: 380 },
-        "page-50": { checkpoint: "page-50", timestamp: 15000, totalMemoryMB: 680 },
-        // Unbudgeted: at page 100, memory has grown linearly by another ~500MB!
-        "page-100": { checkpoint: "page-100", timestamp: 25000, totalMemoryMB: 1180 },
-        "return-page-1": { checkpoint: "return-page-1", timestamp: 30000, totalMemoryMB: 1190 },
-        "ocr-translate": { checkpoint: "ocr-translate", timestamp: 35000, totalMemoryMB: 1250 },
-        "idle-5m": { checkpoint: "idle-5m", timestamp: 40000, totalMemoryMB: 1240 },
-        "tray-idle-5m": { checkpoint: "tray-idle-5m", timestamp: 45000, totalMemoryMB: 1240, gpuPercent: 0.1 },
-        restore: { checkpoint: "restore", timestamp: 50000, totalMemoryMB: 1250, modelReloadLatencyMs: 3000 },
-        "true-exit": { checkpoint: "true-exit", timestamp: 55000, totalMemoryMB: 0, processCount: 0 },
-      };
-
-      const baselineSummary = computeRunSummary(baselineCheckpoints);
-      // Growth from page 50 (680MB) to page 100 (1180MB) is (1180 - 680) / 680 = +73.53%
-      expect(baselineSummary.page50To100GrowthPercent).toBeGreaterThan(20.0);
-      expect(baselineSummary.page50To100GrowthPercent).toBe(73.53);
-
-      const baselineRun: LifecycleRunReport = {
-        runIndex: 1,
-        environment: {
-          platform: "win32",
-          nodeVersion: "v20.0.0",
-          totalHostRamMB: 16384,
-          bookTitle: "Legacy Unbudgeted 100-page Book",
-          pageCount: 100,
-        },
-        checkpoints: baselineCheckpoints,
-        summary: baselineSummary,
-      };
-
-      const comparison = evaluateLifecycleBenchmark([baselineRun]);
-      // The baseline FAILS the boundedMemoryGrowth acceptance gate!
-      expect(comparison.passedAcceptanceGates.boundedMemoryGrowth).toBe(false);
-    });
-  });
-
   describe("Optimized Bounded Resource Budget with Warm Neighborhood", () => {
-    it("satisfies the <= 20% memory growth plateau gate when using Blob storage and ResourceBudgetManager", () => {
-      // Simulation of optimized behavior:
-      // Pages 1-50 warm up to the budget cap (~480MB for 8GB host).
-      // Between page 50 and 100, cold pages are evicted, memory plateaus within budget.
-      const optimizedCheckpoints = {
-        "cold-start": { checkpoint: "cold-start", timestamp: 1000, totalMemoryMB: 150 },
-        "settled-idle": { checkpoint: "settled-idle", timestamp: 2000, totalMemoryMB: 165, cpuPercent: 1.2 },
-        "page-1": { checkpoint: "page-1", timestamp: 3000, totalMemoryMB: 180 },
-        "page-20": { checkpoint: "page-20", timestamp: 8000, totalMemoryMB: 320 },
-        "page-50": { checkpoint: "page-50", timestamp: 15000, totalMemoryMB: 480 },
-        // Optimized: plateaus around budget cap (~495MB), growth = (495-480)/480 = +3.125%
-        "page-100": { checkpoint: "page-100", timestamp: 25000, totalMemoryMB: 495 },
-        "return-page-1": { checkpoint: "return-page-1", timestamp: 30000, totalMemoryMB: 490 },
-        "ocr-translate": { checkpoint: "ocr-translate", timestamp: 35000, totalMemoryMB: 510 },
-        "idle-5m": { checkpoint: "idle-5m", timestamp: 40000, totalMemoryMB: 350 },
-        "tray-idle-5m": { checkpoint: "tray-idle-5m", timestamp: 45000, totalMemoryMB: 280, gpuPercent: 0.1 },
-        restore: { checkpoint: "restore", timestamp: 50000, totalMemoryMB: 360, modelReloadLatencyMs: 2200 },
-        "true-exit": { checkpoint: "true-exit", timestamp: 55000, totalMemoryMB: 0, processCount: 0 },
-      };
-
-      const summary = computeRunSummary(optimizedCheckpoints);
-      expect(summary.page50To100GrowthPercent).toBeLessThanOrEqual(20.0);
-      expect(summary.page50To100GrowthPercent).toBe(3.13);
-
-      const run1: LifecycleRunReport = {
-        runIndex: 1,
-        environment: { platform: "win32", nodeVersion: "v20", totalHostRamMB: 16384, bookTitle: "Run 1", pageCount: 100 },
-        checkpoints: optimizedCheckpoints,
-        summary,
-      };
-
-      const comparison = evaluateLifecycleBenchmark([run1]);
-      expect(comparison.passedAcceptanceGates.boundedMemoryGrowth).toBe(true);
-      expect(comparison.passedAcceptanceGates.lowSettledIdleCpu).toBe(true);
-      expect(comparison.passedAcceptanceGates.nearZeroHiddenGpu).toBe(true);
-      expect(comparison.passedAcceptanceGates.fastModelReload).toBe(true);
-      expect(comparison.passedAcceptanceGates.cleanProcessExit).toBe(true);
-    });
-
     it("verifies PageBlobStore manages blob lifecycle without leaks", () => {
       const store = new PageBlobStoreClass();
       const mockBlob = new Blob(["dummy manga content"], { type: "image/png" });

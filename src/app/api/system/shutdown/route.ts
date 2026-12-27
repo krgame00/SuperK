@@ -19,18 +19,6 @@ function rejectIfNotLoopback(req: NextRequest): NextResponse | null {
   );
 }
 
-export async function GET(req: NextRequest) {
-  const denied = rejectIfNotLoopback(req);
-  if (denied) return denied;
-
-  return NextResponse.json({
-    status: "ok",
-    pid: process.pid,
-    platform: process.platform,
-    timestamp: Date.now(),
-  });
-}
-
 export async function POST(req: NextRequest) {
   const denied = rejectIfNotLoopback(req);
   if (denied) return denied;
