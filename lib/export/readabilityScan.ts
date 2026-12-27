@@ -12,6 +12,10 @@ import {
   type TranslatedBubble,
 } from "@/lib/translationOverlay";
 import { resolveBubbleTextStyle } from "@/lib/colorMatching/resolveTextStyle";
+import {
+  ADAPTIVE_BUBBLE_MAX_SCALE,
+  BUBBLE_LINE_HEIGHT_RATIO,
+} from "@/lib/typeset/textLayoutCore";
 import { evaluateLocalContrast } from "./readabilityColor";
 import { sampleGlyphBackground } from "./readabilityGlyphSampler";
 
@@ -97,11 +101,13 @@ export function assessPageGeometry(input: PageGeometryInput): PageGeometryResult
     let drawingHeight = adjustment?.bh ?? boxHeight;
     let left = adjustment?.bx ?? centerX - drawingWidth / 2;
     let top = adjustment?.by ?? centerY - drawingHeight / 2;
-    if (!adjustment) {
+    if (!adjustment && !(bubble.sourceSizing?.mode === "auto" && bubble.sourceSizing.status === "matched")) {
+      const minReadableFs = Math.max(14, getReadableMinimumFontSize(width));
+      const adaptiveMinFs = Math.max(10, Math.round(minReadableFs * 0.75));
       const adaptive = fitTextInAdaptiveBubble(
         text, drawingWidth, drawingHeight, fontFamily,
         !bubble.isInvalidBox && !invalidBox, globalMultiplier,
-        Math.max(14, getReadableMinimumFontSize(width)), 3,
+        adaptiveMinFs, ADAPTIVE_BUBBLE_MAX_SCALE,
       );
       drawingWidth = adaptive.width;
       drawingHeight = adaptive.height;
@@ -141,7 +147,7 @@ export function assessPageGeometry(input: PageGeometryInput): PageGeometryResult
       fit = {
         fontSize: layout.fontSizePx,
         lines: layout.lines,
-        lineHeight: layout.fontSizePx * 1.30,
+        lineHeight: layout.fontSizePx * BUBBLE_LINE_HEIGHT_RATIO,
         fits: !layoutOverflow,
       };
     } else {
@@ -167,7 +173,7 @@ export function assessPageGeometry(input: PageGeometryInput): PageGeometryResult
     measurements.push({ bubble, bubbleId, text, left, top, width: drawingWidth, height: drawingHeight,
       lines: fit.lines, fontSize: fit.fontSize,
       rotation: adjustment?.rotation ?? (bubble.rotation as number) ?? 0,
-      lineHeight: Math.min(fit.fontSize * 1.30, drawingHeight / Math.max(1, fit.lines.length)) });
+      lineHeight: Math.min(fit.fontSize * BUBBLE_LINE_HEIGHT_RATIO, drawingHeight / Math.max(1, fit.lines.length)) });
     if (layoutOverflow || !fit.fits) findings.push({ ...base, kind: "overflow", fontSize: fit.fontSize });
     if (fit.fontSize < threshold) findings.push({ ...base, kind: "small-text", fontSize: fit.fontSize, threshold });
   }

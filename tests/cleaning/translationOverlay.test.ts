@@ -2507,6 +2507,132 @@ test("offscreen render preserves XL-organized font sizes and rescues styleProfil
   expect(bubblesForOffscreen[0].layoutAdjustment?.styleProfile?.bwContrastMode).toBe("white_on_black");
 });
 
+test("keeps unadjusted non-colliding bubbles identical across single and offscreen export paths", async () => {
+  vi.resetModules();
+  const recordings = new Map<HTMLCanvasElement, { fonts: string[]; lines: string[]; size: [number, number] }>();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+    let rec = recordings.get(this);
+    if (!rec) {
+      rec = { fonts: [], lines: [], size: [this.width, this.height] };
+      recordings.set(this, rec);
+    }
+    let curFont = "bold 16px sans-serif";
+    const ctx = {
+      set font(v: string) { curFont = v; rec!.fonts.push(v); },
+      get font() { return curFont; },
+      measureText: (str: string) => {
+        const match = /(\d+(?:\.\d+)?)px/.exec(curFont);
+        const fs = match ? parseFloat(match[1]) : 16;
+        return { width: str.length * fs * 0.62 };
+      },
+      fillText: (text: string) => { rec!.lines.push(String(text)); },
+      strokeText: vi.fn(),
+      clearRect: vi.fn(),
+      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    };
+    return ctx as unknown as CanvasRenderingContext2D;
+  });
+
+  const makeContainer = (offscreen: boolean) => {
+    const container = document.createElement("div");
+    if (offscreen) container.id = "offscreen-container";
+    const image = document.createElement("img");
+    Object.defineProperties(image, {
+      complete: { configurable: true, value: true },
+      naturalWidth: { configurable: true, value: 1000 },
+      naturalHeight: { configurable: true, value: 1200 },
+    });
+    container.appendChild(image);
+    document.body.appendChild(container);
+    return container;
+  };
+
+  const { applyTranslationOverlay } = await import("@/lib/translationOverlay");
+  const styleRef = {
+    current: {
+      fontFamily: "Itim, sans-serif",
+      textColor: "#000000",
+      textOutline: "#ffffff",
+      fontSizeMultiplier: 1,
+    },
+  };
+  const baseBubble: TranslatedBubble = {
+    box: [200, 200, 250, 300],
+    t: "ยินดีต้อนรับสู่โลกของการแปลมังงะอัจฉริยะ",
+  };
+  const liveBubble: TranslatedBubble = { ...baseBubble };
+  const exportBubble: TranslatedBubble = { ...baseBubble };
+
+  const liveContainer = makeContainer(false);
+  await applyTranslationOverlay({
+    bubbles: [liveBubble],
+    viewMode: "single",
+    currentPage: 0,
+    setTranslationResult: vi.fn(),
+    textStyleRef: styleRef,
+    containerOverride: liveContainer,
+    targetLanguage: "th",
+  });
+  await vi.runAllTimersAsync();
+
+  const exportContainer = makeContainer(true);
+  await applyTranslationOverlay({
+    bubbles: [exportBubble],
+    viewMode: "offscreen",
+    currentPage: -1,
+    setTranslationResult: vi.fn(),
+    textStyleRef: styleRef,
+    containerOverride: exportContainer,
+    targetLanguage: "th",
+  });
+  await vi.runAllTimersAsync();
+
+  const liveCanvas = liveContainer.querySelector("canvas")!;
+  const exportCanvas = exportContainer.querySelector("canvas")!;
+  const live = recordings.get(liveCanvas)!;
+  const exported = recordings.get(exportCanvas)!;
+
+  expect(live.fonts).toEqual(exported.fonts);
+  expect(live.lines).toEqual(exported.lines);
+  expect(exported.size).toEqual(live.size);
+  expect(exportBubble.layoutAdjustment?.isAutoOptimized).toBeUndefined();
+});
+
+test("autoOrganizeUnorganized runs auto-organization for unadjusted offscreen bubbles when requested", async () => {
+  vi.resetModules();
+  mockFontAwareMeasureCtx();
+  const { applyTranslationOverlay } = await import("@/lib/translationOverlay");
+
+  const offscreenContainer = document.createElement("div");
+  const image = document.createElement("img");
+  Object.defineProperties(image, {
+    complete: { configurable: true, value: true },
+    naturalWidth: { configurable: true, value: 1200 },
+    naturalHeight: { configurable: true, value: 1600 },
+  });
+  offscreenContainer.appendChild(image);
+  document.body.appendChild(offscreenContainer);
+
+  const bubble: TranslatedBubble = {
+    box: [200, 200, 320, 360],
+    t: "ข้อความทดสอบการจัดระเบียบอัตโนมัติหลังแปลเสร็จ",
+  };
+
+  await applyTranslationOverlay({
+    bubbles: [bubble],
+    viewMode: "offscreen",
+    autoOrganizeUnorganized: true,
+    currentPage: 0,
+    setTranslationResult: vi.fn(),
+    containerOverride: offscreenContainer,
+    targetLanguage: "th",
+  });
+  await vi.runAllTimersAsync();
+
+  expect(bubble.layoutAdjustment?.isAutoOptimized).toBe(true);
+  expect(typeof bubble.targetFontSize).toBe("number");
+});
+
 test("width drag keeps vertical selection tight during preview, restores tight horizontal selection on pointerup, and collapses bloated auto-optimized height", async () => {
   const text = "ฮ่าๆ วันนั้นเนี่ยสุดยอดจริงๆ เลย!";
   const { container, chromeRoot, bubble, wrapper } = await renderOverlayFresh(text, {

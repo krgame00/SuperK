@@ -26,7 +26,7 @@ export interface EnrichAndOrganizePageBubblesOptions {
   ih: number;
   savedAdj: Record<string, OverlayAdjustment>;
   pageKey: string;
-  viewMode: "single" | "scroll" | "offscreen";
+  autoOrganizeUnorganized?: boolean;
   resolvedFontFam: string;
   fontSizeMultiplier: number;
   wordWrapLocale: string;
@@ -39,7 +39,7 @@ export function enrichAndOrganizePageBubbles({
   ih,
   savedAdj,
   pageKey,
-  viewMode,
+  autoOrganizeUnorganized = false,
   resolvedFontFam,
   fontSizeMultiplier,
   wordWrapLocale,
@@ -97,7 +97,7 @@ export function enrichAndOrganizePageBubbles({
           b.layoutAdjustment.isAutoOptimized ||
           typeof b.targetFontSize === "number"),
     );
-    if (collisions.length > 0 || hasCorrupted || (viewMode === "offscreen" && !allAlreadyOrganized)) {
+    if (collisions.length > 0 || hasCorrupted || (autoOrganizeUnorganized && !allAlreadyOrganized)) {
       const organized = autoOrganizePageBubbles(real, iw, ih, {
         fontFamily: resolvedFontFam,
         fontSizeMultiplier,

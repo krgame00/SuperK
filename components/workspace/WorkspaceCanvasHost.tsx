@@ -18,9 +18,7 @@ import { ImageLayerCanvas } from "@/components/editing/ImageLayerCanvas";
 import { loadImageLayersFromIndexedDB, normalizePageKey, readAllImageLayers, savePageImageLayers } from "@/lib/editing/imageLayerStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import { emitWorkspaceEvent, onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
-import { TextLayerCanvas } from "@/components/editing/TextLayerCanvas";
 import { WorkspaceExportButtons } from "@/components/workspace/WorkspaceExportButtons";
-import { useTextLayers } from "@/hooks/useTextLayers";
 import type { ImageLayer } from "@/lib/editing/commands";
 import { undoManager } from "@/lib/undoManager";
 import { CanvasFocusAndStatusBar } from "./canvas/CanvasFocusAndStatusBar";
@@ -203,7 +201,6 @@ export function WorkspaceCanvasHost({
       return updated;
     });
   };
-  const textLayersManager = useTextLayers({ pageId: activePageUrlKey });
   const currentPageImageLayers =
     imageLayersByPage[activePageLayerKey] ??
     imageLayersByPage[normalizePageKey(activePageLayerKey)] ??
@@ -404,16 +401,6 @@ export function WorkspaceCanvasHost({
             <div className="lg:hidden">
               <CanvasStudioInspectorDrawer {...inspectorDrawerProps} />
             </div>
-            {textLayersManager.layers.length > 0 && (
-              <TextLayerCanvas
-                pageId={activePageUrlKey}
-                layers={textLayersManager.layers}
-                selectedId={textLayersManager.selectedId ?? null}
-                onSelect={textLayersManager.selectLayer}
-                onChange={textLayersManager.updateLayer}
-                onDelete={textLayersManager.deleteLayer}
-              />
-            )}
             {currentPageImageLayers.length > 0 && activePage && (
               <ImageLayerCanvas
                 layers={currentPageImageLayers}

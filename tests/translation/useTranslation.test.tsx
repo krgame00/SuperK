@@ -917,6 +917,7 @@ test("background batch renders final images by original URL and skips them later
   expect(vi.mocked(applyTranslationOverlay)).toHaveBeenCalledWith({
     bubbles: expect.any(Array),
     viewMode: "offscreen",
+    autoOrganizeUnorganized: true,
     currentPage: 1,
     setTranslationResult: expect.any(Function),
     onComplete: expect.any(Function),

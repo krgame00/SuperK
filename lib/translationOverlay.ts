@@ -84,6 +84,7 @@ export interface ApplyTranslationOverlayOptions {
   targetLanguage?: string;
   reviewApiKeyProvider?: ReviewApiKeyProvider;
   exportMimeType?: ExportCanvasMimeType;
+  autoOrganizeUnorganized?: boolean;
 }
 
 export function applyTranslationOverlay(options: ApplyTranslationOverlayOptions): Promise<void>;
@@ -130,6 +131,7 @@ export async function applyTranslationOverlay(
     targetLanguage = "th",
     reviewApiKeyProvider = defaultReviewApiKeyProvider,
     exportMimeType = "image/jpeg",
+    autoOrganizeUnorganized = false,
   } = options;
   const effectiveTarget = (targetLanguage && targetLanguage.trim()) || "th";
   const wordWrapLocale = wordWrapLocaleOf(effectiveTarget);
@@ -277,7 +279,7 @@ export async function applyTranslationOverlay(
       ih,
       savedAdj,
       pageKey,
-      viewMode,
+      autoOrganizeUnorganized,
       resolvedFontFam,
       fontSizeMultiplier: currentTextStyle.fontSizeMultiplier || 1.0,
       wordWrapLocale,

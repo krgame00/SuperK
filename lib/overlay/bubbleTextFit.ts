@@ -3,17 +3,27 @@
 // overlay painter, which breaks the module cycle at its only value edge.
 
 import {
-  formatStructuredMangaText,
-  isStructuredMangaList,
   layoutTextAtFixedFont,
   minimumWidthForWholeWords,
-  segmentTextIntoWords,
   type FixedFontWidthResult,
 } from "../textBoxWidthLayout";
+import { breakWordIntoHyphenatedLines, canHyphenateWord } from "../text/hyphenation";
 import { fitTextToBubbleContour } from "../typeset/BubbleTypesetEngine";
+import {
+  BUBBLE_LINE_HEIGHT_RATIO,
+  BUBBLE_OVERFLOW_TOLERANCE,
+  BUBBLE_SAFE_PADDING_RATIO,
+  OVAL_CHORD_MARGIN_RATIO,
+  analyticalOvalChordRatio,
+  computeBubbleLineWidth,
+  formatStructuredMangaText,
+  getSharedMeasureCtx,
+  isStructuredMangaList,
+  segmentTextIntoWords,
+} from "../typeset/textLayoutCore";
 import { balanceWrappedLines, stripManualLineBreaks } from "./smartLineBalance";
 
-export { stripManualLineBreaks };
+export { getSharedMeasureCtx, stripManualLineBreaks };
 
 export interface BubbleTextFit {
   fontSize: number;
@@ -21,17 +31,6 @@ export interface BubbleTextFit {
   lineHeight: number;
   fits: boolean;
 }
-
-// One shared measuring context for text fitting — creating a fresh canvas
-// per wrap/fit iteration churned dozens of canvases per bubble render.
-let sharedMeasureCtx: CanvasRenderingContext2D | null | undefined;
-export const getSharedMeasureCtx = (): CanvasRenderingContext2D | null => {
-  if (typeof document === "undefined") return null;
-  if (sharedMeasureCtx === undefined) {
-    sharedMeasureCtx = document.createElement("canvas").getContext("2d");
-  }
-  return sharedMeasureCtx;
-};
 
 export const wrapTextForBubble = (
   text: string,
@@ -42,6 +41,7 @@ export const wrapTextForBubble = (
   isOval: boolean = true,
   locale: string = "th",
   scanlineRatios?: number[],
+  enableHyphenation: boolean = false,
 ): string[] => {
   if (!text || !text.trim()) return [];
 
@@ -82,6 +82,29 @@ export const wrapTextForBubble = (
           }
           continue;
         }
+        if (
+          enableHyphenation &&
+          canHyphenateWord(w) &&
+          measureFn(w) > limitForLine() * BUBBLE_OVERFLOW_TOLERANCE
+        ) {
+          if (cur) {
+            outLines.push(cur.trimEnd());
+            cur = "";
+            if (isBulletPara) isContinuation = true;
+          }
+          const broken = breakWordIntoHyphenatedLines(
+            w,
+            measureFn,
+            () => limitForLine(),
+            outLines.length,
+          );
+          for (let i = 0; i < broken.lines.length - 1; i++) {
+            outLines.push(broken.lines[i].trimEnd());
+            if (isBulletPara) isContinuation = true;
+          }
+          cur = broken.lines[broken.lines.length - 1];
+          continue;
+        }
         const test = cur ? cur + w : w;
         if (measureFn(test) > limitForLine() && cur) {
           outLines.push(cur.trimEnd());
@@ -102,26 +125,29 @@ export const wrapTextForBubble = (
 
   const getLineMaxW = (lineIndex: number, totalLines: number): number => {
     if (!effectiveIsOval || totalLines <= 1) return maxW;
-    const yCenter = (lineIndex + 0.5) / totalLines;
-    if (Array.isArray(scanlineRatios) && scanlineRatios.length > 0) {
-      const sliceIdx = Math.min(
-        scanlineRatios.length - 1,
-        Math.max(0, Math.floor(yCenter * scanlineRatios.length)),
-      );
-      const chordRatio = Math.max(0.25, Math.min(1.0, scanlineRatios[sliceIdx] ?? 0.85));
-      return Math.min(maxW, Math.max(Math.min(maxW, fs * 1.5), maxW * chordRatio));
-    }
-    const v = (yCenter - 0.5) * 2;
-    const chordRatio = Math.sqrt(Math.max(0.2, 1 - v * v));
-    return Math.min(maxW, Math.max(Math.min(maxW, fs * 1.5), maxW * chordRatio * 0.95));
+    return computeBubbleLineWidth({
+      lineIndex,
+      lineCount: totalLines,
+      maxWidth: maxW,
+      fontSizePx: fs,
+      isOval: effectiveIsOval,
+      scanlineRatios,
+      scanlineMargin: 1.0,
+      ovalMargin: OVAL_CHORD_MARGIN_RATIO,
+      scanlineFallback: 0.85,
+      minScanlineRatio: 0.25,
+      useScanlineOnSingleLine: false,
+    });
   };
 
   let bestLines: string[] = [];
+  let bestUsedHyphenation = false;
 
   for (let tryLines = Math.max(1, estimatedLineCount - 1); tryLines <= estimatedLineCount + 3; tryLines++) {
     const lines: string[] = [];
     let cur = "";
     let lineIdx = 0;
+    let usedHyphenation = false;
 
     for (const w of wds) {
       let allowedW = getLineMaxW(lineIdx, tryLines);
@@ -138,6 +164,31 @@ export const wrapTextForBubble = (
         continue;
       }
 
+      if (
+        enableHyphenation &&
+        canHyphenateWord(w) &&
+        measureFn(w) > allowedW * BUBBLE_OVERFLOW_TOLERANCE
+      ) {
+        if (cur) {
+          lines.push(cur.trimEnd());
+          cur = "";
+          lineIdx++;
+        }
+        const broken = breakWordIntoHyphenatedLines(
+          w,
+          measureFn,
+          (idx) => getLineMaxW(idx, tryLines),
+          lineIdx,
+        );
+        for (let i = 0; i < broken.lines.length - 1; i++) {
+          lines.push(broken.lines[i].trimEnd());
+          lineIdx++;
+        }
+        cur = broken.lines[broken.lines.length - 1];
+        usedHyphenation = true;
+        continue;
+      }
+
       const test = cur ? (cur + w) : w;
       if (measureFn(test) > allowedW && cur) {
         lines.push(cur.trimEnd());
@@ -151,12 +202,13 @@ export const wrapTextForBubble = (
     if (cur) lines.push(cur.trimEnd());
 
     bestLines = lines;
+    bestUsedHyphenation = usedHyphenation;
     if (lines.length * lineH <= maxH * 1.15) {
       break;
     }
   }
 
-  if (bestLines.length >= 2) {
+  if (!bestUsedHyphenation && bestLines.length >= 2) {
     const dpResult = balanceWrappedLines(
       wds,
       bestLines.length,
@@ -213,15 +265,12 @@ export function fitTextForBubble(
   fontSizeMultiplier = 1,
   minFontSize = 14,
   locale = "th",
-  // Kept for the positional call contract with bubbleLayoutOptimizer (callers pass
-  // false + scanlineRatios); hyphenation is not wired into this fit path yet.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   enableHyphenation = false,
   scanlineRatios?: number[],
 ): BubbleTextFit {
   const effectiveIsOval = isOval && !isStructuredMangaList(text);
-  const safeW = width * 0.88;
-  const safeH = height * 0.88;
+  const safeW = width * BUBBLE_SAFE_PADDING_RATIO;
+  const safeH = height * BUBBLE_SAFE_PADDING_RATIO;
   const maxFs = Math.max(minFontSize, Math.round(Math.min(height * 0.55, width * 0.55, 96) * fontSizeMultiplier));
 
   const tempCtx = getSharedMeasureCtx();
@@ -241,14 +290,16 @@ export function fitTextForBubble(
       fontFamily,
       minFontSize,
       maxFs,
-      1.30,
+      BUBBLE_LINE_HEIGHT_RATIO,
+      locale,
+      enableHyphenation,
     );
     const lines = contourRes.lines.map((l) => l.text);
     const totalH = lines.length * contourRes.lineHeight;
     let maxWidthOk = true;
     for (let i = 0; i < contourRes.lines.length; i++) {
       const w = measureFn(contourRes.lines[i].text, contourRes.fontSize, fontFamily);
-      if (w > contourRes.lines[i].maxWidth * 1.05) {
+      if (w > contourRes.lines[i].maxWidth * BUBBLE_OVERFLOW_TOLERANCE) {
         maxWidthOk = false;
         break;
       }
@@ -263,14 +314,14 @@ export function fitTextForBubble(
 
   let bestFit: BubbleTextFit = {
     fontSize: minFontSize,
-    lines: wrapTextForBubble(text, safeW, safeH, minFontSize, fontFamily, effectiveIsOval, locale, scanlineRatios),
-    lineHeight: minFontSize * 1.30,
+    lines: wrapTextForBubble(text, safeW, safeH, minFontSize, fontFamily, effectiveIsOval, locale, scanlineRatios, enableHyphenation),
+    lineHeight: minFontSize * BUBBLE_LINE_HEIGHT_RATIO,
     fits: false,
   };
 
   for (let fs = maxFs; fs >= minFontSize; fs--) {
-    const lineH = fs * 1.30;
-    const lines = wrapTextForBubble(text, safeW, safeH, fs, fontFamily, effectiveIsOval, locale, scanlineRatios);
+    const lineH = fs * BUBBLE_LINE_HEIGHT_RATIO;
+    const lines = wrapTextForBubble(text, safeW, safeH, fs, fontFamily, effectiveIsOval, locale, scanlineRatios, enableHyphenation);
     const totalH = lines.length * lineH;
 
     let maxWidthOk = true;
@@ -278,16 +329,16 @@ export function fitTextForBubble(
       tempCtx.font = `bold ${fs}px ${fontFamily}`;
       for (let i = 0; i < lines.length; i++) {
         const allowed = effectiveIsOval && lines.length > 1
-          ? safeW * Math.sqrt(Math.max(0.2, 1 - Math.pow(((i + 0.5) / lines.length - 0.5) * 2, 2)))
+          ? safeW * analyticalOvalChordRatio(i, lines.length)
           : safeW;
-        if (tempCtx.measureText(lines[i]).width > allowed * 1.05) {
+        if (tempCtx.measureText(lines[i]).width > allowed * BUBBLE_OVERFLOW_TOLERANCE) {
           maxWidthOk = false;
           break;
         }
       }
     } else {
       for (const l of lines) {
-        if (l.length * (fs * 0.6) > safeW * 1.05) {
+        if (l.length * (fs * 0.6) > safeW * BUBBLE_OVERFLOW_TOLERANCE) {
           maxWidthOk = false;
           break;
         }
@@ -342,7 +393,7 @@ export function measureBubbleRenderFit(
     return {
       fontSize: effectiveFs,
       lines: layout.lines,
-      lineHeight: effectiveFs * 1.30,
+      lineHeight: effectiveFs * BUBBLE_LINE_HEIGHT_RATIO,
       fits: !layout.overflow,
     };
   }

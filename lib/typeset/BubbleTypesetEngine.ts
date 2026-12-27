@@ -1,4 +1,9 @@
 import { canHyphenateWord, splitWordByHyphen } from "../text/hyphenation";
+import {
+  BUBBLE_LINE_HEIGHT_RATIO,
+  sampleScanlineRatio,
+  segmentTextIntoWords,
+} from "./textLayoutCore";
 
 export interface BubbleShapeInput {
   x: number;
@@ -27,19 +32,6 @@ export type MeasureWidthFn = (
   fontFamily: string,
 ) => number;
 
-const THAI_STICKY_PUNCTUATION = /^([!?:;.,…ๆฯ"')\]]+)$/u;
-
-const SEGMENTER_CACHE = new Map<string, Intl.Segmenter>();
-
-function getSegmenter(locale: string): Intl.Segmenter {
-  let seg = SEGMENTER_CACHE.get(locale);
-  if (!seg) {
-    seg = new Intl.Segmenter(locale, { granularity: "word" });
-    SEGMENTER_CACHE.set(locale, seg);
-  }
-  return seg;
-}
-
 export function segmentThaiAwareTokens(
   text: string,
   locale = "th",
@@ -47,37 +39,13 @@ export function segmentThaiAwareTokens(
   const trimmed = text.trim();
   if (!trimmed) return [];
 
-  let rawSegments: string[];
-  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
-    try {
-      const segmenter = getSegmenter(locale);
-      rawSegments = Array.from(segmenter.segment(trimmed), (s) => s.segment);
-    } catch {
-      rawSegments = trimmed.split(/(\s+)/);
-    }
-  } else {
-    rawSegments = trimmed.split(/(\s+)/);
-  }
-
   const tokens: string[] = [];
-  for (const seg of rawSegments) {
-    if (!seg) continue;
-    if (seg.includes("\n")) {
-      const parts = seg.split(/(\r?\n)/);
-      for (const p of parts) {
-        if (!p) continue;
-        if (p === "\n" || p === "\r\n") {
-          tokens.push("\n");
-        } else {
-          tokens.push(p);
-        }
-      }
-      continue;
-    }
-    if (tokens.length > 0 && THAI_STICKY_PUNCTUATION.test(seg.trim()) && tokens[tokens.length - 1] !== "\n") {
-      tokens[tokens.length - 1] += seg;
+  for (const part of trimmed.split(/(\r?\n)/)) {
+    if (!part) continue;
+    if (part === "\n" || part === "\r\n") {
+      tokens.push("\n");
     } else {
-      tokens.push(seg);
+      tokens.push(...segmentTextIntoWords(part, locale));
     }
   }
   return tokens;
@@ -99,7 +67,7 @@ export function resolveMeasureFn(
     };
   }
   return (text: string, fontSize: number, fontFamily: string) => {
-    ctxOrFn.font = `${fontSize}px ${fontFamily}`;
+    ctxOrFn.font = `bold ${fontSize}px ${fontFamily}`;
     return ctxOrFn.measureText(text).width;
   };
 }
@@ -115,10 +83,12 @@ export function fitTextToBubbleContour(
   fontFamily = "Itim, WildWords, Noto Sans Thai, sans-serif",
   minFontSize = 10,
   maxFontSize = 64,
-  lineHeightRatio = 1.28,
+  lineHeightRatio = BUBBLE_LINE_HEIGHT_RATIO,
+  locale = "th",
+  enableHyphenation = true,
 ): TypesetResult {
   const measure = resolveMeasureFn(ctxOrFn);
-  const tokens = segmentThaiAwareTokens(text);
+  const tokens = segmentThaiAwareTokens(text, locale);
   if (tokens.length === 0) {
     return {
       fontSize: minFontSize,
@@ -141,6 +111,7 @@ export function fitTextToBubbleContour(
       midFont,
       lineHeightRatio,
       false,
+      enableHyphenation,
     );
 
     if (attempt !== null) {
@@ -163,6 +134,7 @@ export function fitTextToBubbleContour(
       minFontSize,
       lineHeightRatio,
       true,
+      enableHyphenation,
     ) ?? {
       fontSize: minFontSize,
       lineHeight: minFontSize * lineHeightRatio,
@@ -179,6 +151,7 @@ function layoutAtFontSize(
   fontSize: number,
   lineHeightRatio: number,
   forceFit = false,
+  enableHyphenation = true,
 ): TypesetResult | null {
   const lineHeight = fontSize * lineHeightRatio;
   const maxLinesPossible = Math.max(1, Math.floor(bubble.height / lineHeight));
@@ -195,12 +168,8 @@ function layoutAtFontSize(
     lineIdx < maxLinesPossible && tokenIdx < workingTokens.length;
     lineIdx++
   ) {
-    const verticalProgress = (lineIdx + 0.5) / maxLinesPossible;
-    const sliceIdx = Math.min(
-      ratios.length - 1,
-      Math.floor(verticalProgress * ratios.length),
-    );
-    const allowedWidth = bubble.width * (ratios[sliceIdx] ?? 0.85);
+    const allowedWidth =
+      bubble.width * sampleScanlineRatio(ratios, lineIdx, maxLinesPossible, 0.85);
 
     let currentLine = "";
     while (tokenIdx < workingTokens.length) {
@@ -230,7 +199,7 @@ function layoutAtFontSize(
         const prefixWidth = measure(currentLine + leadingSpace, fontSize, fontFamily);
         const remainingWidth = allowedWidth - prefixWidth;
 
-        if (remainingWidth > fontSize * 1.5 && canHyphenateWord(trimmedTok)) {
+        if (enableHyphenation && remainingWidth > fontSize * 1.5 && canHyphenateWord(trimmedTok)) {
           const split = splitWordByHyphen(
             trimmedTok,
             remainingWidth,

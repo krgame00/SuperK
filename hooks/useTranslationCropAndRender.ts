@@ -361,6 +361,7 @@ export function useTranslationCropAndRender({
               applyTranslationOverlay({
                 bubbles,
                 viewMode: "offscreen",
+                autoOrganizeUnorganized: true,
                 currentPage: pageIndex,
                 setTranslationResult: () => {},
                 onComplete: complete,

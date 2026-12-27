@@ -131,4 +131,42 @@ describe("BubbleTypesetEngine", () => {
     expect(result.lines[0].text).toBe("บรรทัดแรก");
     expect(result.lines[1].text).toBe("บรรทัดสอง");
   });
+
+  it("heals stolen Thai final consonants via the shared text layout core", () => {
+    expect(segmentThaiAwareTokens("แล้วทำไมถึงมีกล้องด้วยเนี่ย?!", "th")).toEqual([
+      "แล้ว",
+      "ทำไม",
+      "ถึง",
+      "มี",
+      "กล้อง",
+      "ด้วย",
+      "เนี่ย?!",
+    ]);
+  });
+
+  it("uses 1.30 default lineHeightRatio and honors enableHyphenation=false", () => {
+    const bubble: BubbleShapeInput = {
+      x: 0,
+      y: 0,
+      width: 70,
+      height: 100,
+      scanlineRatios: [0.9, 0.9, 0.9, 0.9, 0.9],
+    };
+    const measureFn = (text: string, fontSize: number) => text.length * fontSize * 0.55;
+
+    const noHyphen = fitTextToBubbleContour(
+      measureFn,
+      "Congratulations",
+      bubble,
+      "sans-serif",
+      12,
+      24,
+      undefined,
+      "en",
+      false,
+    );
+
+    expect(noHyphen.lineHeight).toBeCloseTo(noHyphen.fontSize * 1.30, 5);
+    expect(noHyphen.lines.some((l) => l.text.endsWith("-"))).toBe(false);
+  });
 });

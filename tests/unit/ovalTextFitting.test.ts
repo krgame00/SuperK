@@ -220,4 +220,49 @@ describe("fitTextForBubble", () => {
     expect(layout.fits).toBe(true);
     expect(layout.width).toBeGreaterThan(35);
   });
+
+  it("forwards enableHyphenation and locale on standard oval and contour scanline paths", () => {
+    const standardFit = fitTextForBubble(
+      "Congratulations",
+      70,
+      120,
+      "sans-serif",
+      true,
+      1,
+      12,
+      "en",
+      true,
+    );
+    expect(standardFit.lines.length).toBeGreaterThan(1);
+    expect(standardFit.lines.some((line) => line.endsWith("-"))).toBe(true);
+
+    const contourFit = fitTextForBubble(
+      "Congratulations",
+      70,
+      120,
+      "sans-serif",
+      true,
+      1,
+      12,
+      "en",
+      true,
+      [0.9, 0.9, 0.9, 0.9, 0.9],
+    );
+    expect(contourFit.lines.length).toBeGreaterThan(1);
+    expect(contourFit.lines.some((line) => line.endsWith("-"))).toBe(true);
+
+    const contourNoHyphen = fitTextForBubble(
+      "Congratulations",
+      70,
+      120,
+      "sans-serif",
+      true,
+      1,
+      12,
+      "en",
+      false,
+      [0.9, 0.9, 0.9, 0.9, 0.9],
+    );
+    expect(contourNoHyphen.lines.some((line) => line.endsWith("-"))).toBe(false);
+  });
 });

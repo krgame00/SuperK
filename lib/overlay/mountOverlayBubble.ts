@@ -26,6 +26,7 @@ import {
   getReadableMinimumFontSize,
 } from "./bubbleTextFit";
 import { resolveBubbleFontFamily } from "./canvasFont";
+import { ADAPTIVE_BUBBLE_MAX_SCALE } from "../typeset/textLayoutCore";
 import {
   resolveInitialBubbleLayout,
   sampleBubbleFootprintLuminance,
@@ -234,7 +235,7 @@ export function mountOverlayBubble({
     const text = (b.t || b.translated || "").trim();
     if (text) {
       const adaptiveMinFs = Math.max(10, Math.round(minReadableFs * 0.75));
-      const maxAdaptiveScale = viewMode === "offscreen" ? 1.25 : 1.5;
+      const maxAdaptiveScale = ADAPTIVE_BUBBLE_MAX_SCALE;
       const layout = fitTextInAdaptiveBubble(
         text,
         currentBw,

@@ -1,5 +1,44 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## AI-CODE-AUDIT `F-14` Complete (Live/Export Parity, Shared Typesetting Core, Remove Dead `TextLayerCanvas` & `ViewportCanvasEngine`) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes Implemented (user-confirmed `F-14` decisions):
+   - **Unified typesetting core (`lib/typeset/textLayoutCore.ts`)**:
+     - Added leaf module holding shared constants (`BUBBLE_SAFE_PADDING_RATIO = 0.88`, `BUBBLE_LINE_HEIGHT_RATIO = 1.30`, `STRUCTURED_LIST_LINE_HEIGHT_RATIO = 1.38`, `BUBBLE_OVERFLOW_TOLERANCE = 1.05`, `OVAL_CHORD_MARGIN_RATIO = 0.95`, `ADAPTIVE_BUBBLE_MAX_SCALE = 1.5`), singleton `getSharedMeasureCtx()`, cached `Intl.Segmenter` pools (word & grapheme), canonical Thai-aware `segmentTextIntoWords()`, structured manga list helpers (`isStructuredMangaList`, `isStructuredSectionHeaderLine`, `formatStructuredMangaText`, `hasBrokenThaiLineBreak`), and chord-width helpers (`sampleScanlineRatio`, `analyticalOvalChordRatio`, `computeBubbleLineWidth`).
+     - Consolidated `lib/textBoxWidthLayout.ts` (removed duplicated regex/segmenter/structured-list code, re-exported canonical helpers from `./typeset/textLayoutCore`, replaced literals with shared constants).
+     - Consolidated `lib/typeset/BubbleTypesetEngine.ts` (delegated `segmentThaiAwareTokens()` to `segmentTextIntoWords()` to heal stolen Thai codas, aligned `resolveMeasureFn` font weight to `bold`, changed default `lineHeightRatio` from `1.28` to `BUBBLE_LINE_HEIGHT_RATIO`, added optional `locale = "th"` and `enableHyphenation = true`, reused `sampleScanlineRatio()`).
+     - Consolidated `lib/overlay/bubbleTextFit.ts` (reused `textLayoutCore` helpers/constants, removed `eslint-disable` on `enableHyphenation`, wired `enableHyphenation` into both `wrapTextForBubble()` and `fitTextToBubbleContour()` contour branch; kept `1.35` line-count estimation heuristic so golden fixtures stay identical).
+   - **Live vs export parity**:
+     - `lib/overlay/mountOverlayBubble.ts`: Unified `maxAdaptiveScale` to `ADAPTIVE_BUBBLE_MAX_SCALE` (`1.5`) for both live and `offscreen` export (removed `viewMode === "offscreen" ? 1.25 : 1.5`).
+     - `lib/overlay/preparePageBubbles.ts` & `lib/translationOverlay.ts`: Replaced implicit `viewMode === "offscreen"` auto-organize trigger with explicit `autoOrganizeUnorganized?: boolean` (default `false`).
+     - `hooks/useTranslationCropAndRender.ts`: Passed `autoOrganizeUnorganized: true` inside `renderAndCacheTranslation()` so post-translation auto-organization stays active while `lib/export/pageRenderer.ts` matches live preview.
+     - `lib/export/readabilityScan.ts`: Aligned unadjusted bubble adaptive sizing (`adaptiveMinFs`, `ADAPTIVE_BUBBLE_MAX_SCALE`, matched-auto skip guard) and `BUBBLE_LINE_HEIGHT_RATIO` with `mountOverlayBubble.ts`.
+   - **Removed unreachable modules (user-confirmed)**:
+     - Deleted `components/editing/TextLayerCanvas.tsx`, `hooks/useTextLayers.ts`, `tests/editing/TextLayerCanvas.test.tsx`, `lib/canvas/ViewportCanvasEngine.ts`, and `tests/canvas/ViewportCanvasEngine.test.ts` (removed empty `lib/canvas/` and `tests/canvas/` dirs).
+     - Removed dead `TextLayerCanvas` / `useTextLayers` mount from `components/workspace/WorkspaceCanvasHost.tsx` (kept `TextLayer` interface & commands in `lib/editing/commands.ts` for Inspector/presets).
+     - Removed unused `ViewportCanvasEngine` memo and `data-webtoon-engine`/`data-viewport-tiles` attributes (and unused `useMemo` import) from `components/workspace/PageViewer.tsx`.
+     - Note: `react-rnd` remains in `package.json` / `package-lock.json` (0 source importers now; dependencies left untouched per scope).
+
+2) Tests Added / Updated:
+   - `tests/cleaning/translationOverlay.test.ts`: Added parity test for unadjusted non-colliding bubbles across `"single"` and `"offscreen"` (confirming no implicit `isAutoOptimized` mutation on export) and test verifying `autoOrganizeUnorganized: true` triggers post-translation auto-organization.
+   - `tests/unit/BubbleTypesetEngine.test.ts`: Added tests for Thai stolen-coda healing via shared core, `1.30` default `lineHeightRatio`, and `enableHyphenation = false`.
+   - `tests/unit/ovalTextFitting.test.ts`: Added tests verifying `fitTextForBubble` forwards `enableHyphenation` and `locale` on both standard oval and `scanlineRatios` contour paths.
+   - `tests/translation/useTranslation.test.tsx`: Updated `applyTranslationOverlay` expectation at line 917 to include `autoOrganizeUnorganized: true`.
+
+3) Verification Evidence:
+   - Leftover & hygiene scans: `DEAD_REFS=0`, `BUBBLE_TEXT_FIT_ESLINT_DISABLE=0`, `DOUBLE_CASTS=0`.
+   - Targeted typesetting & overlay suites (12 files, including `fitBubbleCharacterization.test.ts` 30/30 golden fixtures unchanged): **`231 passed | 1 skipped (232)`** in 14.50s (exit `0`).
+   - `npm run typecheck`: exit `0`.
+   - `npm run lint`: exit `0` (0 errors, 0 warnings; all 4 React 19 rules active).
+   - `node scripts/check-file-size.mjs`: `419 files checked (< 600 lines)` (exit `0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 373 files (6.7s) — No circular dependency found!` (exit `0`).
+   - Full Vitest (`--maxWorkers=4`, excluding 2 integration files): `333 passed | 1 skipped | 1 failed (335)` (`2,706 passed | 3 skipped | 1 failed (2,710)`, 270.88s); sole failure was `tests/translation/useTranslation.test.tsx:917` (expected call object without `autoOrganizeUnorganized: true`), which passed **`41/41`** (exit `0`) after updating the assertion (net **`334 passed | 1 skipped (335), 2,707 passed | 3 skipped (2,710), 0 failed`**).
+   - `npx vitest run --root . tests/api/nextServer.integration.test.ts`: **`5 passed (5)`** in 4.39s (exit `0`).
+   - `npm run test:e2e`: **`10 passed (10)`** in 14.8s (exit `0`; `tsconfig.json` reverted via `git checkout -- tsconfig.json`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (7.1s compile, 20.8s TS, `21/21` static pages, standalone synced, `proxyClientMaxBodySize: "85mb"`, exit `0`).
+
 ## AI-CODE-AUDIT `F-13` Complete (All 39 `react-hooks/refs` Fixed, All 4 React 19 Rules Re-enabled, Zero Production `as unknown as` Casts) — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-model-the-domain`, `principle-prove-it-works`)
