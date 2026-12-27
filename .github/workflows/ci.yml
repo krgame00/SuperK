@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   frontend:
@@ -89,3 +90,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t superk-ci:check .
+
+  dependency-audit:
+    name: Dependency Audit (npm + pip-audit + cargo-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: taiki-e/install-action@cargo-audit
+      - name: Install pip-audit (isolated audit runner)
+        run: python -m pip install --no-cache-dir pip-audit
+      - name: Audit Node.js production dependencies (npm audit --omit=dev)
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p audit-reports
+          npm audit --omit=dev --json > audit-reports/npm-audit-prod.json || true
+          npm audit --omit=dev
+      - name: Audit Python locked dependencies (pip-audit)
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p audit-reports
+          status=0
+          pip-audit --no-deps --disable-pip -r ocr-service/requirements.lock -f json -o audit-reports/pip-audit-base.json || status=1
+          pip-audit --no-deps --disable-pip -r ocr-service/requirements-lama.lock -f json -o audit-reports/pip-audit-lama.json || status=1
+          exit $status
+      - name: Audit Rust Tauri dependencies (cargo audit)
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p audit-reports
+          cargo audit --file src-tauri/Cargo.lock --json > audit-reports/cargo-audit.json || true
+          cargo audit --file src-tauri/Cargo.lock
+      - name: Upload dependency audit reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-reports
+          path: audit-reports/
+          if-no-files-found: ignore
+          retention-days: 14
