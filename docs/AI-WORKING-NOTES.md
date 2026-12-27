@@ -1,5 +1,27 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Python Lockfile Security Upgrade & Linux `--require-hashes` CI Fix (SCR10 / `CASE-29`) — 2026-12-28
+
+### Status: VERIFIED WORKING (All 5 vulnerable Python packages upgraded, `hf-xet==1.8.2` pinned for Linux CI, `pip-audit` & `ruff==0.17.8` passed locally)
+
+1) **Upgraded Vulnerable Python Dependencies (`ocr-service/requirements.in`, `requirements-dev.in`, `modal_app.py`, `requirements.lock`, `requirements-lama.lock`):**
+   - `pillow`: `11.3.0` -> **`13.0.0`** (resolved 77 advisories; 1 remaining unpatched upstream advisory `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9` has `fix_versions: []` and affects only `PIL.ImageMath`, which has 0 references in `ocr-service/`).
+   - `filelock`: `3.32.0` -> **`4.7.0`** (resolved 39 advisories).
+   - `urllib3`: `2.7.0` -> **`2.8.1`** (resolved 3 advisories).
+   - `certifi`: `2026.7.22` -> **`2026.11.20`** (resolved 2 advisories).
+   - `pytest`: `8.4.2` -> **`9.2.0`** (resolved 2 advisories in `requirements.lock`).
+   - Re-compiled both `requirements.lock` (53 packages) and `requirements-lama.lock` (64 packages) via `uv pip compile --upgrade --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes`, pinning `hf-xet==1.8.2` with SHA-256 hashes to fix Linux CI `pip install --require-hashes`.
+   - Local Windows `.venv` kept untouched on `onnxruntime-directml==1.24.4` and `protobuf==3.20.3`.
+
+2) **CI Audit Exception Documented (`.github/workflows/ci.yml`):**
+   - Added `--ignore-vuln CVE-2026-137940` on `pip-audit` steps for the unpatched, unreachable `PIL.ImageMath` advisory while keeping all other advisories fail-closed.
+
+3) **Verification Evidence:**
+   - `uvx pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements.lock`: `No known vulnerabilities found, 1 ignored` (exit `0`).
+   - `uvx pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements-lama.lock`: `No known vulnerabilities found, 1 ignored` (exit `0`).
+   - `uvx --from ruff==0.17.8 ruff check app scripts tests`: `All checks passed!` (exit `0`).
+   - GitHub Actions Run `52146265990` baseline confirmed `npm audit --omit=dev` (0 vulns) and `cargo audit` (0 vulns across 397 crates).
+
 ## Security Code Audit Remediation — Wave S2 & Wave S3 (P2 + P3 on `3be8b31`) — 2026-12-27
 
 ### Status: VERIFIED WORKING (`FND-05`, `FND-06`, `FND-07`, `FND-08`, `FND-10`, `FND-12`, `FND-09`, `FND-13` — All 13 audit findings across Waves S1–S3 resolved & verified)

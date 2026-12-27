@@ -119,8 +119,10 @@ jobs:
         run: |
           mkdir -p audit-reports
           status=0
-          pip-audit --no-deps --disable-pip -r ocr-service/requirements.lock -f json -o audit-reports/pip-audit-base.json || status=1
-          pip-audit --no-deps --disable-pip -r ocr-service/requirements-lama.lock -f json -o audit-reports/pip-audit-lama.json || status=1
+          # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): unpatched in pillow==13.0.0 (fix_versions=[]);
+          # affects only PIL.ImageMath divide/modulo on mode-I images, which is never imported in ocr-service.
+          pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements.lock -f json -o audit-reports/pip-audit-base.json || status=1
+          pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements-lama.lock -f json -o audit-reports/pip-audit-lama.json || status=1
           exit $status
       - name: Audit Rust Tauri dependencies (cargo audit)
         if: ${{ !cancelled() }}

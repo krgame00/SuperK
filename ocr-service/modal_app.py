@@ -32,7 +32,7 @@ image = (
         "pydantic-settings>=2.10,<3",
         "numpy>=2.2,<3",
         "opencv-python-headless>=4.11,<5",
-        "pillow>=11,<12",
+        "pillow>=13.0.0,<14",
         "onnxruntime-gpu>=1.20,<2",
         "huggingface-hub>=0.34,<1",
     )
