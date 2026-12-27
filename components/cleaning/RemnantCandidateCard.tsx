@@ -24,7 +24,7 @@ export interface RemnantCandidateCardProps {
   setBusyCandidateId: Dispatch<SetStateAction<string | null>>;
   setBusyAction: Dispatch<SetStateAction<"restore" | "clean" | null>>;
   setComparison: Dispatch<SetStateAction<RemnantComparisonState | undefined>>;
-  returnFocus: MutableRefObject<HTMLButtonElement | null>;
+  returnFocusRef: MutableRefObject<HTMLButtonElement | null>;
   onSelect: (candidate: RemnantCandidate) => void;
   onRestoreOriginal?: (candidate: RemnantCandidate, region: CleaningRegion | undefined) => Promise<void> | void;
   onCleanCandidate?: (
@@ -51,7 +51,7 @@ export function RemnantCandidateCard({
   setBusyCandidateId,
   setBusyAction,
   setComparison,
-  returnFocus,
+  returnFocusRef,
   onSelect,
   onRestoreOriginal,
   onCleanCandidate,
@@ -164,7 +164,7 @@ export function RemnantCandidateCard({
           className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-surface px-2.5 py-1.5 font-medium text-foreground hover:bg-surface-hover disabled:opacity-40 border border-border/60 transition-colors cursor-pointer text-xs"
           onClick={(event) => {
             if (!sourceUrl || !cleanUrl) return;
-            returnFocus.current = event.currentTarget;
+            returnFocusRef.current = event.currentTarget;
             setComparison({ candidate, revisionKey, sourceUrl, cleanUrl });
           }}
         >

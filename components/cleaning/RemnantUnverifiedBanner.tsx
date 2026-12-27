@@ -75,7 +75,7 @@ export interface RemnantUnverifiedBannerProps {
   setComparison: Dispatch<SetStateAction<RemnantComparisonState | undefined>>;
   wholeComparison: RemnantWholeComparisonState | undefined;
   setWholeComparison: Dispatch<SetStateAction<RemnantWholeComparisonState | undefined>>;
-  returnFocus: MutableRefObject<HTMLButtonElement | null>;
+  returnFocusRef: MutableRefObject<HTMLButtonElement | null>;
   closeComparison: () => void;
 }
 
@@ -102,7 +102,7 @@ export function RemnantUnverifiedBanner({
   setComparison,
   wholeComparison,
   setWholeComparison,
-  returnFocus,
+  returnFocusRef,
   closeComparison,
 }: RemnantUnverifiedBannerProps) {
   const humanConfirmed = inspection.humanImageInspection?.revisionKey === inspection.revisionKey;
@@ -175,7 +175,7 @@ export function RemnantUnverifiedBanner({
                     type="button"
                     className="rounded bg-surface px-2 py-1"
                     onClick={(event) => {
-                      returnFocus.current = event.currentTarget;
+                      returnFocusRef.current = event.currentTarget;
                       setComparison({ candidate, revisionKey: inspection.revisionKey, sourceUrl, cleanUrl });
                     }}
                   >

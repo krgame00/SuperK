@@ -14,7 +14,10 @@ import { inspectPageOutputEligibility, type PageTargetIdentity } from "@/lib/tra
 import { sampleBubbleRegion } from "@/lib/colorMatching/canvasSampler";
 import { needsSourceOutlineRefresh, refreshSourceOutline } from "@/lib/colorMatching/outlineMigration";
 import { waitForImageReady } from "@/lib/translation/runtimeHelpers";
-import { pushRollingProjectBackup } from "@/lib/storage/projectBackupClient";
+import {
+  getLastAutoBackupSkipReason,
+  pushRollingProjectBackup,
+} from "@/lib/storage/projectBackupClient";
 
 export const TRANSLATED_IMAGE_CACHE_LIMIT = 8;
 
@@ -84,6 +87,7 @@ export function useTranslationSessionPersistence({
   const lastSavedRevisionRef = useRef(0);
   const isSavingRef = useRef(false);
   const isPositionOnlyPendingRef = useRef(false);
+  const hasNotifiedLargeBackupRef = useRef(false);
   const prevContentSignatureRef = useRef<string | null>(null);
   const prevCurrentPageRef = useRef<number>(currentPage);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "position_saved" | "error">("idle");
@@ -219,7 +223,23 @@ export function useTranslationSessionPersistence({
         setSaveStatus(positionOnly ? "position_saved" : "saved");
         setSaveError(null);
         if (!positionOnly) {
-          void pushRollingProjectBackup();
+          void pushRollingProjectBackup().then((ok) => {
+            if (
+              !ok &&
+              !hasNotifiedLargeBackupRef.current &&
+              getLastAutoBackupSkipReason() === "too-large"
+            ) {
+              hasNotifiedLargeBackupRef.current = true;
+              void import("react-hot-toast")
+                .then((m) =>
+                  m.default(
+                    "โปรเจกต์ใหญ่เกิน 6 MB ระบบข้ามการสำรองลงดิสก์อัตโนมัติ (สามารถส่งออกไฟล์ .superk ด้วยตนเองได้)",
+                    { id: "large-auto-backup-skip", duration: 5000 },
+                  ),
+                )
+                .catch(() => {});
+            }
+          });
         }
       } else if (!positionOnly) {
         // Newer revision or in-flight edits arrived; remain saving until debounced catchup fires

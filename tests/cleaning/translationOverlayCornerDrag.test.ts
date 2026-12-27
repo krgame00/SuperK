@@ -429,10 +429,9 @@ describe("corner preview lifecycle", () => {
 
     firePointer(handle, "pointerdown", 500, 500);
     firePointer(handle, "pointermove", 560, 440, false);
-    const overlay = container.querySelector(".tl-overlay,.tl-canvas") as HTMLElement & {
-      _cleanupListeners: () => void;
-    };
-    overlay._cleanupListeners();
+    const overlay = container.querySelector(".tl-overlay,.tl-canvas")!;
+    const { runElementOverlayCleanup } = await import("@/lib/overlay/overlayLifecycle");
+    runElementOverlayCleanup(overlay);
     vi.advanceTimersByTime(32);
 
     expect(fillTextSpy.mock.calls.length).toBe(glyphsBefore);

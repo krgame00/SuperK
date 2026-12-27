@@ -20,6 +20,11 @@ import {
   type TranslationTextStyle,
 } from "@/hooks/useTranslationPreferences";
 
+function applyManualSizingOverride(bubble: TranslatedBubble): void {
+  bubble.sourceSizing = manualSourceSizing(bubble.sourceSizing, bubble.box);
+  delete bubble.layoutSnapshot;
+}
+
 export interface UseTranslationOverlaySyncOptions {
   pages: string[];
   pagesRef: MutableRefObject<string[]>;
@@ -109,8 +114,7 @@ export function useTranslationOverlaySync({
         for (const bubble of bubbles) {
           if (bubble.deleted) continue;
           const snapshot = snapshotSizing(bubble);
-          bubble.sourceSizing = manualSourceSizing(bubble.sourceSizing, bubble.box);
-          delete bubble.layoutSnapshot;
+          applyManualSizingOverride(bubble);
           entries.push({ pageUrl, bubble, before: snapshot, after: snapshotSizing(bubble) });
         }
         markPageDirty(pageUrl);

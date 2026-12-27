@@ -198,17 +198,12 @@ export function useTranslationWorkspaceCoordinator({
     try {
       setWorkspaceLayer("translated");
       const summary = await handleTranslateAll();
-      const toastModule = await import("react-hot-toast");
-      const toastObj = toastModule.default as unknown as {
-        success?: (msg: string, opts?: unknown) => void;
-        error?: (msg: string, opts?: unknown) => void;
-        (msg: string, opts?: unknown): void;
-      };
+      const toast = (await import("react-hot-toast")).default;
 
       if (summary?.cancelled) {
         const cancelMsg = `⏹️ หยุดการแปลทั้งเล่มแล้ว (แปลสำเร็จ ${summary.succeeded}/${summary.total} หน้า)`;
-        if (typeof toastObj === "function") {
-          toastObj(cancelMsg, { icon: "⏹️", duration: 4000 });
+        if (typeof toast === "function") {
+          toast(cancelMsg, { icon: "⏹️", duration: 4000 });
         }
         return;
       }
@@ -218,22 +213,22 @@ export function useTranslationWorkspaceCoordinator({
           ? `${summary.failedPages.slice(0, 5).join(", ")}... (รวม ${summary.failed} หน้า)`
           : summary.failedPages.join(", ");
         const errorMsg = `⚠️ แปลเสร็จสิ้น ${summary.succeeded}/${summary.total} หน้า (ไม่สำเร็จ ${summary.failed} หน้า: หน้า ${failedStr})`;
-        if (typeof toastObj?.error === "function") {
-          toastObj.error(errorMsg, { duration: 6000 });
-        } else if (typeof toastObj === "function") {
-          toastObj(errorMsg, { duration: 6000 });
+        if (typeof toast?.error === "function") {
+          toast.error(errorMsg, { duration: 6000 });
+        } else if (typeof toast === "function") {
+          toast(errorMsg, { duration: 6000 });
         }
         return;
       }
 
       await handleAutoOrganizeAllPages();
-      if (typeof toastObj?.success === "function") {
-        toastObj.success(
+      if (typeof toast?.success === "function") {
+        toast.success(
           `🎉 แปลทุกหน้า + คลีน ครบทั้ง ${pagesCount} หน้าเรียบร้อย พร้อมส่งออก`,
           { duration: 5000, icon: "✨" },
         );
-      } else if (typeof toastObj === "function") {
-        toastObj(
+      } else if (typeof toast === "function") {
+        toast(
           `🎉 แปลทุกหน้า + คลีน ครบทั้ง ${pagesCount} หน้าเรียบร้อย พร้อมส่งออก`,
           { duration: 5000 },
         );
@@ -266,16 +261,11 @@ export function useTranslationWorkspaceCoordinator({
     try {
       setWorkspaceLayer("translated");
       const summary = await handleTranslateAll();
-      const toastModule = await import("react-hot-toast");
-      const toastObj = toastModule.default as unknown as {
-        success?: (msg: string, opts?: unknown) => void;
-        error?: (msg: string, opts?: unknown) => void;
-        (msg: string, opts?: unknown): void;
-      };
+      const toast = (await import("react-hot-toast")).default;
 
       if (summary?.cancelled) {
         const cancelMsg = `⏹️ หยุดการแปลทุกหน้าแล้ว (แปลสำเร็จ ${summary.succeeded}/${summary.total} หน้า)`;
-        if (typeof toastObj === "function") toastObj(cancelMsg, { icon: "⏹️", duration: 4000 });
+        if (typeof toast === "function") toast(cancelMsg, { icon: "⏹️", duration: 4000 });
         return;
       }
 
@@ -284,14 +274,14 @@ export function useTranslationWorkspaceCoordinator({
           ? `${summary.failedPages.slice(0, 5).join(", ")}... (รวม ${summary.failed} หน้า)`
           : summary.failedPages.join(", ");
         const errorMsg = `⚠️ แปลเสร็จสิ้น ${summary.succeeded}/${summary.total} หน้า (ไม่สำเร็จ ${summary.failed} หน้า: หน้า ${failedStr})`;
-        if (typeof toastObj?.error === "function") toastObj.error(errorMsg, { duration: 6000 });
-        else if (typeof toastObj === "function") toastObj(errorMsg, { duration: 6000 });
+        if (typeof toast?.error === "function") toast.error(errorMsg, { duration: 6000 });
+        else if (typeof toast === "function") toast(errorMsg, { duration: 6000 });
         return;
       }
 
       const okMsg = `✅ แปลครบทั้ง ${pagesCount} หน้าเรียบร้อยแล้ว`;
-      if (typeof toastObj?.success === "function") toastObj.success(okMsg, { duration: 4000 });
-      else if (typeof toastObj === "function") toastObj(okMsg, { duration: 4000 });
+      if (typeof toast?.success === "function") toast.success(okMsg, { duration: 4000 });
+      else if (typeof toast === "function") toast(okMsg, { duration: 4000 });
     } finally {
       uiOperationLockRef.current = false;
       setIsUiOperationBusy(false);

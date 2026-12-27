@@ -6,6 +6,7 @@ import {
   downloadTranslatedImage,
   type TranslatedBubble,
 } from "@/lib/translationOverlay";
+import { runElementOverlayCleanup } from "@/lib/overlay/overlayLifecycle";
 import { undoManager } from "@/lib/undoManager";
 
 test("translation overlay contains no browser-side inpainting", () => {
@@ -1672,8 +1673,8 @@ test("overlay cleanup cancels a pending corner redraw", async () => {
   firePointer(handle,"pointerdown",500,500);
   firePointer(handle,"pointermove",600,400,false);
   fillTextSpy.mockClear();
-  const overlay=container.querySelector(".tl-overlay,.tl-canvas") as HTMLElement & {_cleanupListeners:()=>void};
-  overlay._cleanupListeners();
+  const overlay=container.querySelector(".tl-overlay,.tl-canvas")!;
+  runElementOverlayCleanup(overlay);
   vi.advanceTimersByTime(32);
   expect(fillTextSpy).not.toHaveBeenCalled();
 });

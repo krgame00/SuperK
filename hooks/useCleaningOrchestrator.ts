@@ -296,23 +296,18 @@ export function useCleaningOrchestrator(
           failedPages.push(i + 1);
         }
       }
-      const toastModule = await import("react-hot-toast");
-      const toastObj = toastModule.default as unknown as {
-        success?: (msg: string, opts?: unknown) => void;
-        error?: (msg: string, opts?: unknown) => void;
-        (msg: string, opts?: unknown): void;
-      };
+      const toast = (await import("react-hot-toast")).default;
       if (failedPages.length > 0) {
         const failedStr = failedPages.length > 5
           ? `${failedPages.slice(0, 5).join(", ")}... (รวม ${failedPages.length} หน้า)`
           : failedPages.join(", ");
         const msg = `⚠️ คลีนเสร็จ ${succeeded}/${pages.length} หน้า (ไม่สำเร็จ: หน้า ${failedStr})`;
-        if (typeof toastObj?.error === "function") toastObj.error(msg, { duration: 6000 });
-        else if (typeof toastObj === "function") toastObj(msg, { duration: 6000 });
+        if (typeof toast?.error === "function") toast.error(msg, { duration: 6000 });
+        else if (typeof toast === "function") toast(msg, { duration: 6000 });
       } else {
         const msg = `✅ คลีนครบทั้ง ${succeeded} หน้าเรียบร้อยแล้ว`;
-        if (typeof toastObj?.success === "function") toastObj.success(msg, { duration: 4000 });
-        else if (typeof toastObj === "function") toastObj(msg, { duration: 4000 });
+        if (typeof toast?.success === "function") toast.success(msg, { duration: 4000 });
+        else if (typeof toast === "function") toast(msg, { duration: 4000 });
       }
     } finally {
       if (uiOperationLockRef) uiOperationLockRef.current = false;

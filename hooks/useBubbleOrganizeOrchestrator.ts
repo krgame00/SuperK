@@ -102,7 +102,7 @@ export function useBubbleOrganizeOrchestrator({
     },
     [setTranslationResult],
   );
-  const safeTextStyleRef = textStyleRef as unknown as MutableRefObject<OverlayTextStyle>;
+  const safeTextStyleRef = textStyleRef;
 
   const handleAutoOrganizeCurrentPage = useCallback(
     async (

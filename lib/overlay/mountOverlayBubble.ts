@@ -44,7 +44,7 @@ export interface MountOverlayBubbleOptions {
   chromeRoot: HTMLElement | null;
   selection: ReturnType<typeof createSelectionChrome>;
   getScheduleChromeSync: () => ((frames?: number) => void) | null;
-  textStyleRef?: MutableRefObject<OverlayTextStyle>;
+  textStyleRef?: MutableRefObject<OverlayTextStyle | undefined>;
   wordWrapLocale: string;
   effectiveTarget: string;
   reviewApiKeyProvider: ReviewApiKeyProvider;

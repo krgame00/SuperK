@@ -3,7 +3,7 @@ import { emitWorkspaceEvent } from "../state/workspaceEventBus";
 // owns the selection facade (WeakMaps, highlight, chrome sync) and
 // registers its detach function in the overlay lifecycle registry.
 
-import { overlayCleanups } from './overlayLifecycle';
+import { overlayCleanups, setElementOverlayCleanup } from './overlayLifecycle';
 import type {
   BubbleChromeControls,
   SelectedBubbleBridge,
@@ -131,7 +131,7 @@ export const createSelectionChrome = (deps: SelectionChromeDeps): SelectionChrom
     document.addEventListener('keydown', handleDocumentKeyDown);
     window.addEventListener('resize', handleViewportChange);
     window.addEventListener('scroll', handleViewportChange, true);
-    (tlContainer as unknown as { _cleanupListeners: () => void })._cleanupListeners = detachDocumentListeners;
+    setElementOverlayCleanup(tlContainer, detachDocumentListeners);
     overlayCleanups.set(container, detachDocumentListeners);
   }
 

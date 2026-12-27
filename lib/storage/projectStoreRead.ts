@@ -121,11 +121,14 @@ export const loadProjectSession = async (
       return Math.abs(idxA - activeIndex) - Math.abs(idxB - activeIndex);
     });
 
-    const rawAssets: Array<{
-      pageUrl: string;
-      blob: Blob;
-      mimeType: string;
-    }> = [];
+    const rawAssets: Array<
+      | {
+          pageUrl: string;
+          blob: Blob;
+          mimeType: string;
+        }
+      | undefined
+    > = [];
 
     // Finish all IndexedDB reads before converting a Blob. FileReader yields
     // to the event loop, which can close an otherwise idle transaction.
@@ -189,7 +192,7 @@ export const loadProjectSession = async (
       if (!item) continue;
       const dataUrl = await blobToDataUrl(item.blob, item.mimeType);
       translatedImageCache.set(pageUrlById.get(item.pageUrl) ?? item.pageUrl, dataUrl);
-      rawAssets[i] = undefined as unknown as (typeof rawAssets)[number];
+      rawAssets[i] = undefined;
     }
 
     // 3. Fallback to legacy Data URLs (V2 schema backwards compatibility)

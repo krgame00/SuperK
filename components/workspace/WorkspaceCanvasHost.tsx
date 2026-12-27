@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -174,7 +173,7 @@ export function WorkspaceCanvasHost({
   }, []);
 
   const [selectedImageLayerId, setSelectedImageLayerId] = useState<string | null>(null);
-  const handleAutoFitSelectedBubble = useCallback(async () => {
+  const handleAutoFitSelectedBubble = async () => {
     if (!selectedBubbleBridge) return;
     const { fitBubbleTextWithinBounds } = await import("@/lib/bubbleLayoutOptimizer");
     const imgEl = document.querySelector("#pageContainer img") as HTMLImageElement | null;
@@ -192,7 +191,7 @@ export function WorkspaceCanvasHost({
       });
       setInspectorTick((t) => t + 1);
     }
-  }, [selectedBubbleBridge]);
+  };
 
   const activePageUrlKey = pages[currentPage]?.url ?? "page_0";
   const activePageLayerKey = pages[currentPage]?.id || activePageUrlKey;

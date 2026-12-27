@@ -97,22 +97,42 @@ describe("createRegionMaskBlob", () => {
     HTMLCanvasElement.prototype.getContext = originalGetContext;
   });
 
-  it("handles fallback if toBlob is undefined", async () => {
+  it("rejects when canvas toBlob is undefined instead of returning fake mask blobs", async () => {
     const originalToBlob = HTMLCanvasElement.prototype.toBlob;
     // @ts-expect-error simulating test environment where toBlob is absent
     delete HTMLCanvasElement.prototype.toBlob;
 
-    const blob = await createRegionMaskBlob(100, 100, {
-      x: 10,
-      y: 10,
-      width: 20,
-      height: 20,
-    });
+    try {
+      await expect(
+        createRegionMaskBlob(100, 100, {
+          x: 10,
+          y: 10,
+          width: 20,
+          height: 20,
+        }),
+      ).rejects.toThrow(/toBlob is unavailable/i);
 
-    expect(blob).toBeInstanceOf(Blob);
-    expect(blob.type).toBe("image/png");
-
-    HTMLCanvasElement.prototype.toBlob = originalToBlob;
+      const getContextSpy = vi
+        .spyOn(HTMLCanvasElement.prototype, "getContext")
+        .mockReturnValue({
+          fillStyle: "#000000",
+          fillRect: vi.fn(),
+        } as unknown as CanvasRenderingContext2D);
+      try {
+        await expect(
+          createInkMaskBlob("https://example.test/page.png", 100, 100, {
+            x: 10,
+            y: 10,
+            width: 0,
+            height: 20,
+          }),
+        ).rejects.toThrow(/toBlob is unavailable/i);
+      } finally {
+        getContextSpy.mockRestore();
+      }
+    } finally {
+      HTMLCanvasElement.prototype.toBlob = originalToBlob;
+    }
   });
 
   it("createInkMaskBlob creates a targeted ink mask with dark pixel detection and dilation", async () => {

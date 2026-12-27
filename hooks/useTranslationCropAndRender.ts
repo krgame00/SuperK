@@ -3,6 +3,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { readTranslationResponse } from "@/lib/translation/requestError";
 import { applyTranslationOverlay } from "@/lib/translationOverlay";
+import { runElementOverlayCleanup } from "@/lib/overlay/overlayLifecycle";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 import type { SfxMode } from "@/lib/translation/sfxPolicy";
 import { prepareNewSourceSizing } from "@/lib/sourceTextSizeClient";
@@ -376,8 +377,7 @@ export function useTranslationCropAndRender({
         image.onload = null;
         image.onerror = null;
         offscreenContainer.querySelectorAll(".tl-overlay,.tl-canvas").forEach((el) => {
-          const cleanup = (el as unknown as { _cleanupListeners?: () => void })._cleanupListeners;
-          if (typeof cleanup === "function") cleanup();
+          runElementOverlayCleanup(el);
         });
         offscreenContainer.querySelectorAll("canvas").forEach((c) => {
           c.width = 0;

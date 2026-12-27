@@ -174,8 +174,8 @@ export function RemnantReviewPanel({
     }
     prevSourceUrlRef.current = sourceUrl;
   }, [sourceUrl, cleanUrl]);
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
-  const closeComparison = () => { setComparison(undefined); returnFocus.current?.focus(); };
+  const returnFocusRef = useRef<HTMLButtonElement | null>(null);
+  const closeComparison = () => { setComparison(undefined); returnFocusRef.current?.focus(); };
 
   const isDocked = mode === "docked";
   const shouldEmitDockState = !isDocked && emitDockState;
@@ -207,7 +207,7 @@ export function RemnantReviewPanel({
         onRecheck={onRecheck} busyCandidateId={busyCandidateId} busyAction={busyAction}
         setBusyCandidateId={setBusyCandidateId} setBusyAction={setBusyAction} comparison={comparison}
         setComparison={setComparison} wholeComparison={wholeComparison} setWholeComparison={setWholeComparison}
-        returnFocus={returnFocus} closeComparison={closeComparison}
+        returnFocusRef={returnFocusRef} closeComparison={closeComparison}
       />
     );
   }
@@ -566,7 +566,7 @@ export function RemnantReviewPanel({
                 isHighlighted={highlightedCandidateId === candidate.id} busyCandidateId={busyCandidateId}
                 busyAction={busyAction} isBulkCleaning={bulkCleaningProgress !== null}
                 setBusyCandidateId={setBusyCandidateId} setBusyAction={setBusyAction} setComparison={setComparison}
-                returnFocus={returnFocus} onSelect={handleSelectCandidate} onRestoreOriginal={onRestoreOriginal}
+                returnFocusRef={returnFocusRef} onSelect={handleSelectCandidate} onRestoreOriginal={onRestoreOriginal}
                 onCleanCandidate={onCleanCandidate} onOpenMask={onOpenMask}
                 onConfirmArtwork={onConfirmArtwork} onUnconfirmArtwork={onUnconfirmArtwork}
               />

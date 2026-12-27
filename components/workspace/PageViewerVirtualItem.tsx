@@ -2,6 +2,7 @@
 
 import { useRef, useEffect } from "react";
 import { applyTranslationOverlay, type TranslatedBubble, type OverlayTextStyle } from "@/lib/translationOverlay";
+import { runElementOverlayCleanup } from "@/lib/overlay/overlayLifecycle";
 
 export function VirtualPageItem({
   page,
@@ -56,8 +57,7 @@ export function VirtualPageItem({
 
     const cleanupOverlays = () => {
       container.querySelectorAll(".tl-overlay,.tl-canvas").forEach((el) => {
-        const cleanup = (el as unknown as { _cleanupListeners?: () => void })._cleanupListeners;
-        if (typeof cleanup === "function") cleanup();
+        runElementOverlayCleanup(el);
         el.remove();
       });
     };

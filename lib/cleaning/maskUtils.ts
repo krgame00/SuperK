@@ -41,7 +41,7 @@ export async function createRegionMaskBlob(
     } else {
       canvas.width = 0;
       canvas.height = 0;
-      resolve(new Blob(["mock-mask-png"], { type: "image/png" }));
+      reject(new Error("Canvas toBlob is unavailable."));
     }
   });
 }
@@ -502,7 +502,7 @@ export async function createInkMaskBlob(
     } else {
       canvas.width = 0;
       canvas.height = 0;
-      resolve(new Blob(["mock-ink-mask-png"], { type: "image/png" }));
+      reject(new Error("Canvas toBlob is unavailable."));
     }
   });
 }

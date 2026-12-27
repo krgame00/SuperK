@@ -75,6 +75,12 @@ export interface UseExportOrchestratorOptions {
   explicitlyApprovedExportPagesRef?: React.MutableRefObject<Set<string>>;
 }
 
+function resetExportSnapshotRef(
+  ref: React.MutableRefObject<{ pages: WorkspaceExportPage[]; currentPage: number } | null>,
+): void {
+  ref.current = null;
+}
+
 export function useExportOrchestrator({
   pages,
   currentPage,
@@ -115,6 +121,9 @@ export function useExportOrchestrator({
 
   const internalExportSnapshotRef = useRef<{ pages: WorkspaceExportPage[]; currentPage: number } | null>(null);
   const exportSnapshotRef = externalExportSnapshotRef ?? internalExportSnapshotRef;
+  const clearExportSnapshot = useCallback(() => {
+    resetExportSnapshotRef(exportSnapshotRef);
+  }, [exportSnapshotRef]);
 
   const internalAllowUnreviewedExportRef = useRef(false);
   const allowUnreviewedExportRef = externalAllowUnreviewedExportRef ?? internalAllowUnreviewedExportRef;
@@ -267,17 +276,17 @@ export function useExportOrchestrator({
   const handleCloseExportReport = useCallback(() => {
     if (isZipping) return;
     closeExportReport();
-    exportSnapshotRef.current = null;
-  }, [exportSnapshotRef, isZipping, closeExportReport]);
+    clearExportSnapshot();
+  }, [clearExportSnapshot, isZipping, closeExportReport]);
 
   const handleSelectReportPage = useCallback(
     (pageIndex: number) => {
       closeExportReport();
-      exportSnapshotRef.current = null;
+      clearExportSnapshot();
       setViewLayout("single");
       setCurrentPage(pageIndex);
     },
-    [closeExportReport, exportSnapshotRef, setViewLayout, setCurrentPage],
+    [closeExportReport, clearExportSnapshot, setViewLayout, setCurrentPage],
   );
 
   return {

@@ -24,7 +24,7 @@ export interface UseBubbleBwContrastActionsOptions {
   bubbleCacheRef: MutableRefObject<Map<string, TranslatedBubble[]>>;
   pagesRef: MutableRefObject<WorkspaceExportPage[]>;
   currentPageRef: MutableRefObject<number>;
-  safeTextStyleRef: MutableRefObject<OverlayTextStyle>;
+  safeTextStyleRef: MutableRefObject<OverlayTextStyle | undefined>;
   targetLang?: string;
   getPageTargetLanguage?: (url: string) => string | undefined;
   dirtyExportPagesRef: MutableRefObject<Set<string>>;

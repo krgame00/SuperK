@@ -189,7 +189,7 @@ export async function renderExportPageImage({
                 dirtyExportPages.delete(pageUrl);
                 settleResolve(renderedUrl);
               },
-              textStyleRef: textStyleRef as unknown as MutableRefObject<OverlayTextStyle>,
+              textStyleRef,
               pageKeyOverride: pageUrl,
               targetLanguage: getPageTargetLanguage(pageUrl),
               exportMimeType: overlayExportMimeType,

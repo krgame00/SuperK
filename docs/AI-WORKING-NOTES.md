@@ -1,5 +1,43 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## AI-CODE-AUDIT Wave 4 Fixes (`F-13`, `F-15`, `F-06`, `F-16`: Re-enable React 19 `immutability`/`preserve-manual-memoization`, Remove 11 Double Casts, Drop `mock-mask-png`, Large Backup Notice & Safe Standalone Env Injection) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)
+
+1) Fixes Implemented (Wave 4 from `AI-CODE-AUDIT.md`):
+   - **`F-13` (Re-enabled `react-hooks/immutability` & `react-hooks/preserve-manual-memoization`)**:
+     - `components/workspace/WorkspaceCanvasHost.tsx`: Removed redundant `useCallback` around `handleAutoFitSelectedBubble` (and unused `useCallback` import).
+     - `components/cleaning/RemnantCandidateCard.tsx`, `RemnantUnverifiedBanner.tsx`, `RemnantReviewPanel.tsx`: Renamed `returnFocus` prop/ref to `returnFocusRef`.
+     - `hooks/useExportOrchestrator.ts`: Added module-level `resetExportSnapshotRef()` called by `clearExportSnapshot()` inside `handleCloseExportReport` and `handleSelectReportPage`.
+     - `hooks/useTranslationOverlaySync.ts`: Added module-level `applyManualSizingOverride()` called from `setTextStyle`.
+     - `eslint.config.mjs`: Removed `"react-hooks/preserve-manual-memoization": "off"` and `"react-hooks/immutability": "off"` so both rules are permanently enforced.
+   - **`F-13` (Eliminated 11 `as unknown as` Casts)**:
+     - `lib/overlay/overlayLifecycle.ts`: Added `WeakMap`-backed `setElementOverlayCleanup()` and `runElementOverlayCleanup()`, replacing all 5 DOM `_cleanupListeners` casts in `selectionChrome.ts`, `translationOverlay.ts`, `PageViewerVirtualItem.tsx`, and `useTranslationCropAndRender.ts`.
+     - Widened `textStyleRef` to `MutableRefObject<OverlayTextStyle | undefined>` across `translationOverlay.ts`, `mountOverlayBubble.ts`, `useBubbleOrganizeOrchestrator.ts`, `useBubbleBwContrastActions.ts`, and `pageRenderer.ts` (removing 2 casts).
+     - `lib/storage/projectStoreRead.ts`: Typed `rawAssets` entries with `| undefined` instead of `undefined as unknown as ...`.
+     - `hooks/useCleaningOrchestrator.ts` & `hooks/useTranslationWorkspaceCoordinator.ts`: Removed 3 `react-hot-toast` double casts.
+   - **`F-15` (Removed Fake Mask Blobs in Production)**:
+     - `lib/cleaning/maskUtils.ts`: Rejected with `Error("Canvas toBlob is unavailable.")` when `canvas.toBlob` is missing in `createRegionMaskBlob()` and `createInkMaskBlob()` instead of resolving `"mock-mask-png"` / `"mock-ink-mask-png"`.
+   - **`F-06` (Large Auto-Backup Skip Notice)**:
+     - `hooks/useTranslationSessionPersistence.ts`: Displayed a one-time toast notification when `pushRollingProjectBackup()` skips with `getLastAutoBackupSkipReason() === "too-large"`.
+   - **`F-16` (Standalone Sync Hardening)**:
+     - `scripts/sync-standalone-assets.mjs`: Gated `.env`/`.env.local` copy behind `CI !== "true"` and `SUPERK_SKIP_STANDALONE_ENV_COPY !== "1"`, and moved `require('@next/env')` inside the `try/catch` block.
+
+2) Regression Tests Added / Updated:
+   - Added `tests/overlay/overlayLifecycle.test.ts` (`setElementOverlayCleanup` / `runElementOverlayCleanup` single invocation).
+   - Updated `tests/cleaning/maskUtils.test.ts` (verifies both `createRegionMaskBlob` and `createInkMaskBlob` reject when `toBlob` is absent).
+   - Updated `tests/cleaning/translationOverlay.test.ts` & `tests/cleaning/translationOverlayCornerDrag.test.ts` (switched from `_cleanupListeners` to `runElementOverlayCleanup`; dynamic `import("@/lib/overlay/overlayLifecycle")` after `vi.resetModules()` in corner-drag test).
+   - Updated `tests/workspace/nonBlockingReviewUx.test.tsx` (added `getLastAutoBackupSkipReason` mock and resolved `false` for `pushRollingProjectBackup`).
+
+3) Verification Evidence:
+   - `npm run typecheck`: exit `0`.
+   - `npm run lint`: exit `0` (0 errors, 0 warnings, with `react-hooks/immutability`, `react-hooks/preserve-manual-memoization`, manual `chrome-extension/*.js`, and `public/sw.js` ALL active).
+   - `node scripts/check-file-size.mjs`: `426 files checked (< 600 lines)` (exit `0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 380 files (10s) — No circular dependency found!` (exit `0`, prior to test-only updates).
+   - `node --check scripts/sync-standalone-assets.mjs`: exit `0` (prior to test-only updates).
+   - Full Vitest (`npx vitest run --root . --maxWorkers=4 --exclude tests/api/nextServer.integration.test.ts --exclude tests/integration/realWorkloadPatch6.test.ts`): **339 passed | 1 skipped (340), 2,741 passed | 3 skipped (2,744), 0 failed, 0 unhandled errors** (279.95s, exit `0`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (5.9s compile, 10.3s TS, 22/22 static pages, standalone & `.env.local` synced, `try { const { loadEnvConfig } = require('@next/env'); loadEnvConfig(__dirname); } catch` confirmed inside `.next/standalone/server.js`, exit `0`).
+
 ## AI-CODE-AUDIT Wave 3 Fixes (`F-12`..`F-18` & P1 Follow-ups: Reachability, React 19 Immutability/Refs, Photoshop Parity, Extension ESLint, Docs/ADRs & System Route Tests) — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-boundary-discipline`, `principle-prove-it-works`)

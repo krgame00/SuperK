@@ -18,7 +18,7 @@ import {
   type ReviewApiKeyProvider,
 } from "./overlay/qualityReviewActions";
 import { createSelectionChrome } from "./overlay/selectionChrome";
-import { pruneOverlayCleanups } from "./overlay/overlayLifecycle";
+import { pruneOverlayCleanups, runElementOverlayCleanup } from "./overlay/overlayLifecycle";
 import {
   compactOverlayPageKey,
   readPageOverlayAdjustments,
@@ -77,7 +77,7 @@ export interface ApplyTranslationOverlayOptions {
   currentPage: number;
   setTranslationResult: (msg: string | null) => void;
   onComplete?: (dataUrl: string) => void;
-  textStyleRef?: React.MutableRefObject<OverlayTextStyle>;
+  textStyleRef?: React.MutableRefObject<OverlayTextStyle | undefined>;
   containerOverride?: Element;
   pageKeyOverride?: string;
   onBubblesMutated?: () => void;
@@ -93,7 +93,7 @@ export async function applyTranslationOverlay(
   currentPage: number,
   setTranslationResult: (msg: string | null) => void,
   onComplete?: (dataUrl: string) => void,
-  textStyleRef?: React.MutableRefObject<OverlayTextStyle>,
+  textStyleRef?: React.MutableRefObject<OverlayTextStyle | undefined>,
   containerOverride?: Element,
   pageKeyOverride?: string,
   onBubblesMutated?: () => void,
@@ -111,7 +111,7 @@ export async function applyTranslationOverlay(
         currentPage: rest[1] as number,
         setTranslationResult: rest[2] as (msg: string | null) => void,
         onComplete: rest[3] as ((dataUrl: string) => void) | undefined,
-        textStyleRef: rest[4] as React.MutableRefObject<OverlayTextStyle> | undefined,
+        textStyleRef: rest[4] as React.MutableRefObject<OverlayTextStyle | undefined> | undefined,
         containerOverride: rest[5] as Element | undefined,
         pageKeyOverride: rest[6] as string | undefined,
         onBubblesMutated: rest[7] as (() => void) | undefined,
@@ -153,9 +153,7 @@ export async function applyTranslationOverlay(
   pruneOverlayCleanups();
 
   container.querySelectorAll(".tl-overlay,.tl-canvas").forEach((el) => {
-    if (typeof (el as unknown as { _cleanupListeners?: () => void })._cleanupListeners === "function") {
-      (el as unknown as { _cleanupListeners: () => void })._cleanupListeners();
-    }
+    runElementOverlayCleanup(el);
     el.remove();
   });
   const img = container.querySelector("img");
@@ -185,8 +183,7 @@ export async function applyTranslationOverlay(
     // layer — otherwise every duplicate click stacks another full overlay
     // and leaks its document-level listeners.
     container.querySelectorAll(".tl-overlay,.tl-canvas").forEach((el) => {
-      const cleanup = (el as unknown as { _cleanupListeners?: () => void })._cleanupListeners;
-      if (typeof cleanup === "function") cleanup();
+      runElementOverlayCleanup(el);
       el.remove();
     });
 
