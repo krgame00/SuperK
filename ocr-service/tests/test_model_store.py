@@ -49,3 +49,17 @@ def test_install_models_script_runs_from_service_root() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert "--baseline" in result.stdout
+
+
+def test_model_store_rejects_non_https_download_url(tmp_path: Path) -> None:
+    for bad_url in (
+        "file:///etc/passwd",
+        "http://example.invalid/model.onnx",
+        "ftp://example.invalid/model.onnx",
+    ):
+        store = ModelStore(
+            tmp_path,
+            {"bad": ModelSpec("bad", bad_url, "0" * 64, "MIT", "bad.onnx")},
+        )
+        with pytest.raises(ValueError, match="non-HTTPS"):
+            store.ensure("bad")

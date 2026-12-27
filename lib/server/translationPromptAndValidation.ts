@@ -16,6 +16,15 @@ import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 
 export const MAX_TRANSLATION_BODY_BYTES = 30 * 1024 * 1024;
 export const MAX_TRANSLATION_IMAGE_BYTES = 20 * 1024 * 1024;
+export const ALLOWED_RASTER_IMAGE_MIME_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "image/bmp",
+]);
 
 export interface TranslationRequestPayload {
   imageBase64?: string;
@@ -319,7 +328,11 @@ export async function parseAndValidateTranslationRequest(
         { status: 413 },
       ) };
     }
-    if (imageBase64 && (typeof mimeType !== "string" || !mimeType.startsWith("image/"))) {
+    if (
+      imageBase64 &&
+      (typeof mimeType !== "string" ||
+        !ALLOWED_RASTER_IMAGE_MIME_TYPES.has(mimeType.trim().toLowerCase()))
+    ) {
       return { ok: false, response: NextResponse.json(
         { error: "Unsupported image MIME type" },
         { status: 415 },

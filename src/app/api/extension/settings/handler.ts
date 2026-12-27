@@ -181,14 +181,63 @@ export async function POST(request: NextRequest) {
     if (Array.isArray(body.glossary)) {
       currentSettings.glossary = body.glossary;
     }
-    if (body.textStyle && typeof body.textStyle === "object") {
-      currentSettings.textStyle = {
-        ...currentSettings.textStyle,
-        ...body.textStyle,
-      };
+    if (body.textStyle && typeof body.textStyle === "object" && !Array.isArray(body.textStyle)) {
+      const rawStyle = body.textStyle as Record<string, unknown>;
+      const nextStyle = { ...currentSettings.textStyle };
+      if (typeof rawStyle.fontFamily === "string") {
+        const trimmed = rawStyle.fontFamily.trim();
+        if (trimmed.length > 0 && trimmed.length <= 160) {
+          nextStyle.fontFamily = trimmed;
+        }
+      }
+      if (
+        typeof rawStyle.fontSizeMultiplier === "number" &&
+        Number.isFinite(rawStyle.fontSizeMultiplier) &&
+        rawStyle.fontSizeMultiplier > 0 &&
+        rawStyle.fontSizeMultiplier <= 5
+      ) {
+        nextStyle.fontSizeMultiplier = rawStyle.fontSizeMultiplier;
+      }
+      if (typeof rawStyle.textColor === "string") {
+        const trimmed = rawStyle.textColor.trim();
+        if (trimmed.length > 0 && trimmed.length <= 64) {
+          nextStyle.textColor = trimmed;
+        }
+      }
+      if (typeof rawStyle.textOutline === "string") {
+        const trimmed = rawStyle.textOutline.trim();
+        if (trimmed.length > 0 && trimmed.length <= 64) {
+          nextStyle.textOutline = trimmed;
+        }
+      }
+      currentSettings.textStyle = nextStyle;
     }
     if (typeof body.ocrServiceUrl === "string") {
-      currentSettings.ocrServiceUrl = body.ocrServiceUrl;
+      const trimmedUrl = body.ocrServiceUrl.trim();
+      if (trimmedUrl.length > 0) {
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(trimmedUrl);
+        } catch {
+          return NextResponse.json(
+            { error: "Invalid ocrServiceUrl" },
+            { status: 400, headers: { ...corsHeaders, "cache-control": "no-store" } },
+          );
+        }
+        if (
+          (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") ||
+          parsedUrl.username ||
+          parsedUrl.password ||
+          parsedUrl.search ||
+          parsedUrl.hash
+        ) {
+          return NextResponse.json(
+            { error: "Invalid ocrServiceUrl" },
+            { status: 400, headers: { ...corsHeaders, "cache-control": "no-store" } },
+          );
+        }
+        currentSettings.ocrServiceUrl = `${parsedUrl.origin}${parsedUrl.pathname.replace(/\/+$/, "")}`;
+      }
     }
     if (typeof body.targetLang === "string") {
       currentSettings.targetLang = body.targetLang;

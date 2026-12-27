@@ -22,7 +22,10 @@ export function SettingsShutdownCard({
     setIsShuttingDown(true);
     setShutdownError(null);
     try {
-      const res = await fetch("/api/system/shutdown", { method: "POST" });
+      const res = await fetch("/api/system/shutdown", {
+        method: "POST",
+        headers: { "x-superk-shutdown": "1" },
+      });
       if (res.ok) {
         onShutdownComplete();
         return;

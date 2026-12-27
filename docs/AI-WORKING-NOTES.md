@@ -1,5 +1,48 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Security Code Audit Remediation — Wave S2 & Wave S3 (P2 + P3 on `3be8b31`) — 2026-12-27
+
+### Status: VERIFIED WORKING (`FND-05`, `FND-06`, `FND-07`, `FND-08`, `FND-10`, `FND-12`, `FND-09`, `FND-13` — All 13 audit findings across Waves S1–S3 resolved & verified)
+
+1) **Wave S2 — P2 Hardening (`FND-05`, `FND-06`, `FND-07`, `FND-08`, `FND-10`, `FND-12`):**
+   - `FND-05` (Rate limits, true body caps, CSPRNG & one-shot handoff):
+     - Added `lib/server/jsonBodyLimit.ts` (`readJsonBodyWithLimit` enforcing true streamed byte limits against chunked bypass) across `translationPromptAndValidation.ts`, `mask-review`, `story-summary`, `validate-key`, and `extension/{settings,publish-back,workspace/append}`.
+     - Added `lib/server/authRateLimit.ts` sliding-window rate limiter on Cloud Mode auth failures in `src/proxy.ts` (20 failures / 5 min -> HTTP `429` + `Retry-After`).
+     - Switched `handoffId` to `crypto.randomBytes(16).toString("hex")`, capped `handoffs` at 50 LRU entries, and consumed handoffs one-shot on `GET`.
+     - Capped `/api/translate/validate-key` at `getGeminiKeyLimit()` (10 keys) and `/v1/detect/bubbles` at `MAX_BUBBLE_BOXES = 500` (HTTP `413`).
+   - `FND-06` (`no-store`, error sanitization & log redaction):
+     - Added `Cache-Control: no-store` for `source: "/api/:path*"` in `next.config.ts`.
+     - Extended `lib/logger/sanitize.ts` to redact `Basic <base64>`, `sk-...` keys, and `x-superk-cleaner-secret` / `x-superk-access-token` / `x-superk-pairing-token` headers; logged safe metadata instead of raw `data` in `src/app/api/translate/handler.ts`.
+     - Removed raw exception `details`/`err` strings from 500 responses in `/api/system/{logs,project-backup,storage}` and `ocr-service/app/api_tools_routes.py`.
+   - `FND-07` (`ocr-service` fail-closed secret, restore guards & hardcoded path removal):
+     - Added `require_cleaner_secret` in `ocr-service/app/settings.py` + fail-closed startup enforcement in `ocr-service/app/api.py` and `ocr-service/modal_app.py`.
+     - Guarded `restore_client_job` against overwriting active (`QUEUED`/`RUNNING`) jobs (HTTP `409`) and malformed `regions` JSON (HTTP `422`); removed hardcoded `F:/manga-cache/ocr-jobs` paths from `settings.py` and `job_store_io.py`.
+   - `FND-08` (CSP & HTTPS enforcement):
+     - Strengthened `Content-Security-Policy` in `lib/server/securityHeaders.ts` (`default-src`, `script-src`, `style-src`, `img-src`, `font-src`, `connect-src`, `worker-src`, `base-uri`, `frame-ancestors`, `object-src`).
+     - Enforced `https:` for non-loopback `serverUrl` in `chrome-extension/server.js:normalizeUrl`.
+   - `FND-10` (Extension CSS/URL sanitization):
+     - Added `sanitizeCssColor`, `sanitizeCssFontFamily`, and `sanitizeCleanImageSource` in `chrome-extension/content-ui-helpers.js` and replaced raw `style.cssText` interpolation with typed DOM properties in `chrome-extension/content.js`.
+   - `FND-12` (Extension DNR scoping, local-only `apiKey`, `editUrl` check & unused interceptor removal):
+     - Scoped `withAntiHotlinkRule` in `chrome-extension/background.js` with `tabIds: [-1]`, `initiatorDomains`, and exact URL filter; blocked loopback/private/link-local targets in `fetchImageAsBase64`; validated `data.editUrl` origin in `OPEN_EDITOR`.
+     - Moved `apiKey` strictly to `chrome.storage.local` in `chrome-extension/popup.js` and added automatic sync-to-local migration in `chrome-extension/server.js:loadExtensionSettings`.
+     - Removed unused `canvas-interceptor.js` injection from `chrome-extension/manifest.json` and scoped its `postMessage` target to `window.location.origin`.
+
+2) **Wave S3 — P3 Hardening (`FND-09`, `FND-13`):**
+   - `FND-09`:
+     - `src/app/api/extension/settings/handler.ts`: Replaced `...body.textStyle` spread with explicit 4-field allowlist + type/bounds checks and validated `body.ocrServiceUrl` (`http:`/`https:`, no embedded credentials/query/hash -> HTTP `400`).
+     - `lib/server/translationPromptAndValidation.ts` & `src/app/api/mask-review/route.ts`: Enforced `ALLOWED_RASTER_IMAGE_MIME_TYPES` allowlist (rejects `image/svg+xml` with HTTP `415`).
+     - `Dockerfile`: Added `chown -R node:node /app` and `USER node`.
+     - `ocr-service/app/model_store.py`: Enforced `urlparse(spec.url).scheme == "https"` before `urlopen()`.
+     - `src/app/api/system/shutdown/route.ts` & `components/workspace/settings/SettingsShutdownCard.tsx`: Enforced `x-superk-shutdown: 1` confirmation header (HTTP `403` when absent).
+   - `FND-13`:
+     - `lib/vn/pipeServer.ts`: Validated `pipeName` against `/^[a-zA-Z0-9_-]{1,64}$/`, added `maxBufferBytes` (default 64 KiB) socket disconnect guard, placed POSIX sockets in `0o700` per-UID dir with `chmod(0o600)`, and added optional `authToken` timing-safe frame authorization.
+
+3) **Verification Evidence (Wave S2 + Wave S3):**
+   - Wave S2 full `npm test` (`job_20261227_233705_735f3a3c`): **PASS** (exit `0`, 171.65s); Wave S2 `npm run build` (`job_20261227_234430_c76b5306`): **PASS** (exit `0`, 25.02s).
+   - Wave S3 targeted Vitest (15 affected & new security suites): **`15/15 files, 134/134 tests passed`** (exit `0`, including `tests/server/waveS2Security.test.ts`, `tests/server/securityHardening.test.ts`, `tests/server/shutdownRoute.test.ts`, `tests/server/productionShutdown.test.ts`, `tests/workspace/SettingsModalShutdown.test.tsx`, `tests/workspace/SettingsShutdownCard.test.tsx`, `tests/vn/pipeServer.test.ts`, `tests/server/cloudModeSecurity.test.ts`, `tests/cleaning/proxy.test.ts`, `tests/translation/routes.test.ts`).
+   - `ocr-service/.venv/Scripts/pytest.exe tests -q -m "not model"` (`job_20261227_234655_52a4bf0d`): **`381 passed, 3 deselected`** in 27.88s (exit `0`); `ruff check app scripts tests`: `All checks passed!` (exit `0`).
+   - Static gates & build (post-Wave S3): `npx tsc --noEmit` (exit `0`), `npm run lint` (exit `0`, 0 errors), `node scripts/check-file-size.mjs` (`425 files checked < 600 lines`, exit `0`), `npx madge --circular` (`379 files`, 0 cycles, exit `0`), `npm run build` (`job_20261227_234655_743314b4`, exit `0`, 17.24s).
+
 ## Security Code Audit Remediation — Wave S1 (P0 + P1 on `3be8b31`) — 2026-12-27
 
 ### Status: VERIFIED WORKING (`FND-01`, `FND-11`, `FND-02`, `FND-03`, `FND-04` resolved & verified across Python, Node/Next.js, Extension, and Tauri Rust)

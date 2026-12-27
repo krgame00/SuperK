@@ -62,7 +62,10 @@ describe("SettingsModal System Shutdown Feature", () => {
     fireEvent.click(screen.getByRole("button", { name: /ยืนยันปิดระบบ/i }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith("/api/system/shutdown", { method: "POST" });
+      expect(fetchMock).toHaveBeenCalledWith("/api/system/shutdown", {
+        method: "POST",
+        headers: { "x-superk-shutdown": "1" },
+      });
     });
 
     expect(await screen.findByText(/ปิดระบบ SuperK เรียบร้อยแล้ว/i)).toBeInTheDocument();

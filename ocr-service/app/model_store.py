@@ -5,6 +5,7 @@ import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 from urllib.request import urlopen
 
 
@@ -61,6 +62,10 @@ class ModelStore:
         if target.exists():
             self._verify(target, spec)
             return target
+
+        parsed_url = urlparse(spec.url)
+        if parsed_url.scheme != "https" or not parsed_url.netloc:
+            raise ValueError(f"Refusing non-HTTPS model download URL for {spec.id}")
 
         part = target.with_suffix(f"{target.suffix}.part")
         with urlopen(

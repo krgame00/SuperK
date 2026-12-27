@@ -19,12 +19,26 @@ describe("System Shutdown API Route", () => {
     expect(body.error).toContain("Forbidden");
   });
 
-  it("POST accepts shutdown request from loopback and responds with success message", async () => {
+  it("POST rejects loopback shutdown request without x-superk-shutdown header (FND-09)", async () => {
     const req = new NextRequest("http://127.0.0.1:3000/api/system/shutdown", {
       method: "POST",
       headers: {
         host: "127.0.0.1:3000",
         origin: "http://127.0.0.1:3000",
+      },
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("POST accepts shutdown request from loopback with confirmation header and responds with success message", async () => {
+    const req = new NextRequest("http://127.0.0.1:3000/api/system/shutdown", {
+      method: "POST",
+      headers: {
+        host: "127.0.0.1:3000",
+        origin: "http://127.0.0.1:3000",
+        "x-superk-shutdown": "1",
       },
     });
     const res = await POST(req);

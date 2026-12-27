@@ -77,4 +77,81 @@ describe("security guard consistency and baseline HTTP headers", () => {
       value: "no-store",
     });
   });
+
+  it("FND-09: enforces textStyle allowlist, ocrServiceUrl validation, raster MIME allowlist, and non-root Dockerfile", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { POST: settingsPost } = await import("@/src/app/api/extension/settings/handler");
+    const { POST: translatePost } = await import("@/src/app/api/translate/handler");
+    const { POST: maskReviewPost } = await import("@/src/app/api/mask-review/route");
+
+    const token = getOrCreatePairingToken();
+
+    // 1. Unknown properties in textStyle must be stripped by allowlist
+    const styleRes = await settingsPost(
+      new NextRequest("http://127.0.0.1:3000/api/extension/settings", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          origin: "http://127.0.0.1:3000",
+          "content-type": "application/json",
+          "x-superk-pairing-token": token,
+        },
+        body: JSON.stringify({
+          textStyle: {
+            fontFamily: "Kanit, sans-serif",
+            fontSizeMultiplier: 1.2,
+            evilProp: "should-be-dropped",
+          },
+        }),
+      }),
+    );
+    expect(styleRes.status).toBe(200);
+    const styleJson = (await styleRes.json()) as { settings: { textStyle: Record<string, unknown> } };
+    expect(styleJson.settings.textStyle.fontFamily).toBe("Kanit, sans-serif");
+    expect(styleJson.settings.textStyle).not.toHaveProperty("evilProp");
+
+    // 2. Invalid ocrServiceUrl must be rejected with 400
+    const badUrlRes = await settingsPost(
+      new NextRequest("http://127.0.0.1:3000/api/extension/settings", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          origin: "http://127.0.0.1:3000",
+          "content-type": "application/json",
+          "x-superk-pairing-token": token,
+        },
+        body: JSON.stringify({ ocrServiceUrl: "file:///etc/passwd" }),
+      }),
+    );
+    expect(badUrlRes.status).toBe(400);
+
+    // 3. SVG MIME types must be rejected with 415 on /api/translate and /api/mask-review
+    const svgTranslate = await translatePost(
+      new Request("http://127.0.0.1:3000/api/translate", {
+        method: "POST",
+        headers: { host: "127.0.0.1:3000", "content-type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg==",
+          mimeType: "image/svg+xml",
+        }),
+      }),
+    );
+    expect(svgTranslate.status).toBe(415);
+
+    const svgMaskReview = await maskReviewPost(
+      new Request("http://127.0.0.1:3000/api/mask-review", {
+        method: "POST",
+        headers: { host: "127.0.0.1:3000", "content-type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg==",
+          mimeType: "image/svg+xml",
+        }),
+      }),
+    );
+    expect(svgMaskReview.status).toBe(415);
+
+    // 4. Dockerfile must switch to non-root USER node
+    const dockerfile = readFileSync("Dockerfile", "utf8");
+    expect(dockerfile).toMatch(/^USER\s+node$/m);
+  });
 });

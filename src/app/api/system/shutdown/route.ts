@@ -19,9 +19,19 @@ function rejectIfNotLoopback(req: NextRequest): NextResponse | null {
   );
 }
 
+export const SHUTDOWN_CONFIRM_HEADER = "x-superk-shutdown";
+export const SHUTDOWN_CONFIRM_VALUE = "1";
+
 export async function POST(req: NextRequest) {
   const denied = rejectIfNotLoopback(req);
   if (denied) return denied;
+
+  if (req.headers.get(SHUTDOWN_CONFIRM_HEADER)?.trim() !== SHUTDOWN_CONFIRM_VALUE) {
+    return NextResponse.json(
+      { error: "Forbidden: Missing shutdown confirmation header" },
+      { status: 403, headers: { "cache-control": "no-store" } },
+    );
+  }
 
   // If not in testing environment, initiate graceful teardown after sending response
   if (process.env.NODE_ENV !== "test") {

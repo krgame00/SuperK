@@ -15,7 +15,12 @@ test("production shutdown uses the launcher's project root even when standalone 
   vi.stubEnv("SUPERK_PROJECT_ROOT", "C:\\SuperK Test");
   vi.spyOn(fs, "existsSync").mockReturnValue(true);
   const response = await POST(new NextRequest("http://127.0.0.1:3000/api/system/shutdown", {
-    method: "POST", headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" },
+    method: "POST",
+    headers: {
+      host: "127.0.0.1:3000",
+      origin: "http://127.0.0.1:3000",
+      "x-superk-shutdown": "1",
+    },
   }));
   expect(response.status).toBe(200);
   await vi.advanceTimersByTimeAsync(500);

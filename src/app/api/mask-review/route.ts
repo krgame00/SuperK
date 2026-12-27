@@ -16,6 +16,7 @@ import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { ALLOWED_RASTER_IMAGE_MIME_TYPES } from "@/lib/server/translationPromptAndValidation";
 import { getSyncedExtensionSettings } from "@/src/app/api/extension/settings/handler";
 import type {
   AiMaskVerdict,
@@ -240,10 +241,14 @@ export async function POST(req: Request): Promise<Response> {
     const resolvedModelPref =
       parsedPref.engine === "gemini" ? parsedPref.model : "auto";
 
-    const mimeType =
-      typeof payloadReq.mimeType === "string" && payloadReq.mimeType.startsWith("image/")
-        ? payloadReq.mimeType
-        : "image/png";
+    const rawMimeType = payloadReq.mimeType?.trim().toLowerCase();
+    if (rawMimeType !== undefined && !ALLOWED_RASTER_IMAGE_MIME_TYPES.has(rawMimeType)) {
+      return NextResponse.json(
+        { error: "Unsupported image MIME type", code: "INVALID_REQUEST" },
+        { status: 415 },
+      );
+    }
+    const mimeType = rawMimeType || "image/png";
 
     const effectiveApiKey =
       payloadReq.apiKey && payloadReq.apiKey.trim().length > 0
