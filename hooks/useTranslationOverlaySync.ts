@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
@@ -14,7 +15,7 @@ import { undoManager } from "@/lib/undoManager";
 import { manualSourceSizing } from "@/lib/sourceTextSize";
 import { restoreSizing, snapshotSizing, type SizeSnapshot } from "@/lib/savedTextSizing";
 import { onWorkspaceEvent } from "@/lib/state/workspaceEventBus";
-import { setWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
+import { setWorkspaceSetting, useWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 import {
   reviewApiKeyProvider,
   type TranslationTextStyle,
@@ -74,12 +75,58 @@ export function useTranslationOverlaySync({
   markPageDirty,
   getPageTargetLanguage,
 }: UseTranslationOverlaySyncOptions) {
+  const [autoFitBubbleContour] = useWorkspaceSetting("autoFitContour");
+  const prevAutoFitContourRef = useRef(autoFitBubbleContour);
+
   useEffect(() => {
     textStyleRef.current = textStyle;
     activeBubbles.forEach((b) => {
       if (typeof b.render === "function") b.render();
     });
   }, [textStyle, activeBubbles, textStyleRef]);
+
+  useEffect(() => {
+    if (prevAutoFitContourRef.current === autoFitBubbleContour) return;
+    prevAutoFitContourRef.current = autoFitBubbleContour;
+    for (const [pageUrl, bubbles] of bubbleCacheRef.current.entries()) {
+      for (const bubble of bubbles) {
+        if (!bubble.deleted) {
+          delete bubble.layoutSnapshot;
+        }
+      }
+      markPageDirty(pageUrl);
+    }
+    const currentKey = activePageRef.current || pagesRef.current[currentPage];
+    if (!currentKey || suppressedOverlayPagesRef.current.has(currentKey)) return;
+    const cached = bubbleCacheRef.current.get(currentKey);
+    if (cached && cached.length > 0) {
+      const pageIndex = pagesRef.current.indexOf(currentKey);
+      void applyTranslationOverlay({
+        bubbles: cached,
+        viewMode,
+        currentPage: pageIndex >= 0 ? pageIndex : currentPage,
+        setTranslationResult,
+        textStyleRef,
+        pageKeyOverride: currentKey,
+        onBubblesMutated: () => markPageDirty(currentKey),
+        targetLanguage: getPageTargetLanguage(currentKey) || targetLangRef.current || "th",
+        reviewApiKeyProvider,
+      });
+    }
+  }, [
+    activePageRef,
+    autoFitBubbleContour,
+    bubbleCacheRef,
+    currentPage,
+    getPageTargetLanguage,
+    markPageDirty,
+    pagesRef,
+    setTranslationResult,
+    suppressedOverlayPagesRef,
+    targetLangRef,
+    textStyleRef,
+    viewMode,
+  ]);
 
   const setTextStyle = useCallback(
     (

@@ -5,6 +5,7 @@
 
 import type { OverlayAdjustment, TranslatedBubble } from "./overlayTypes";
 import { cloneTextStyleProfile } from "../colorMatching/resolveTextStyle";
+import { scopedStorageKey } from "../storage/activeProjectScope";
 
 export const bubbleKeyOf = (bubble: TranslatedBubble): string => {
   if (bubble.id !== undefined && bubble.id !== null) {
@@ -29,17 +30,26 @@ export const bubbleKeyOf = (bubble: TranslatedBubble): string => {
 
 const ADJ_KEY = "superk:overlay-adjustments";
 
+export function getOverlayAdjustmentsStorageKey(projectId?: string): string {
+  return scopedStorageKey(ADJ_KEY, projectId);
+}
+
+let cachedOverlayAdjKey: string | null = null;
 let cachedOverlayAdjRaw: string | null = null;
 let cachedOverlayAdjMap: Record<string, Record<string, OverlayAdjustment>> | null = null;
 
-export const readOverlayAdjustments = (): Record<string, Record<string, OverlayAdjustment>> => {
+export const readOverlayAdjustments = (
+  projectId?: string,
+): Record<string, Record<string, OverlayAdjustment>> => {
   if (typeof window === "undefined" || !window.localStorage) return {};
   try {
-    const raw = localStorage.getItem(ADJ_KEY) || "{}";
-    if (raw === cachedOverlayAdjRaw && cachedOverlayAdjMap) {
+    const key = getOverlayAdjustmentsStorageKey(projectId);
+    const raw = localStorage.getItem(key) || "{}";
+    if (key === cachedOverlayAdjKey && raw === cachedOverlayAdjRaw && cachedOverlayAdjMap) {
       return cachedOverlayAdjMap;
     }
     const parsed = JSON.parse(raw);
+    cachedOverlayAdjKey = key;
     cachedOverlayAdjRaw = raw;
     cachedOverlayAdjMap = parsed;
     return parsed;
@@ -48,13 +58,18 @@ export const readOverlayAdjustments = (): Record<string, Record<string, OverlayA
   }
 };
 
-export const saveOverlayAdjustments = (adjustments: Record<string, Record<string, OverlayAdjustment>>): void => {
+export const saveOverlayAdjustments = (
+  adjustments: Record<string, Record<string, OverlayAdjustment>>,
+  projectId?: string,
+): void => {
   if (typeof window === "undefined" || !window.localStorage) return;
   try {
+    const key = getOverlayAdjustmentsStorageKey(projectId);
     const serialized = JSON.stringify(adjustments);
+    cachedOverlayAdjKey = key;
     cachedOverlayAdjRaw = serialized;
     cachedOverlayAdjMap = adjustments;
-    localStorage.setItem(ADJ_KEY, serialized);
+    localStorage.setItem(key, serialized);
   } catch {}
 };
 
@@ -73,16 +88,23 @@ export const compactOverlayPageKey = (pageKey: string): string => {
   return `page-${(hash >>> 0).toString(36)}-${pageKey.length}`;
 };
 
-export const readPageOverlayAdjustments = (pageKey: string): Record<string, OverlayAdjustment> => {
-  const all = readOverlayAdjustments();
+export const readPageOverlayAdjustments = (
+  pageKey: string,
+  projectId?: string,
+): Record<string, OverlayAdjustment> => {
+  const all = readOverlayAdjustments(projectId);
   return all[compactOverlayPageKey(pageKey)] ?? all[pageKey] ?? {};
 };
 
-export const syncPageOverlayAdjustments = (pageKey: string, bubbles: TranslatedBubble[]): void => {
+export const syncPageOverlayAdjustments = (
+  pageKey: string,
+  bubbles: TranslatedBubble[],
+  projectId?: string,
+): void => {
   if (typeof window === "undefined" || !window.localStorage) return;
   try {
     const storagePageKey = compactOverlayPageKey(pageKey);
-    const all = { ...readOverlayAdjustments() };
+    const all = { ...readOverlayAdjustments(projectId) };
     const nextPageAdj: Record<string, OverlayAdjustment> = {};
     for (const b of bubbles) {
       if (!b || b.deleted || !b.layoutAdjustment) continue;
@@ -100,27 +122,31 @@ export const syncPageOverlayAdjustments = (pageKey: string, bubbles: TranslatedB
     if (storagePageKey !== pageKey && all[pageKey]) {
       delete all[pageKey];
     }
-    saveOverlayAdjustments(all);
+    saveOverlayAdjustments(all, projectId);
   } catch {}
 };
 
-export const clearPageAdjustments = (pageIndex: number): void => {
+export const clearPageAdjustments = (pageIndex: number, projectId?: string): void => {
   if (typeof window === "undefined" || !window.localStorage) return;
   try {
-    const all = { ...readOverlayAdjustments() };
+    const all = { ...readOverlayAdjustments(projectId) };
     const pageKey = `page-${pageIndex}`;
     if (all[pageKey]) {
       delete all[pageKey];
-      saveOverlayAdjustments(all);
+      saveOverlayAdjustments(all, projectId);
     }
   } catch {}
 };
 
-export const clearAllAdjustments = (): void => {
-  cachedOverlayAdjRaw = null;
-  cachedOverlayAdjMap = null;
+export const clearAllAdjustments = (projectId?: string): void => {
+  const key = getOverlayAdjustmentsStorageKey(projectId);
+  if (cachedOverlayAdjKey === key) {
+    cachedOverlayAdjKey = null;
+    cachedOverlayAdjRaw = null;
+    cachedOverlayAdjMap = null;
+  }
   if (typeof window === "undefined" || !window.localStorage) return;
   try {
-    localStorage.removeItem(ADJ_KEY);
+    localStorage.removeItem(key);
   } catch {}
 };

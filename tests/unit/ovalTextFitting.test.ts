@@ -265,4 +265,79 @@ describe("fitTextForBubble", () => {
     );
     expect(contourNoHyphen.lines.some((line) => line.endsWith("-"))).toBe(false);
   });
+
+  it("ignores scanlineRatios contour fitting when superk:auto-fit-contour is disabled", () => {
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const store = new Map<string, string>();
+    const memoryStorage: Storage = {
+      get length() {
+        return store.size;
+      },
+      clear: () => store.clear(),
+      getItem: (key: string) => store.get(key) ?? null,
+      key: (idx: number) => Array.from(store.keys())[idx] ?? null,
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      setItem: (key: string, value: string) => {
+        store.set(key, String(value));
+      },
+    };
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: memoryStorage,
+    });
+    try {
+      const scanlines = [0.25, 0.25, 0.25, 0.25, 0.25];
+      // With contour enabled, narrow 0.25 scanlines force a smaller font or fail to fit
+      memoryStorage.setItem("superk:auto-fit-contour", "1");
+      const contourEnabledFit = fitTextForBubble(
+        "สวัสดีครับผม",
+        160,
+        120,
+        "sans-serif",
+        true,
+        1,
+        12,
+        "th",
+        false,
+        scanlines,
+      );
+
+      // With contour disabled, fitTextForBubble ignores scanlineRatios and matches standard oval fitting
+      memoryStorage.setItem("superk:auto-fit-contour", "0");
+      const contourDisabledFit = fitTextForBubble(
+        "สวัสดีครับผม",
+        160,
+        120,
+        "sans-serif",
+        true,
+        1,
+        12,
+        "th",
+        false,
+        scanlines,
+      );
+      const standardOvalFit = fitTextForBubble(
+        "สวัสดีครับผม",
+        160,
+        120,
+        "sans-serif",
+        true,
+        1,
+        12,
+        "th",
+        false,
+      );
+
+      expect(contourDisabledFit).toEqual(standardOvalFit);
+      expect(contourDisabledFit.fontSize).toBeGreaterThanOrEqual(contourEnabledFit.fontSize);
+    } finally {
+      if (prevStorage) {
+        Object.defineProperty(globalThis, "localStorage", prevStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, "localStorage");
+      }
+    }
+  });
 });

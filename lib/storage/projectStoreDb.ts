@@ -54,6 +54,7 @@ export interface StoredSourceAsset {
 
 export interface SessionData {
   id: string;
+  projectId?: string;
   schemaVersion?: number;
   pages: {
     id?: string;

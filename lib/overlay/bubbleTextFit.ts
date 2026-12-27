@@ -22,6 +22,7 @@ import {
   segmentTextIntoWords,
 } from "../typeset/textLayoutCore";
 import { balanceWrappedLines, stripManualLineBreaks } from "./smartLineBalance";
+import { resolveEffectiveScanlineRatios } from "../state/contourFitSetting";
 
 export { getSharedMeasureCtx, stripManualLineBreaks };
 
@@ -48,6 +49,7 @@ export const wrapTextForBubble = (
   const structuredList = isStructuredMangaList(text);
   const effectiveText = structuredList ? formatStructuredMangaText(text) : text;
   const effectiveIsOval = isOval && !structuredList;
+  const effectiveScanlineRatios = resolveEffectiveScanlineRatios(scanlineRatios);
 
   let measureFn: (str: string) => number;
   const tempCtx = getSharedMeasureCtx();
@@ -131,7 +133,7 @@ export const wrapTextForBubble = (
       maxWidth: maxW,
       fontSizePx: fs,
       isOval: effectiveIsOval,
-      scanlineRatios,
+      scanlineRatios: effectiveScanlineRatios,
       scanlineMargin: 1.0,
       ovalMargin: OVAL_CHORD_MARGIN_RATIO,
       scanlineFallback: 0.85,
@@ -249,7 +251,7 @@ export function layoutBubbleAtFixedFont(
     availableHeightPx,
     isOval,
     enableHyphenation,
-    scanlineRatios,
+    scanlineRatios: resolveEffectiveScanlineRatios(scanlineRatios),
     measureText: measureContext
       ? (value) => measureContext.measureText(value).width
       : (value) => value.length * (fontSizePx * 0.6),
@@ -269,6 +271,7 @@ export function fitTextForBubble(
   scanlineRatios?: number[],
 ): BubbleTextFit {
   const effectiveIsOval = isOval && !isStructuredMangaList(text);
+  const effectiveScanlineRatios = resolveEffectiveScanlineRatios(scanlineRatios);
   const safeW = width * BUBBLE_SAFE_PADDING_RATIO;
   const safeH = height * BUBBLE_SAFE_PADDING_RATIO;
   const maxFs = Math.max(minFontSize, Math.round(Math.min(height * 0.55, width * 0.55, 96) * fontSizeMultiplier));
@@ -276,7 +279,7 @@ export function fitTextForBubble(
   const tempCtx = getSharedMeasureCtx();
 
   // If authentic contour scanlineRatios are provided, delegate to BubbleTypesetEngine
-  if (effectiveIsOval && Array.isArray(scanlineRatios) && scanlineRatios.length > 0) {
+  if (effectiveIsOval && Array.isArray(effectiveScanlineRatios) && effectiveScanlineRatios.length > 0) {
     const measureFn = tempCtx
       ? (str: string, fs: number, fam: string) => {
           tempCtx.font = `bold ${fs}px ${fam}`;
@@ -286,7 +289,7 @@ export function fitTextForBubble(
     const contourRes = fitTextToBubbleContour(
       measureFn,
       text,
-      { x: 0, y: 0, width: safeW, height: safeH, scanlineRatios },
+      { x: 0, y: 0, width: safeW, height: safeH, scanlineRatios: effectiveScanlineRatios },
       fontFamily,
       minFontSize,
       maxFs,
@@ -314,14 +317,14 @@ export function fitTextForBubble(
 
   let bestFit: BubbleTextFit = {
     fontSize: minFontSize,
-    lines: wrapTextForBubble(text, safeW, safeH, minFontSize, fontFamily, effectiveIsOval, locale, scanlineRatios, enableHyphenation),
+    lines: wrapTextForBubble(text, safeW, safeH, minFontSize, fontFamily, effectiveIsOval, locale, effectiveScanlineRatios, enableHyphenation),
     lineHeight: minFontSize * BUBBLE_LINE_HEIGHT_RATIO,
     fits: false,
   };
 
   for (let fs = maxFs; fs >= minFontSize; fs--) {
     const lineH = fs * BUBBLE_LINE_HEIGHT_RATIO;
-    const lines = wrapTextForBubble(text, safeW, safeH, fs, fontFamily, effectiveIsOval, locale, scanlineRatios, enableHyphenation);
+    const lines = wrapTextForBubble(text, safeW, safeH, fs, fontFamily, effectiveIsOval, locale, effectiveScanlineRatios, enableHyphenation);
     const totalH = lines.length * lineH;
 
     let maxWidthOk = true;

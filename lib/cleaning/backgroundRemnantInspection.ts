@@ -23,6 +23,7 @@
  */
 
 import { LRUMap } from "../lruMap";
+import { clampNonEmptyRect } from "../geometry/rectClamp";
 import type { PixelRect } from "./types";
 import {
   revisionKeyOf,
@@ -126,19 +127,10 @@ export function lumaPlaneFromRgba(rgba: Uint8Array | Uint8ClampedArray, width: n
   return { width, height, data };
 }
 
-function clampRect(rect: PixelRect, width: number, height: number): PixelRect | undefined {
-  const x0 = Math.max(0, Math.min(width, Math.round(rect.x)));
-  const y0 = Math.max(0, Math.min(height, Math.round(rect.y)));
-  const x1 = Math.max(x0, Math.min(width, Math.round(rect.x + rect.width)));
-  const y1 = Math.max(y0, Math.min(height, Math.round(rect.y + rect.height)));
-  if (x1 - x0 <= 0 || y1 - y0 <= 0) return undefined;
-  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
-}
-
 function boxToRect(box: number[], width: number, height: number): PixelRect | undefined {
   if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite)) return undefined;
   const [ymin, xmin, ymax, xmax] = box;
-  return clampRect({ x: (xmin / 1000) * width, y: (ymin / 1000) * height, width: ((xmax - xmin) / 1000) * width, height: ((ymax - ymin) / 1000) * height }, width, height);
+  return clampNonEmptyRect({ x: (xmin / 1000) * width, y: (ymin / 1000) * height, width: ((xmax - xmin) / 1000) * width, height: ((ymax - ymin) / 1000) * height }, width, height);
 }
 
 function rectOverlapArea(a: PixelRect, b: PixelRect): number {
@@ -183,7 +175,7 @@ interface AreaStats {
  */
 function analyzeArea(original: GrayscalePlane, clean: GrayscalePlane, area: PixelRect, inkThreshold: number): AreaStats {
   const pad = Math.max(4, Math.round(Math.max(area.width, area.height) * 0.25));
-  const extended = clampRect({ x: area.x - pad, y: area.y - pad, width: area.width + pad * 2, height: area.height + pad * 2 }, original.width, original.height) ?? area;
+  const extended = clampNonEmptyRect({ x: area.x - pad, y: area.y - pad, width: area.width + pad * 2, height: area.height + pad * 2 }, original.width, original.height) ?? area;
   const histogram = new Uint32Array(256);
   for (let y = extended.y; y < extended.y + extended.height; y += 1) {
     for (let x = extended.x; x < extended.x + extended.width; x += 1) {
@@ -341,7 +333,7 @@ function runDetection(
 
   const regionRects: PixelRect[] = [];
   for (const region of removalRegions) {
-    const rect = clampRect(region.rect, width, height);
+    const rect = clampNonEmptyRect(region.rect, width, height);
     if (rect) regionRects.push(rect);
   }
 
@@ -374,7 +366,7 @@ function runDetection(
 
   const collectEvidence = (rect: PixelRect): RemnantCandidate["evidence"] => ({
     removalRegionIds: removalRegions.filter(r => {
-      const rr = clampRect(r.rect, width, height);
+      const rr = clampNonEmptyRect(r.rect, width, height);
       return rr && rectOverlapArea(rr, rect) > 0;
     }).map(r => r.id),
     textEvidenceIds: textEvidence.filter(t => {
@@ -390,7 +382,7 @@ function runDetection(
   // Pass 1: existing removal bounds are observation evidence. Preserving pixels
   // authorizes keeping them; it does not confirm that source ink is artwork.
   for (const region of removalRegions) {
-    const area = clampRect(region.rect, width, height);
+    const area = clampNonEmptyRect(region.rect, width, height);
     if (!area) continue;
     inspectedAreas += 1;
     const preserved = region.status === "preserved" || region.textRole === "protected";

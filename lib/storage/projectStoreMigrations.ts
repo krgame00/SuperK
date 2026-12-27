@@ -5,6 +5,7 @@ import type { PageExportSource } from "../export/pageSource";
 import type { TranslatedBubble } from "../translationOverlay";
 import type { PageTargetIdentity } from "../translation/pageEligibility";
 import type { SessionData, StoredCleaningResult } from "./projectStoreDb";
+import { sanitizeProjectId } from "./activeProjectScope";
 
 export const CURRENT_SESSION_SCHEMA_VERSION = 1;
 export const CURRENT_BUNDLE_SCHEMA_VERSION = 1;
@@ -19,6 +20,7 @@ export interface PortableCleaningResultEntry {
 
 export interface PortableProjectBundle {
   format: "superk-project-v1";
+  projectId?: string;
   schemaVersion?: number;
   exportedAt: number;
   currentPage: number;
@@ -56,9 +58,15 @@ export function migrateSessionData(raw: SessionData): SessionData {
   const rawCurrent = typeof raw.currentPage === "number" && Number.isFinite(raw.currentPage) ? raw.currentPage : 0;
   const clampedCurrent = pages.length > 0 ? Math.min(Math.max(0, Math.trunc(rawCurrent)), pages.length - 1) : 0;
 
+  const projectId =
+    typeof raw.projectId === "string" && raw.projectId.trim()
+      ? sanitizeProjectId(raw.projectId)
+      : undefined;
+
   // v0 -> v1: ensure optional array fields are well-formed and stamp v1 in memory
   const migrated: SessionData = {
     ...raw,
+    ...(projectId ? { projectId } : {}),
     schemaVersion: Math.max(version, CURRENT_SESSION_SCHEMA_VERSION),
     pages,
     currentPage: clampedCurrent,
@@ -109,8 +117,14 @@ export function migratePortableBundle(raw: unknown): PortableProjectBundle {
       : 0;
   const clampedCurrent = Math.min(Math.max(0, Math.trunc(rawCurrent)), parsed.pages.length - 1);
 
+  const projectId =
+    typeof parsed.projectId === "string" && parsed.projectId.trim()
+      ? sanitizeProjectId(parsed.projectId)
+      : undefined;
+
   return {
     format: "superk-project-v1",
+    ...(projectId ? { projectId } : {}),
     schemaVersion: CURRENT_BUNDLE_SCHEMA_VERSION,
     exportedAt:
       typeof parsed.exportedAt === "number" && Number.isFinite(parsed.exportedAt)

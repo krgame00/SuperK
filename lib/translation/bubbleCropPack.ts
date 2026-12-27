@@ -16,6 +16,8 @@
  * versus adaptive slicing's up-to-6 full-prompt calls.
  */
 
+import { clampMinOneRect } from "../geometry/rectClamp";
+
 export interface PixelRectLike {
   x: number;
   y: number;
@@ -43,17 +45,9 @@ const MIN_REGION_PX = 10;
 /** Two padded rects closer than this (px) are merged into one crop. */
 const MERGE_GAP_PX = 10;
 
-function clampRect(rect: PixelRectLike, pageWidth: number, pageHeight: number): PixelRectLike {
-  const x = Math.max(0, Math.min(rect.x, pageWidth - 1));
-  const y = Math.max(0, Math.min(rect.y, pageHeight - 1));
-  const width = Math.max(1, Math.min(rect.width, pageWidth - x));
-  const height = Math.max(1, Math.min(rect.height, pageHeight - y));
-  return { x, y, width, height };
-}
-
 function padRect(rect: PixelRectLike, pageWidth: number, pageHeight: number): PixelRectLike {
   const pad = Math.max(10, Math.round(0.18 * Math.max(rect.width, rect.height)));
-  return clampRect(
+  return clampMinOneRect(
     {
       x: rect.x - pad,
       y: rect.y - pad,

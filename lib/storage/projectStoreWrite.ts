@@ -19,6 +19,7 @@ import {
   type StoredSourceAsset,
 } from "./projectStoreDb";
 import { CURRENT_SESSION_SCHEMA_VERSION } from "./projectStoreMigrations";
+import { getActiveProjectId } from "./activeProjectScope";
 
 export const saveProjectSession = async (
   data: {
@@ -193,6 +194,7 @@ export const saveProjectSession = async (
     }
     const sessionData: SessionData = {
       id: "latest_session",
+      projectId: getActiveProjectId(),
       schemaVersion: CURRENT_SESSION_SCHEMA_VERSION,
       pages: storedPages,
       currentPage: data.currentPage,

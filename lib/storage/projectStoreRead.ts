@@ -16,6 +16,7 @@ import {
   type StoredSourceAsset,
 } from "./projectStoreDb";
 import { migrateSessionData } from "./projectStoreMigrations";
+import { setActiveProjectId } from "./activeProjectScope";
 
 export interface ProjectSessionPage {
   id?: string;
@@ -32,6 +33,7 @@ export interface ProjectSessionPage {
 }
 
 export interface LoadedProjectSession {
+  projectId?: string;
   pages: ProjectSessionPage[];
   currentPage: number;
   bubbleCache: Map<string, TranslatedBubble[]>;
@@ -223,7 +225,12 @@ export const loadProjectSession = async (
       }
     }
 
+    if (data.projectId) {
+      setActiveProjectId(data.projectId);
+    }
+
     return {
+      ...(data.projectId ? { projectId: data.projectId } : {}),
       pages: processedPages,
       currentPage: data.currentPage || 0,
       bubbleCache,

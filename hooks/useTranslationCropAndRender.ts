@@ -21,6 +21,7 @@ import {
 } from "@/lib/translation/runtimeHelpers";
 import { readBlobAsDataUrl } from "@/lib/translation/imageCompression";
 import { reviewApiKeyProvider, type TranslationTextStyle } from "@/hooks/useTranslationPreferences";
+import { isAutoFitBubbleContourEnabled } from "@/lib/state/contourFitSetting";
 import type { ModelPreference } from "@/lib/translation/modelPreference";
 import type { GlossaryEntry } from "@/lib/translation/glossary";
 import type { PronounRelation } from "@/lib/translation/pronounMatrix";
@@ -103,7 +104,7 @@ export function useTranslationCropAndRender({
     if (!ownsPage()) return false;
     await prepareNewSourceSizing(bubbles, original, textStyleRef.current.fontFamily || 'Itim, sans-serif');
     // Best-effort contour scanline ratio extraction when original image dimensions are available
-    if (original.naturalWidth > 0 && original.naturalHeight > 0 && bubbles.length > 0) {
+    if (isAutoFitBubbleContourEnabled() && original.naturalWidth > 0 && original.naturalHeight > 0 && bubbles.length > 0) {
       try {
         const iw = original.naturalWidth;
         const ih = original.naturalHeight;

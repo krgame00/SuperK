@@ -40,6 +40,11 @@ import {
   type LoadedProjectSession,
   type ProjectSessionPage,
 } from "./storage/projectStoreRead";
+import {
+  createNewProjectId,
+  getActiveProjectId,
+  setActiveProjectId,
+} from "./storage/activeProjectScope";
 
 export {
   appendPageToProjectSession,
@@ -200,6 +205,7 @@ export const exportPortableProjectBundle = async (
 
   return {
     format: "superk-project-v1",
+    projectId: session.projectId ?? getActiveProjectId(),
     schemaVersion: CURRENT_BUNDLE_SCHEMA_VERSION,
     exportedAt: Date.now(),
     currentPage: session.currentPage,
@@ -216,6 +222,7 @@ export const importPortableProjectBundle = async (
   rawJson: string,
 ): Promise<LoadedProjectSession | null> => {
   const bundle = migratePortableBundle(JSON.parse(rawJson));
+  setActiveProjectId(bundle.projectId || createNewProjectId());
 
   if (Array.isArray(bundle.pronounMatrix) && typeof window !== "undefined") {
     try {

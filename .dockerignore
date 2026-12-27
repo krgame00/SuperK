@@ -24,3 +24,10 @@ tests
 
 # Local Python service (has its own Dockerfile + context)
 ocr-service
+
+# Desktop, E2E, and local tooling artifacts
+src-tauri
+e2e
+playwright-report
+.impeccable
+Microsoft

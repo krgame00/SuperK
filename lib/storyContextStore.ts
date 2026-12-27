@@ -1,3 +1,5 @@
+import { scopedStorageKey } from "./storage/activeProjectScope";
+
 export type StoryContextWindowSize = 0 | 1 | 2 | 3;
 
 export interface PageDialogueLine {
@@ -25,6 +27,9 @@ export interface BuildStoryContextPromptOptions {
 }
 
 export const STORY_CONTEXT_STORAGE_KEY = "superk:story-context";
+export function getStoryContextStorageKey(projectId?: string): string {
+  return scopedStorageKey(STORY_CONTEXT_STORAGE_KEY, projectId);
+}
 export const STORY_SUMMARY_MAX_CHARS = 600;
 export const DEFAULT_STORY_WINDOW_SIZE: StoryContextWindowSize = 2;
 export const DEFAULT_PROMPT_MAX_LINES = 24;
@@ -158,11 +163,11 @@ export function sanitizeStoryContextState(raw: unknown): StoryContextState {
   };
 }
 
-export function loadStoryContextState(): StoryContextState {
+export function loadStoryContextState(projectId?: string): StoryContextState {
   const storage = getSafeStorage();
   if (!storage) return createDefaultStoryContextState();
   try {
-    const raw = storage.getItem(STORY_CONTEXT_STORAGE_KEY);
+    const raw = storage.getItem(getStoryContextStorageKey(projectId));
     if (!raw) return createDefaultStoryContextState();
     return sanitizeStoryContextState(JSON.parse(raw));
   } catch {
@@ -172,12 +177,13 @@ export function loadStoryContextState(): StoryContextState {
 
 export function saveStoryContextState(
   state: StoryContextState,
+  projectId?: string,
 ): StoryContextState {
   const sanitized = sanitizeStoryContextState(state);
   const storage = getSafeStorage();
   if (storage) {
     try {
-      storage.setItem(STORY_CONTEXT_STORAGE_KEY, JSON.stringify(sanitized));
+      storage.setItem(getStoryContextStorageKey(projectId), JSON.stringify(sanitized));
     } catch {
       // Ignore storage quota or private-mode errors gracefully.
     }
@@ -185,11 +191,11 @@ export function saveStoryContextState(
   return sanitized;
 }
 
-export function clearStoryContextStorage(): void {
+export function clearStoryContextStorage(projectId?: string): void {
   const storage = getSafeStorage();
   if (!storage) return;
   try {
-    storage.removeItem(STORY_CONTEXT_STORAGE_KEY);
+    storage.removeItem(getStoryContextStorageKey(projectId));
   } catch {
     // Ignore storage removal errors.
   }
@@ -197,8 +203,9 @@ export function clearStoryContextStorage(): void {
 
 export function updateStoryContextSettings(
   patch: Partial<Pick<StoryContextState, "enabled" | "storySummary" | "windowSize">>,
+  projectId?: string,
 ): StoryContextState {
-  const current = loadStoryContextState();
+  const current = loadStoryContextState(projectId);
   return saveStoryContextState({
     ...current,
     ...patch,
@@ -210,7 +217,7 @@ export function updateStoryContextSettings(
       patch.windowSize !== undefined
         ? clampWindowSize(patch.windowSize)
         : current.windowSize,
-  });
+  }, projectId);
 }
 
 export function upsertPageMemory(
@@ -243,10 +250,11 @@ export function upsertPageMemory(
 
 export function upsertStoredPageMemory(
   entry: Omit<PageDialogueMemory, "updatedAt"> & { updatedAt?: number },
+  projectId?: string,
 ): StoryContextState {
-  const current = loadStoryContextState();
+  const current = loadStoryContextState(projectId);
   const next = upsertPageMemory(current, entry);
-  return saveStoryContextState(next);
+  return saveStoryContextState(next, projectId);
 }
 
 export function removePageMemory(
@@ -448,6 +456,7 @@ export function syncPageMemoryFromBubbles(
   pageIndex: number,
   pageKey: string,
   bubbles: ReadonlyArray<BubbleDialogueSource>,
+  projectId?: string,
 ): StoryContextState | null {
   const normalizedKey = pageKey.trim();
   if (!normalizedKey || !Number.isInteger(pageIndex) || pageIndex < 0) {
@@ -458,15 +467,16 @@ export function syncPageMemoryFromBubbles(
     pageIndex,
     pageKey: normalizedKey,
     lines,
-  });
+  }, projectId);
 }
 
 export function composeTranslationContext(
   baseContext: string,
   currentPageIndex: number,
   options?: BuildStoryContextPromptOptions,
+  projectId?: string,
 ): string {
-  const state = loadStoryContextState();
+  const state = loadStoryContextState(projectId);
   if (!state.enabled) {
     return baseContext;
   }

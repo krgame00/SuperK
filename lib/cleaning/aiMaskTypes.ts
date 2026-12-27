@@ -1,4 +1,5 @@
 import type { PixelRect } from "./types";
+import { clampRectToBounds } from "../geometry/rectClamp";
 
 export type AiMaskVerdict = "good" | "under_masked" | "over_masked" | "adjusted";
 export type AiMaskViewMode = "diff" | "current" | "ai";
@@ -44,11 +45,7 @@ export function cloneImageData(source: ImageData): ImageData {
 }
 
 export function clampRect(rect: PixelRect, width: number, height: number): PixelRect {
-  const x = Math.max(0, Math.min(width, Math.round(rect.x)));
-  const y = Math.max(0, Math.min(height, Math.round(rect.y)));
-  const w = Math.max(0, Math.min(width - x, Math.round(rect.width)));
-  const h = Math.max(0, Math.min(height - y, Math.round(rect.height)));
-  return { x, y, width: w, height: h };
+  return clampRectToBounds(rect, width, height);
 }
 
 export function isMaskPixelActive(data: Uint8ClampedArray, index: number): boolean {

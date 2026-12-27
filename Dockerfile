@@ -2,8 +2,9 @@ FROM node:22-alpine
 
 WORKDIR /app
 
-# Disable Next.js telemetry
+# Disable Next.js telemetry and prevent .env* baking inside Docker images
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV SUPERK_SKIP_STANDALONE_ENV_COPY=1
 
 # Install dependencies
 COPY package*.json ./

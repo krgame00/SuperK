@@ -20,6 +20,10 @@ import {
 } from "@/lib/storyContextStore";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { deleteCleaningResultForPage } from "@/lib/projectStore";
+import {
+  createNewProjectId,
+  setActiveProjectId,
+} from "@/lib/storage/activeProjectScope";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import {
   fetchExtensionPairingToken,
@@ -348,6 +352,7 @@ export function useWorkspaceDocumentManager({
     workspaceResourceManager.clear();
     clearAllImageLayers();
     saveStoryContextState(clearStoryContextPages(loadStoryContextState()));
+    setActiveProjectId(createNewProjectId());
     setPages([]);
     setCurrentPage(0);
     sessionBridgeRef.current?.clearSavedSession?.();

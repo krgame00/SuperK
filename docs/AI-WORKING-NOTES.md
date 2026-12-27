@@ -1,5 +1,47 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Post-Audit Cleanup & Section 8 Structural Improvements (`react-rnd` Removal, `autoFitBubbleContour` Wiring, Shared `rectClamp`, `projectId`-Scoped Stores, Real-Hooks Persistence Test, CI/Docker Hardening) — 2026-12-27
+
+### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-model-the-domain`, `principle-laziness-protocol`, `principle-prove-it-works`)
+
+1) Changes Implemented:
+   - **Removed unused `react-rnd` dependency**: Ran `npm uninstall react-rnd` (removed 5 packages from `package.json`, `package-lock.json`, and `node_modules/`; `0` remaining references).
+   - **Wired `autoFitBubbleContour` (`superk:auto-fit-contour`) end-to-end**:
+     - Added `lib/state/contourFitSetting.ts` (`isAutoFitBubbleContourEnabled()`, `resolveEffectiveScanlineRatios()`).
+     - `lib/overlay/bubbleTextFit.ts`: Applied `resolveEffectiveScanlineRatios(scanlineRatios)` inside `wrapTextForBubble()`, `layoutBubbleAtFixedFont()`, and `fitTextForBubble()`.
+     - `hooks/useTranslationCropAndRender.ts`: Guarded contour profile / `detectBubbleProfiles()` extraction in `sizeNewTranslatedBubbles()` with `isAutoFitBubbleContourEnabled()`.
+     - `hooks/useTranslationOverlaySync.ts`: Subscribed to `useWorkspaceSetting("autoFitContour")`; on toggle change clears `layoutSnapshot`, calls `markPageDirty()`, and re-applies overlay on the active page (kept `hooks/useTranslation.ts` unchanged at 594 lines).
+   - **Unified `clampRect` shared geometry helper (Section 8 bullet 1)**:
+     - Added `lib/geometry/rectClamp.ts` (`clampRectToBounds`, `clampNonEmptyRect`, `clampMinOneRect`).
+     - Replaced duplicate helpers in `lib/cleaning/aiMaskTypes.ts`, `lib/cleaning/backgroundRemnantInspection.ts`, and `lib/translation/bubbleCropPack.ts`.
+   - **Project-scoped storage keys for multi-book isolation (Section 8 bullet 2)**:
+     - Added `lib/storage/activeProjectScope.ts` (`getActiveProjectId`, `setActiveProjectId`, `createNewProjectId`, `sanitizeProjectId`, `scopedStorageKey`, `scopedIndexedDbRecordId`; `"default"` scope preserves legacy unsuffixed keys).
+     - Scoped `lib/storyContextStore.ts`, `lib/overlay/overlayAdjustmentStore.ts` (including cache key invalidation), and `lib/editing/imageLayerStore.ts` (including `memoryCacheKey` invalidation and IndexedDB record ID scoping).
+     - Propagated `projectId` across `lib/storage/projectStoreDb.ts`, `lib/storage/projectStoreMigrations.ts`, `lib/storage/projectStoreWrite.ts`, `lib/storage/projectStoreRead.ts`, `lib/projectStore.ts` (no new runtime exports added), and rotated to a fresh `projectId` inside `handleClearAllPages()` (`hooks/useWorkspaceDocumentManager.ts`) and legacy `.superk` imports without `projectId`.
+   - **CI & Docker hardening (Section 8 bullet 5)**:
+     - `.dockerignore`: Excluded `src-tauri`, `e2e`, `playwright-report`, `.impeccable`, `Microsoft`.
+     - `Dockerfile`: Added `ENV SUPERK_SKIP_STANDALONE_ENV_COPY=1`.
+     - `.github/workflows/ci.yml`: Updated `backend` job to Python `3.12` and `pip install --require-hashes -r requirements.lock`; added `desktop` (`windows-latest` `cargo test --manifest-path src-tauri/Cargo.toml`) and `docker` (`docker build -t superk-ci:check .`) jobs.
+
+2) Tests Added / Updated:
+   - Added `tests/unit/rectClamp.test.ts` (3 tests for all three clamp variants).
+   - Extended `tests/unit/ovalTextFitting.test.ts` (verifies `superk:auto-fit-contour = "0"` ignores `scanlineRatios` and matches standard oval fitting).
+   - Added `tests/workspace/workspaceRealHooksPersistence.integration.test.tsx` (3 tests using real `useTranslationSessionPersistence`, `useTranslationOverlaySync`, `projectStore`, `storyContextStore`, `overlayAdjustmentStore`, `imageLayerStore`, and `fake-indexeddb/auto` covering duplicate metadata + `projectId` round-trip, multi-book isolation + legacy `.superk` import rotation, and `autoFitContour` toggle invalidation).
+
+3) Verification Evidence:
+   - Reference & hygiene scans: `REACT_RND_REFS=0`, `DOUBLE_CASTS=0`.
+   - Targeted suites (12 files): **`206 passed (206)`** in 9.11s (exit `0`).
+   - `npm run typecheck`: exit `0` (after adding `overflow: false` to `layoutSnapshot` fixture in the new integration test).
+   - `npm run lint`: exit `0` (0 errors, 0 warnings; all 4 React 19 rules active).
+   - `node scripts/check-file-size.mjs`: `422 files checked (< 600 lines)` (exit `0`).
+   - `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src`: `Processed 376 files (5.4s) — No circular dependency found!` (exit `0`).
+   - `cargo test --manifest-path src-tauri\Cargo.toml`: **`5 passed; 0 failed; 0 ignored`** (exit `0`).
+   - Full Vitest (`--maxWorkers=4`, excluding 2 integration files): **`336 passed | 1 skipped (337), 2,714 passed | 3 skipped (2,717), 0 failed`** in 212.49s (exit `0`).
+   - `npx vitest run --root . tests/api/nextServer.integration.test.ts`: **`5 passed (5)`** in 3.76s (exit `0`).
+   - `npm run test:e2e`: **`10 passed (10)`** in 11.8s (exit `0`; `tsconfig.json` reverted via `git checkout -- tsconfig.json`).
+   - `npm run build`: Next.js 16.5.2 Turbopack succeeded (4.8s compile, 12.5s TS, `21/21` static pages, standalone synced, `proxyClientMaxBodySize: "85mb"`, exit `0`).
+   - Not executed locally: `docker build` and GitHub Actions cloud execution (`backend` hash-locked install, `desktop`, `docker` jobs).
+
 ## AI-CODE-AUDIT `F-14` Complete (Live/Export Parity, Shared Typesetting Core, Remove Dead `TextLayerCanvas` & `ViewportCanvasEngine`) — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-laziness-protocol`, `principle-prove-it-works`)
