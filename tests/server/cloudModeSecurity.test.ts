@@ -10,7 +10,12 @@ import { POST as shutdownPost } from "@/src/app/api/system/shutdown/route";
 import { GET as backupGet, POST as backupPost, MAX_PROJECT_BACKUP_BODY_BYTES } from "@/src/app/api/system/project-backup/route";
 import { GET as logsGet, DELETE as logsDelete } from "@/src/app/api/system/logs/route";
 import { GET as storageGet } from "@/src/app/api/system/storage/route";
-import { GET as extensionSettingsGet } from "@/src/app/api/extension/settings/handler";
+import {
+  GET as extensionSettingsGet,
+  OPTIONS as extensionSettingsOptions,
+} from "@/src/app/api/extension/settings/handler";
+import { OPTIONS as extensionPublishBackOptions } from "@/src/app/api/extension/publish-back/handler";
+import { OPTIONS as extensionWorkspaceAppendOptions } from "@/src/app/api/extension/workspace/append/handler";
 import { GET as extensionPairGet } from "@/src/app/api/extension/pair/route";
 import { getOrCreatePairingToken } from "@/lib/server/pairing";
 import { GET as cleanGet } from "@/src/app/api/clean/[...path]/handler";
@@ -254,5 +259,193 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
     );
     expect(ipv6PairRes.status).toBe(200);
     expect((await ipv6PairRes.json()).pairingToken).toBe(token);
+  });
+
+  it("allows CORS OPTIONS preflight only for allowlisted extension routes and origins in cloud mode", async () => {
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "cloud");
+    vi.stubEnv("SUPERK_ALLOWED_HOSTS", "super-k-navy.vercel.app");
+    vi.stubEnv("SUPERK_ACCESS_PASSWORD", "my-personal-pass");
+    vi.stubEnv("SUPERK_ALLOWED_EXTENSION_IDS", "allowedextensionid");
+
+    const preflightCases: Array<[string, typeof extensionSettingsOptions]> = [
+      ["/api/extension/settings", extensionSettingsOptions],
+      ["/api/extension/settings/", extensionSettingsOptions],
+      ["/api/extension/publish-back", extensionPublishBackOptions],
+      ["/api/extension/workspace/append", extensionWorkspaceAppendOptions],
+    ];
+
+    for (const [pathname, optionsHandler] of preflightCases) {
+      const req = new NextRequest(`https://super-k-navy.vercel.app${pathname}`, {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+          "access-control-request-method": "POST",
+        },
+      });
+      const proxyRes = proxy(req);
+      expect(proxyRes.status).toBe(200);
+      expect(proxyRes.headers.get("x-middleware-next")).toBe("1");
+      expect(proxyRes.headers.get("www-authenticate")).toBeNull();
+
+      const routeRes = await optionsHandler(req);
+      expect(routeRes.status).toBe(204);
+      expect(routeRes.headers.get("access-control-allow-origin")).toBe(
+        "chrome-extension://allowedextensionid",
+      );
+      expect(routeRes.headers.get("vary")).toBe("Origin");
+      const allowedHeaders = routeRes.headers.get("access-control-allow-headers") ?? "";
+      expect(allowedHeaders).toContain("Authorization");
+      expect(allowedHeaders).toContain("x-superk-access-token");
+    }
+  });
+
+  it("blocks invalid preflights, non-OPTIONS extension calls, and unconfigured cloud mode", () => {
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "cloud");
+    vi.stubEnv("SUPERK_ALLOWED_HOSTS", "super-k-navy.vercel.app");
+    vi.stubEnv("SUPERK_ACCESS_PASSWORD", "my-personal-pass");
+    vi.stubEnv("SUPERK_ALLOWED_EXTENSION_IDS", "allowedextensionid");
+
+    const blockedRequests = [
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/settings", {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://unlistedextensionid",
+          "access-control-request-method": "GET",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/settings", {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "https://evil.example.com",
+          "access-control-request-method": "GET",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/settings", {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          "access-control-request-method": "GET",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/settings", {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/pair", {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+          "access-control-request-method": "GET",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/translate", {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+          "access-control-request-method": "POST",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/system/logs", {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+          "access-control-request-method": "GET",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/settings", {
+        method: "GET",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/publish-back", {
+        method: "POST",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+        },
+      }),
+      new NextRequest("https://super-k-navy.vercel.app/api/extension/workspace/append", {
+        method: "POST",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+        },
+      }),
+    ];
+
+    for (const req of blockedRequests) {
+      const res = proxy(req);
+      expect(res.status).toBe(401);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("www-authenticate")).toContain("Basic");
+    }
+
+    const tokenAuthReq = new NextRequest(
+      "https://super-k-navy.vercel.app/api/extension/settings",
+      {
+        method: "GET",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+          "x-superk-access-token": "my-personal-pass",
+        },
+      },
+    );
+    const tokenRes = proxy(tokenAuthReq);
+    expect(tokenRes.status).toBe(200);
+    expect(tokenRes.headers.get("x-middleware-next")).toBe("1");
+
+    vi.stubEnv("SUPERK_ACCESS_PASSWORD", "");
+    const unconfiguredPreflight = new NextRequest(
+      "https://super-k-navy.vercel.app/api/extension/settings",
+      {
+        method: "OPTIONS",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          origin: "chrome-extension://allowedextensionid",
+          "access-control-request-method": "GET",
+        },
+      },
+    );
+    const unconfiguredRes = proxy(unconfiguredPreflight);
+    expect(unconfiguredRes.status).toBe(503);
+    expect(unconfiguredRes.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("rejects user-supplied loopback x-superk-cleaner-url override in cloud mode", async () => {
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "cloud");
+    vi.stubEnv("SUPERK_ALLOWED_HOSTS", "super-k-navy.vercel.app");
+    vi.stubEnv("SUPERK_ACCESS_PASSWORD", "my-personal-pass");
+    vi.stubEnv("SUPERK_CLEANER_URL", "https://example--superk-ocr.modal.run");
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const req = new Request(
+      "https://super-k-navy.vercel.app/api/clean/v1/models/status",
+      {
+        method: "GET",
+        headers: {
+          host: "super-k-navy.vercel.app",
+          authorization: basicAuth("my-personal-pass"),
+          "x-superk-cleaner-url": "http://127.0.0.1:8765",
+        },
+      },
+    );
+    const res = await cleanGet(req, {
+      params: Promise.resolve({ path: ["v1", "models", "status"] }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("CLOUD_MODE_DISABLED");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

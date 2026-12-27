@@ -1,8 +1,32 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isExtensionOriginAllowed } from "@/lib/server/extensionOrigin";
 import {
   isAuthorizedCloudRequest,
   isCloudDeployMode,
 } from "@/lib/server/localRequest";
+
+const EXTENSION_PREFLIGHT_PATHS = new Set([
+  "/api/extension/settings",
+  "/api/extension/publish-back",
+  "/api/extension/workspace/append",
+]);
+
+function isAllowedExtensionPreflight(request: NextRequest): boolean {
+  if (request.method !== "OPTIONS") {
+    return false;
+  }
+  const pathname = request.nextUrl.pathname.replace(/\/+$/, "");
+  if (!EXTENSION_PREFLIGHT_PATHS.has(pathname)) {
+    return false;
+  }
+  const origin = request.headers.get("origin")?.trim() ?? "";
+  const requestedMethod =
+    request.headers.get("access-control-request-method")?.trim() ?? "";
+  if (!origin || !requestedMethod) {
+    return false;
+  }
+  return isExtensionOriginAllowed(origin);
+}
 
 export function proxy(request: NextRequest) {
   if (!isCloudDeployMode()) {
@@ -22,7 +46,7 @@ export function proxy(request: NextRequest) {
     );
   }
 
-  if (isAuthorizedCloudRequest(request)) {
+  if (isAllowedExtensionPreflight(request) || isAuthorizedCloudRequest(request)) {
     return NextResponse.next();
   }
 

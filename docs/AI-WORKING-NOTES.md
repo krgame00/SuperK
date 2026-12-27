@@ -1,5 +1,53 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Live Non-Mock Runtime Verification (`TC-24`, `TC-23`, `TC-25`, `TC-26` on `8e865c9`) — 2026-12-27
+
+### Status: VERIFIED WORKING (`TC-24`, `TC-23`, `TC-25`, `TC-26` local standalone Cloud Mode; external Vercel/Modal/Colab pending live URLs)
+
+1) **`TC-24` — `ocr-service/` Lint, Pytest & Live `:8765` Proxy Round-Trip (`VERIFIED WORKING`)**:
+   - `ocr-service/.venv/Scripts/ruff.exe check app scripts tests`: `All checks passed!` (exit `0`).
+   - `ocr-service/.venv/Scripts/python.exe -m pytest -q -m "not model"`: **`375 passed, 3 deselected, 1 warning`** in 32.30s (exit `0`).
+   - Live `uvicorn app.api:app --host 127.0.0.1 --port 8765` + standalone `node .next/standalone/server.js` on `:3000`:
+     - `npx vitest run --root . tests/integration/realWorkloadPatch6.test.ts`: **`5 passed (5), 0 skipped`** in 5.21s (exit `0`).
+     - Real cleaning job (`ocr-service/tests/golden/page_01.png`) submitted via `POST /api/clean/v1/jobs` -> polled -> `GET /api/clean/v1/jobs/<id>/assets/clean.png`: `JOB_FINAL_STATUS=succeeded` in `5307ms`, `regions=16`, `cleanBytes=1540969`, valid PNG magic bytes (`isPng=true`, exit `0`).
+
+2) **`TC-23` — Real Gemini API Thai Translation on Real Manga Page (`VERIFIED WORKING` with minor proper-noun note)**:
+   - Sent `ocr-service/tests/golden/page_01.png` to live standalone `POST http://127.0.0.1:3000/api/translate` (`targetLang: "Thai"`, `sourceLang: "Japanese"`, `modelPreference: { engine: "auto" }`, server-side `.env.local` key never read or logged).
+   - Result: `HTTP=200`, `elapsedMs=6804`, `provider=gemini`, `model=gemini-3.5-flash-lite`, **`bubbles=16`, `validBoxes=16`, `thaiBubbles=15`, `excludedScriptBubbles=0`**.
+   - Minor quality note: proper noun `"KAFFA-CHAN!"` was translated as `"คันนะจัง!"` (single un-glossed test page without glossary context).
+
+3) **`TC-25` — Real Browser Reload Persistence, Canvas 2D Thai Pixels & Binary Exports on Standalone `:3000` (`VERIFIED WORKING`)**:
+   - `SUPERK_E2E_URL=http://127.0.0.1:3000 npm run test:e2e`: **`10 passed (10)`** in 4.5s (exit `0`, Chromium across `laptop-lg-1024` and `desktop-xl-1440`; `tsconfig.json` untouched).
+   - Scratch Playwright verification on standalone `:3000` uploading 2 real manga pages (`page_01.png`, `page_02.png`), adding manual Thai text with stacked tone marks (`"เดี๋ยวก่อนสิ! น้ำผึ้งที่นี่อร่อยมากนะ!?"`), reloading, clicking `"คืนค่างานเดิม"`, and downloading all 4 formats:
+     - Canvas 2D Thai rendering: `w=234, h=180, opaquePixels=8546`.
+     - Browser reload persistence: `hasTwoPages=true, bubbleCount=1, hasThaiText=true`.
+     - `SuperK_Translations.pdf`: `1,007,420` bytes, `%PDF-`, `/Type /Page`.
+     - `SuperK_Translations.zip`: `988,075` bytes, `PK`, 2 valid JPEG entries (`SuperK_Page_001_page_01.jpg`, `SuperK_Page_002_page_02.jpg`).
+     - `SuperK_Translations.cbz`: `988,619` bytes, `PK`, 2 valid JPEG entries + `ComicInfo.xml` (`<PageCount>2</PageCount>`).
+     - `SuperK_Webtoon_LongStrip.jpg`: `1,136,012` bytes, valid JPEG.
+     - Uncaught page errors: `0` (exit `0`).
+
+4) **`TC-26` — Cloud Mode Standalone `:3001` Guards & `OPTIONS` Preflight Fix (`VERIFIED WORKING` locally; external Vercel/Modal/Colab not executed)**:
+   - **Root cause fixed in `src/proxy.ts`**:
+     - Added explicit `EXTENSION_PREFLIGHT_PATHS` allowlist (`/api/extension/settings`, `/api/extension/publish-back`, `/api/extension/workspace/append`; excludes `/api/extension/pair`) and `isAllowedExtensionPreflight(request)`.
+     - After the fail-closed `SUPERK_ACCESS_PASSWORD` (`503`) check, `OPTIONS` requests pass through only when the normalized path is allowlisted, both `Origin` and `Access-Control-Request-Method` are non-empty, and `isExtensionOriginAllowed(origin)` returns `true`.
+   - **Tests added in `tests/server/cloudModeSecurity.test.ts`**:
+     - Added 3 test cases covering allowlisted extension `OPTIONS` preflight pass-through + scoped `204` CORS headers (including trailing slash), negative boundaries (`401` on unlisted extension ID, foreign origin, missing `Origin`, missing `Access-Control-Request-Method`, non-allowlisted paths including `/api/extension/pair`, `/api/translate`, `/api/system/logs`, and non-`OPTIONS` unauthenticated calls; `200` with `x-superk-access-token`; `503` when password unset), and `400 CLOUD_MODE_DISABLED` rejection of user-supplied loopback `x-superk-cleaner-url`.
+   - **Verification evidence**:
+     - `npx vitest run --root . tests/server/cloudModeSecurity.test.ts tests/api/nextServer.integration.test.ts`: **`17 passed (17)`** (`cloudModeSecurity.test.ts` 12/12, `nextServer.integration.test.ts` 5/5, exit `0`; `tsconfig.json` reverted).
+     - Static gates: `npm run typecheck` (exit `0`), `npm run lint` (exit `0`), `node scripts/check-file-size.mjs` (`422 files checked < 600 lines`, exit `0`), `npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src` (`376 files`, no circular dependencies, exit `0`).
+     - `npm run build`: Next.js 16.5.2 Turbopack succeeded (3.8s compile, 6.2s TS, `21/21` static pages, standalone synced, exit `0`).
+     - Live rebuilt standalone server on `127.0.0.1:3001` (`SUPERK_DEPLOY_MODE=cloud`, synthetic `SUPERK_ACCESS_PASSWORD`, `SUPERK_CLEANER_URL=http://127.0.0.1:8765`), `verify-tc26.mjs`: **`14/14 passed`** (exit `0`):
+       - `GET /` unauth -> `401 Basic`; `GET /` auth -> `200`; `GET /manifest.webmanifest` unauth -> `200`; `GET /nonexistent-private.png` unauth -> `401`.
+       - `GET /api/system/logs`, `GET /api/system/storage`, `POST /api/system/shutdown`, `GET /api/system/project-backup` auth -> all `403`.
+       - `OPTIONS /api/extension/settings` with `Origin: chrome-extension://abcdefghijklmnop` + `Access-Control-Request-Method: GET` -> **`204`** with echoed `Access-Control-Allow-Origin` and `Vary: Origin`.
+       - `OPTIONS /api/extension/settings` foreign origin -> `401`; `OPTIONS /api/extension/settings` without `Origin` -> `401`; `OPTIONS /api/translate` with extension origin -> `401`; `GET /api/extension/settings` unauth with extension origin -> `401`.
+       - `GET /api/clean/v1/models/status` with user-supplied `x-superk-cleaner-url: http://127.0.0.1:8765` -> `400 CLOUD_MODE_DISABLED`.
+   - External public targets NOT executed (no live Vercel/Modal/Colab URL supplied): real Vercel TLS deployment and live Modal/Colab T4 tunnel remain external-only.
+
+5) Cleanup Verified:
+   - Terminated all temporary daemon processes (`:8765`, `:3000`, `:3001`) and verified listeners closed; scratch scripts/downloads stored outside the repository under conversation scratch directory.
+
 ## Post-Audit Cleanup & Section 8 Structural Improvements (`react-rnd` Removal, `autoFitBubbleContour` Wiring, Shared `rectClamp`, `projectId`-Scoped Stores, Real-Hooks Persistence Test, CI/Docker Hardening) — 2026-12-27
 
 ### Status: VERIFIED WORKING (per principles: `principle-fix-root-causes`, `principle-model-the-domain`, `principle-laziness-protocol`, `principle-prove-it-works`)
