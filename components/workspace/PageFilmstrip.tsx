@@ -18,7 +18,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { generateThumbnail } from "@/lib/thumbnail";
+import { useFilmstripVirtualization } from "@/hooks/useFilmstripVirtualization";
 import type {
   PageTranslationFailure,
   PageTranslationSuccess,
@@ -78,78 +78,42 @@ export function PageFilmstrip({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [dragPosition, setDragPosition] = useState<"before" | "after" | null>(null);
   const [isVerticalDrag, setIsVerticalDrag] = useState(layout === "left-rail");
-  const [thumbnailSrcs, setThumbnailSrcs] = useState<Map<string, string>>(
-    () => new Map(),
-  );
-  const thumbnailSrcsRef = useRef(thumbnailSrcs);
+
+  const {
+    isVertical,
+    virtualItems,
+    totalSize,
+    measureElement,
+    thumbnailSrcs,
+  } = useFilmstripVirtualization({
+    pages,
+    currentPage,
+    layout,
+    isCollapsed,
+    isFocusMode,
+    scrollContainerRef: thumbnailContainerRef,
+  });
 
   const isVerticalLayoutActive = (): boolean => {
-    if (layout === "left-rail") return true;
-    if (layout === "bottom") return false;
-    if (typeof window !== "undefined") {
-      if (window.matchMedia?.("(min-width: 1024px)").matches) return true;
+    if (isVertical) return true;
+    if (layout === "responsive" && typeof window !== "undefined") {
       const el = thumbnailContainerRef.current;
       if (el && window.getComputedStyle?.(el).flexDirection === "column") return true;
     }
     return false;
   };
 
-  useEffect(() => {
-    let cancelled = false;
-    const activeUrls = new Set(pages.map((p) => p.url));
-    let pruned = false;
-    const initialMap = new Map(thumbnailSrcsRef.current);
-    for (const url of initialMap.keys()) {
-      if (!activeUrls.has(url)) {
-        initialMap.delete(url);
-        pruned = true;
-      }
-    }
-    if (pruned) {
-      thumbnailSrcsRef.current = initialMap;
-      setThumbnailSrcs(initialMap);
-    }
-    const generate = async () => {
-      for (const page of pages) {
-        if (cancelled) return;
-        if (thumbnailSrcsRef.current.has(page.url)) continue;
-        const thumb = await generateThumbnail(page.url);
-        if (cancelled) return;
-        const next = new Map(thumbnailSrcsRef.current);
-        next.set(page.url, thumb);
-        thumbnailSrcsRef.current = next;
-        setThumbnailSrcs(next);
-      }
-    };
-    void generate();
-    return () => {
-      cancelled = true;
-    };
-  }, [pages]);
-
-  useEffect(() => {
-    const container = thumbnailContainerRef.current;
-    if (!container) return;
-    const activeEl = container.querySelector<HTMLButtonElement>(
-      `button[data-page-index="${currentPage}"]`,
-    );
-    if (activeEl && typeof activeEl.scrollIntoView === "function") {
-      activeEl.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }, [currentPage]);
-
   const hasPages = pages.length > 0;
   useEffect(() => {
     const container = thumbnailContainerRef.current;
     if (!hasPages || !container) return;
     const handleThumbnailWheel = (event: globalThis.WheelEvent): void => {
-      const isVertical =
-        layout === "left-rail" ||
+      const verticalNow =
+        isVertical ||
         (layout === "responsive" &&
           typeof window !== "undefined" &&
-          (Boolean(window.matchMedia?.("(min-width: 1024px)").matches) ||
-            window.getComputedStyle?.(container).flexDirection === "column"));
-      if (isVertical) return;
+          window.getComputedStyle?.(container).flexDirection === "column");
+      if (verticalNow) return;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
 
       const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
@@ -165,7 +129,7 @@ export function PageFilmstrip({
     };
     container.addEventListener("wheel", handleThumbnailWheel, { passive: false });
     return () => container.removeEventListener("wheel", handleThumbnailWheel);
-  }, [hasPages, layout]);
+  }, [hasPages, isVertical, layout]);
 
   const handleItemDragStart = (index: number, e: DragEvent<HTMLButtonElement>): void => {
     setDragIndex(index);
@@ -278,10 +242,10 @@ export function PageFilmstrip({
       : "flex h-24 w-full min-w-0 items-center sm:h-28";
 
   const scrollerClass = isLeftRail
-    ? "flex flex-1 min-h-0 w-full max-w-full min-w-0 touch-pan-y flex-col items-stretch gap-2 overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 py-2 [scrollbar-width:thin]"
+    ? "flex flex-1 min-h-0 w-full max-w-full min-w-0 touch-pan-y flex-col items-stretch overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 [scrollbar-width:thin]"
     : isResponsive
-      ? "flex h-full flex-1 w-full max-w-full min-w-0 touch-pan-x items-center gap-3 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:thin] lg:h-auto lg:min-h-0 lg:touch-pan-y lg:flex-col lg:items-stretch lg:gap-2 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-y-contain lg:px-2 lg:py-2"
-      : "flex h-full flex-1 w-full max-w-full min-w-0 touch-pan-x items-center gap-3 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:thin]";
+      ? "flex h-full flex-1 w-full max-w-full min-w-0 touch-pan-x items-center overflow-x-auto overscroll-x-contain [scrollbar-width:thin] lg:h-auto lg:min-h-0 lg:touch-pan-y lg:flex-col lg:items-stretch lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-y-contain lg:px-2"
+      : "flex h-full flex-1 w-full max-w-full min-w-0 touch-pan-x items-center overflow-x-auto overscroll-x-contain [scrollbar-width:thin]";
 
   const actionsClass = isLeftRail
     ? "flex w-full shrink-0 flex-col gap-1 border-t border-border/80 bg-surface p-1.5"
@@ -456,34 +420,70 @@ export function PageFilmstrip({
         <div
           id="page-filmstrip"
           ref={thumbnailContainerRef}
+          data-virtualized="true"
           className={scrollerClass}
         >
-          {pages.map((page, i) => (
-            <PageFilmstripItem
-              key={i}
-              page={page}
-              index={i}
-              totalPages={pages.length}
-              isSelected={i === currentPage}
-              thumbnailSrc={thumbnailSrcs.get(page.url) ?? page.url}
-              layout={layout}
-              isDraggingThis={dragIndex === i}
-              dropIndicator={dragOverIndex === i && dragIndex !== i ? dragPosition : null}
-              isVerticalDrag={isVerticalDrag}
-              readiness={readinessSummary?.byIndex[i]}
-              showTranslatedFallback={!readinessSummary}
-              translationSuccess={pageTranslationSuccesses?.[page.url]}
-              translationFailure={pageTranslationFailures?.[page.url]}
-              duplicateInfo={duplicateInfoByIndex?.[i]}
-              onSelect={onSelectPage}
-              onDelete={onDeletePage}
-              onDragStart={handleItemDragStart}
-              onDragOver={handleItemDragOver}
-              onDragLeave={handleItemDragLeave}
-              onDrop={handleItemDrop}
-              onDragEnd={handleItemDragEnd}
-            />
-          ))}
+          <div
+            data-testid="filmstrip-virtual-track"
+            className={isVertical ? "relative w-full shrink-0" : "relative h-full shrink-0"}
+            style={isVertical ? { height: `${totalSize}px` } : { width: `${totalSize}px` }}
+          >
+            {virtualItems.map((virtualItem) => {
+              const i = virtualItem.index;
+              const page = pages[i];
+              if (!page) return null;
+              return (
+                <div
+                  key={virtualItem.key}
+                  data-index={i}
+                  ref={measureElement}
+                  style={
+                    isVertical
+                      ? {
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
+                          width: "100%",
+                          transform: `translateY(${virtualItem.start}px)`,
+                        }
+                      : {
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
+                          height: "100%",
+                          display: "flex",
+                          alignItems: "center",
+                          transform: `translateX(${virtualItem.start}px)`,
+                        }
+                  }
+                >
+                  <PageFilmstripItem
+                    page={page}
+                    index={i}
+                    totalPages={pages.length}
+                    isSelected={i === currentPage}
+                    thumbnailSrc={thumbnailSrcs.get(page.url) ?? page.url}
+                    layout={layout}
+                    isDraggingThis={dragIndex === i}
+                    dropIndicator={dragOverIndex === i && dragIndex !== i ? dragPosition : null}
+                    isVerticalDrag={isVerticalDrag}
+                    readiness={readinessSummary?.byIndex[i]}
+                    showTranslatedFallback={!readinessSummary}
+                    translationSuccess={pageTranslationSuccesses?.[page.url]}
+                    translationFailure={pageTranslationFailures?.[page.url]}
+                    duplicateInfo={duplicateInfoByIndex?.[i]}
+                    onSelect={onSelectPage}
+                    onDelete={onDeletePage}
+                    onDragStart={handleItemDragStart}
+                    onDragOver={handleItemDragOver}
+                    onDragLeave={handleItemDragLeave}
+                    onDrop={handleItemDrop}
+                    onDragEnd={handleItemDragEnd}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         <div className={actionsClass}>

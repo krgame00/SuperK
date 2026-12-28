@@ -1,9 +1,13 @@
-import { createEvent, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
+import * as thumbnailModule from "@/lib/thumbnail";
 import { PageFilmstrip } from "@/components/workspace/PageFilmstrip";
 
 describe("PageFilmstrip", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   test("constrains the thumbnail scroller to the viewport", () => {
     render(
       <PageFilmstrip
@@ -197,5 +201,128 @@ describe("PageFilmstrip", () => {
     expect(
       document.querySelectorAll('input[aria-label="เลือกไฟล์มังงะเพื่อเพิ่ม"]'),
     ).toHaveLength(1);
+  });
+
+  test("virtualizes 150 pages in horizontal mode and generates thumbnails only for the visible window", async () => {
+    const thumbSpy = vi
+      .spyOn(thumbnailModule, "generateThumbnail")
+      .mockImplementation(async (url) => `thumb:${url}`);
+
+    const pages = Array.from({ length: 150 }, (_, index) => ({
+      url: `blob:horizontal-${index + 1}`,
+      name: `Page ${index + 1}`,
+    }));
+
+    render(
+      <PageFilmstrip
+        layout="bottom"
+        pages={pages}
+        currentPage={0}
+        onSelectPage={vi.fn()}
+        onDeletePage={vi.fn()}
+        onReorderPages={vi.fn()}
+        onAddImages={vi.fn()}
+        onClearAll={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+      />,
+    );
+
+    const renderedButtons = document.querySelectorAll("button[data-page-index]");
+    expect(renderedButtons.length).toBeGreaterThan(0);
+    expect(renderedButtons.length).toBeLessThan(40);
+
+    const track = screen.getByTestId("filmstrip-virtual-track");
+    expect(parseFloat(track.style.width)).toBeGreaterThan(9000);
+
+    await waitFor(() => {
+      expect(thumbSpy).toHaveBeenCalled();
+    });
+    expect(thumbSpy.mock.calls.length).toBeLessThan(40);
+  });
+
+  test("virtualizes 150 pages in left-rail mode, scrolls to page 121 on jump, and mounts zero items when collapsed", async () => {
+    const thumbSpy = vi
+      .spyOn(thumbnailModule, "generateThumbnail")
+      .mockImplementation(async (url) => `thumb:${url}`);
+
+    const pages = Array.from({ length: 150 }, (_, index) => ({
+      url: `blob:vertical-${index + 1}`,
+      name: `Page ${index + 1}`,
+    }));
+
+    const { rerender } = render(
+      <PageFilmstrip
+        layout="left-rail"
+        pages={pages}
+        currentPage={0}
+        onSelectPage={vi.fn()}
+        onDeletePage={vi.fn()}
+        onReorderPages={vi.fn()}
+        onAddImages={vi.fn()}
+        onClearAll={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+      />,
+    );
+
+    const initialButtons = document.querySelectorAll("button[data-page-index]");
+    expect(initialButtons.length).toBeGreaterThan(0);
+    expect(initialButtons.length).toBeLessThan(30);
+    expect(document.querySelector('button[data-page-index="120"]')).toBeNull();
+
+    const track = screen.getByTestId("filmstrip-virtual-track");
+    expect(parseFloat(track.style.height)).toBeGreaterThan(15000);
+
+    const scroller = document.querySelector<HTMLDivElement>("#page-filmstrip")!;
+    Object.defineProperties(scroller, {
+      clientHeight: { configurable: true, value: 800 },
+      scrollHeight: { configurable: true, value: 18500 },
+    });
+    scroller.scrollTo = ((arg1?: ScrollToOptions | number, arg2?: number) => {
+      const nextTop =
+        typeof arg1 === "object" && arg1 !== null
+          ? (arg1.top ?? scroller.scrollTop)
+          : (arg2 ?? scroller.scrollTop);
+      scroller.scrollTop = nextTop;
+      fireEvent.scroll(scroller);
+    }) as typeof scroller.scrollTo;
+
+    rerender(
+      <PageFilmstrip
+        layout="left-rail"
+        pages={pages}
+        currentPage={120}
+        onSelectPage={vi.fn()}
+        onDeletePage={vi.fn()}
+        onReorderPages={vi.fn()}
+        onAddImages={vi.fn()}
+        onClearAll={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(document.querySelector('button[data-page-index="120"]')).not.toBeNull();
+    });
+    expect(document.querySelector('button[data-page-index="0"]')).toBeNull();
+    expect(thumbSpy.mock.calls.length).toBeLessThan(60);
+
+    rerender(
+      <PageFilmstrip
+        layout="left-rail"
+        pages={pages}
+        currentPage={120}
+        onSelectPage={vi.fn()}
+        onDeletePage={vi.fn()}
+        onReorderPages={vi.fn()}
+        onAddImages={vi.fn()}
+        onClearAll={vi.fn()}
+        isCollapsed={true}
+        onToggleCollapse={vi.fn()}
+      />,
+    );
+    expect(document.querySelectorAll("button[data-page-index]")).toHaveLength(0);
   });
 });
