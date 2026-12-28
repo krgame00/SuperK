@@ -120,11 +120,13 @@ export function legacyPageId(url: string, index: number): string {
 
 let cachedDbPromise: Promise<IDBDatabase> | null = null;
 let cachedIndexedDbFactory: IDBFactory | null = null;
+let cachedIndexedDbOpenFn: IDBFactory["open"] | null = null;
 
 export const closeDB = (): void => {
   const pending = cachedDbPromise;
   cachedDbPromise = null;
   cachedIndexedDbFactory = null;
+  cachedIndexedDbOpenFn = null;
   if (!pending) return;
   void pending
     .then((db) => {
@@ -137,12 +139,22 @@ export const closeDB = (): void => {
 
 export const openDB = (): Promise<IDBDatabase> => {
   const currentFactory = typeof window !== "undefined" ? window.indexedDB : null;
-  if (cachedDbPromise && currentFactory && cachedIndexedDbFactory === currentFactory) {
+  const currentOpenFn = currentFactory ? currentFactory.open : null;
+  if (
+    cachedDbPromise &&
+    currentFactory &&
+    cachedIndexedDbFactory === currentFactory &&
+    cachedIndexedDbOpenFn === currentOpenFn
+  ) {
     return cachedDbPromise;
   }
-  if (cachedDbPromise && cachedIndexedDbFactory !== currentFactory) {
+  if (
+    cachedDbPromise &&
+    (cachedIndexedDbFactory !== currentFactory || cachedIndexedDbOpenFn !== currentOpenFn)
+  ) {
     cachedDbPromise = null;
     cachedIndexedDbFactory = null;
+    cachedIndexedDbOpenFn = null;
   }
 
   const promise = new Promise<IDBDatabase>((resolve, reject) => {
@@ -156,6 +168,7 @@ export const openDB = (): Promise<IDBDatabase> => {
       if (cachedDbPromise === promise) {
         cachedDbPromise = null;
         cachedIndexedDbFactory = null;
+        cachedIndexedDbOpenFn = null;
       }
       reject(request.error);
     };
@@ -165,6 +178,7 @@ export const openDB = (): Promise<IDBDatabase> => {
         if (cachedDbPromise === promise) {
           cachedDbPromise = null;
           cachedIndexedDbFactory = null;
+          cachedIndexedDbOpenFn = null;
         }
       };
       db.onversionchange = () => {
@@ -197,6 +211,7 @@ export const openDB = (): Promise<IDBDatabase> => {
   if (currentFactory) {
     cachedDbPromise = promise;
     cachedIndexedDbFactory = currentFactory;
+    cachedIndexedDbOpenFn = currentOpenFn;
   }
   return promise;
 };
