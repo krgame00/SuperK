@@ -1,10 +1,10 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use tauri::{AppHandle, State};
+use tauri::{ipc::InvokeBody, AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
 pub const MAX_EXPORT_FILE_BYTES: usize = 512 * 1024 * 1024;
@@ -283,14 +283,67 @@ fn save_export_file_checked(
     })
 }
 
-#[tauri::command]
-pub fn save_export_file(
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LegacySaveExportPayload {
     dir_path: String,
     filename: String,
     bytes: Vec<u8>,
+}
+
+fn percent_decode_utf8(input: &str) -> Result<String, String> {
+    let raw = input.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%' {
+            if i + 2 >= raw.len() {
+                return Err("Invalid percent-encoded export header".to_string());
+            }
+            let hi = (raw[i + 1] as char).to_digit(16);
+            let lo = (raw[i + 2] as char).to_digit(16);
+            match (hi, lo) {
+                (Some(h), Some(l)) => {
+                    out.push(((h << 4) | l) as u8);
+                    i += 3;
+                }
+                _ => return Err("Invalid percent-encoded export header".to_string()),
+            }
+        } else {
+            out.push(raw[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| "Invalid UTF-8 in export header".to_string())
+}
+
+#[tauri::command]
+pub fn save_export_file(
+    request: tauri::ipc::Request<'_>,
     allowlist: State<'_, ExportDirAllowlist>,
 ) -> Result<SaveExportFileResult, String> {
-    save_export_file_checked(&allowlist, &dir_path, &filename, &bytes)
+    match request.body() {
+        InvokeBody::Raw(bytes) => {
+            let dir_raw = request
+                .headers()
+                .get("x-superk-dir-path")
+                .and_then(|value| value.to_str().ok())
+                .ok_or_else(|| "Missing x-superk-dir-path header".to_string())?;
+            let filename_raw = request
+                .headers()
+                .get("x-superk-filename")
+                .and_then(|value| value.to_str().ok())
+                .ok_or_else(|| "Missing x-superk-filename header".to_string())?;
+            let dir_path = percent_decode_utf8(dir_raw)?;
+            let filename = percent_decode_utf8(filename_raw)?;
+            save_export_file_checked(&allowlist, &dir_path, &filename, bytes)
+        }
+        InvokeBody::Json(value) => {
+            let legacy: LegacySaveExportPayload = serde_json::from_value(value.clone())
+                .map_err(|err| format!("Invalid save_export_file JSON payload: {err}"))?;
+            save_export_file_checked(&allowlist, &legacy.dir_path, &legacy.filename, &legacy.bytes)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -383,5 +436,16 @@ mod tests {
         assert_eq!(fs::read(approved_dir.join("chapter_01.cbz")).unwrap(), b"cbz-bytes");
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn percent_decodes_utf8_headers_including_thai_paths() {
+        let encoded = "D%3A%5C%E0%B8%A1%E0%B8%B1%E0%B8%87%E0%B8%87%E0%B8%B0%5Cch%2001.cbz";
+        assert_eq!(
+            percent_decode_utf8(encoded).unwrap(),
+            "D:\\มังงะ\\ch 01.cbz"
+        );
+        assert!(percent_decode_utf8("%ZZ").is_err());
+        assert!(percent_decode_utf8("abc%2").is_err());
     }
 }

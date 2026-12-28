@@ -6,7 +6,9 @@ import {
   getStoredGeminiApiKey,
   isTauriDesktop,
   openDesktopFolderInExplorer,
+  openDesktopFolderInExplorerDetailed,
   pickDesktopExportDirectory,
+  pickDesktopExportDirectoryDetailed,
   resetTauriBridgeCacheForTests,
   saveDesktopExportFile,
   setStoredGeminiApiKey,
@@ -130,19 +132,28 @@ describe("tauriBridge", () => {
     expect(getCachedGeminiApiKeySync()).toBe("migrated-key-999");
   });
 
-  test("picks folder, opens Explorer, and saves export files via Tauri IPC", async () => {
-    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === "pick_export_directory") return "D:\\MangaExports";
-      if (cmd === "open_folder_in_explorer") return String(args?.path ?? "");
-      if (cmd === "save_export_file") {
-        return {
-          success: true,
-          savedName: "ch01 (1).zip",
-          fullPath: `${String(args?.dirPath ?? "")}\\ch01 (1).zip`,
-        };
-      }
-      throw new Error(`Unexpected command: ${cmd}`);
-    });
+  test("picks folder, opens Explorer, and saves export files via raw Tauri IPC", async () => {
+    const invoke = vi.fn(
+      async (
+        cmd: string,
+        args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
+        options?: { headers?: Record<string, string> },
+      ) => {
+        if (cmd === "pick_export_directory") return "D:\\MangaExports";
+        if (cmd === "open_folder_in_explorer") {
+          return String((args as Record<string, unknown>)?.path ?? "");
+        }
+        if (cmd === "save_export_file") {
+          const dirPath = decodeURIComponent(options?.headers?.["x-superk-dir-path"] ?? "");
+          return {
+            success: true,
+            savedName: "ch01 (1).zip",
+            fullPath: `${dirPath}\\ch01 (1).zip`,
+          };
+        }
+        throw new Error(`Unexpected command: ${cmd}`);
+      },
+    );
     (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
 
     expect(await pickDesktopExportDirectory()).toBe("D:\\MangaExports");
@@ -155,11 +166,37 @@ describe("tauriBridge", () => {
       buffer: payload,
     });
     expect(saved.savedName).toBe("ch01 (1).zip");
-    expect(invoke).toHaveBeenCalledWith("save_export_file", {
-      dirPath: "D:\\MangaExports",
-      filename: "ch01.zip",
-      bytes: [1, 2, 3, 4],
+    expect(invoke).toHaveBeenCalledWith(
+      "save_export_file",
+      new Uint8Array([1, 2, 3, 4]),
+      {
+        headers: {
+          "x-superk-dir-path": encodeURIComponent("D:\\MangaExports"),
+          "x-superk-filename": encodeURIComponent("ch01.zip"),
+        },
+      },
+    );
+  });
+
+  test("surfaces Rust allowlist and picker errors via detailed helpers", async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "open_folder_in_explorer") {
+        throw new Error("Export directory is not approved");
+      }
+      if (cmd === "pick_export_directory") {
+        return null;
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
     });
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
+
+    const openRes = await openDesktopFolderInExplorerDetailed("C:\\Unapproved");
+    expect(openRes).toEqual({
+      ok: false,
+      error: "Export directory is not approved",
+    });
+    const pickRes = await pickDesktopExportDirectoryDetailed();
+    expect(pickRes).toEqual({ ok: true, value: null });
   });
 
   test("returns safe fallbacks for desktop filesystem helpers in Web mode", async () => {

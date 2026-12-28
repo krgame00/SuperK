@@ -1,9 +1,16 @@
 const API_KEY_STORAGE_KEY = "gemini_api_key";
 const LEGACY_API_KEY_STORAGE_KEY = "manga_gemini_api_key";
 
+type TauriInvokeArgs = Record<string, unknown> | Uint8Array | ArrayBuffer;
+
+interface TauriInvokeOptions {
+  headers?: Record<string, string>;
+}
+
 type TauriInvokeFn = <T = unknown>(
   cmd: string,
-  args?: Record<string, unknown>,
+  args?: TauriInvokeArgs,
+  options?: TauriInvokeOptions,
 ) => Promise<T>;
 
 interface TauriGlobal {
@@ -158,18 +165,73 @@ export interface DesktopSaveExportFileResult {
   fullPath?: string;
 }
 
+export type DesktopIpcResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string };
+
+/**
+ * Opens the native OS folder picker on Tauri Desktop and distinguishes user
+ * cancellation (`{ ok: true, value: null }`) from Rust/OS errors (`{ ok: false, error }`).
+ */
+export async function pickDesktopExportDirectoryDetailed(): Promise<
+  DesktopIpcResult<string | null>
+> {
+  const invoke = getTauriInvoke();
+  if (!invoke) {
+    return { ok: false, error: "Tauri desktop runtime is not available" };
+  }
+  try {
+    const picked = await invoke<string | null>("pick_export_directory");
+    return {
+      ok: true,
+      value: typeof picked === "string" && picked.trim() ? picked.trim() : null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 /**
  * Opens the native OS folder picker on Tauri Desktop and returns the chosen path,
  * or `null` when canceled or unavailable.
  */
 export async function pickDesktopExportDirectory(): Promise<string | null> {
-  const invoke = getTauriInvoke();
-  if (!invoke) return null;
-  try {
-    const picked = await invoke<string | null>("pick_export_directory");
-    return typeof picked === "string" && picked.trim() ? picked.trim() : null;
-  } catch {
+  const result = await pickDesktopExportDirectoryDetailed();
+  if (!result.ok) {
+    if (isTauriDesktop()) {
+      console.warn("[SuperK Desktop] pick_export_directory failed:", result.error);
+    }
     return null;
+  }
+  return result.value;
+}
+
+/**
+ * Opens the specified folder in Windows File Explorer (or OS file manager) on Tauri Desktop,
+ * returning structured error details if the path is not allowlisted or fails to launch.
+ */
+export async function openDesktopFolderInExplorerDetailed(
+  dirPath: string,
+): Promise<DesktopIpcResult<string>> {
+  const trimmed = dirPath.trim();
+  const invoke = getTauriInvoke();
+  if (!invoke) {
+    return { ok: false, error: "Tauri desktop runtime is not available" };
+  }
+  if (!trimmed) {
+    return { ok: false, error: "Directory path is empty" };
+  }
+  try {
+    const opened = await invoke<string>("open_folder_in_explorer", { path: trimmed });
+    return { ok: true, value: typeof opened === "string" ? opened : "" };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 }
 
@@ -177,20 +239,19 @@ export async function pickDesktopExportDirectory(): Promise<string | null> {
  * Opens the specified folder in Windows File Explorer (or OS file manager) on Tauri Desktop.
  */
 export async function openDesktopFolderInExplorer(dirPath: string): Promise<string> {
-  const trimmed = dirPath.trim();
-  const invoke = getTauriInvoke();
-  if (!invoke || !trimmed) return "";
-  try {
-    const opened = await invoke<string>("open_folder_in_explorer", { path: trimmed });
-    return typeof opened === "string" ? opened : "";
-  } catch {
+  const result = await openDesktopFolderInExplorerDetailed(dirPath);
+  if (!result.ok) {
+    if (isTauriDesktop()) {
+      console.warn("[SuperK Desktop] open_folder_in_explorer failed:", result.error);
+    }
     return "";
   }
+  return result.value;
 }
 
 /**
- * Writes an exported file directly to the chosen folder on Tauri Desktop with automatic
- * non-colliding filename resolution on the Rust side.
+ * Writes an exported file directly to the chosen folder on Tauri Desktop using a raw
+ * binary IPC payload (avoiding JSON number-array serialization overhead for large exports).
  */
 export async function saveDesktopExportFile(params: {
   dirPath: string;
@@ -201,11 +262,16 @@ export async function saveDesktopExportFile(params: {
   if (!invoke) {
     throw new Error("Tauri desktop runtime is not available");
   }
-  return await invoke<DesktopSaveExportFileResult>("save_export_file", {
-    dirPath: params.dirPath,
-    filename: params.filename,
-    bytes: Array.from(new Uint8Array(params.buffer)),
-  });
+  return await invoke<DesktopSaveExportFileResult>(
+    "save_export_file",
+    new Uint8Array(params.buffer),
+    {
+      headers: {
+        "x-superk-dir-path": encodeURIComponent(params.dirPath),
+        "x-superk-filename": encodeURIComponent(params.filename),
+      },
+    },
+  );
 }
 
 export async function restartDesktopOcrService(): Promise<{

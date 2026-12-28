@@ -17,6 +17,7 @@ pub const WEB_PORT: u16 = 3000;
 pub const OCR_PORT: u16 = 8765;
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DesktopServiceStatus {
     pub project_root: Option<String>,
     pub web_url: String,
