@@ -417,10 +417,13 @@ describe("Tauri desktop mode (Phase 3C)", () => {
     expect(saved).toBe("Episode_01.cbz");
     expect(invoke).toHaveBeenCalledWith(
       "save_export_file",
-      expect.objectContaining({
-        dirPath: "F:\\MangaOutput",
-        filename: "Episode_01.cbz",
-      }),
+      new Uint8Array([97, 98, 99]),
+      {
+        headers: {
+          "x-superk-dir-path": encodeURIComponent("F:\\MangaOutput"),
+          "x-superk-filename": encodeURIComponent("Episode_01.cbz"),
+        },
+      },
     );
 
     const opened = await openRememberedDesktopDirectory();
