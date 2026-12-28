@@ -39,7 +39,7 @@ image = (
     .add_local_dir(
         local_path=str(Path(__file__).resolve().parent),
         remote_path="/app",
-        ignore=[".venv", "__pycache__", ".cache", ".pytest_cache", "models/*.onnx", "models/*.pt"],
+        ignore=[".venv", "__pycache__", ".cache", ".pytest_cache", "tests", "models/*.onnx", "models/*.pt"],
     )
 )
 

@@ -9,7 +9,7 @@ import pytest
 
 from app.screentone import PEAK_PROMINENCE_THRESHOLD, SIGMA_THRESHOLD, analyze_screentone
 
-COMPARISON_DIR = Path(__file__).resolve().parents[2] / "public" / "comparison"
+COMPARISON_DIR = Path(__file__).resolve().parent / "fixtures" / "comparison"
 PATCH_SIZE = 256
 
 
@@ -92,10 +92,10 @@ def test_real_pages_sweep_is_finite_and_reports_top_patches() -> None:
     screentone at all, so only finiteness is asserted, never fixed values.
     """
     if not COMPARISON_DIR.is_dir():
-        pytest.skip("public/comparison fixture folder not present")
+        pytest.skip("tests/fixtures/comparison fixture folder not present")
     paths = sorted(COMPARISON_DIR.glob("*.jpg"))
     if not paths:
-        pytest.skip("no jpg pages in public/comparison")
+        pytest.skip("no jpg pages in tests/fixtures/comparison")
 
     lines = [f"{'file':<22} {'patches':>7} {'flagged':>7}  top-3 patches by peak prominence"]
     total_flagged = 0

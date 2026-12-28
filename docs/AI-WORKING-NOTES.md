@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Relocate `public/comparison/` Test Fixtures Out of Production Build (`FND-06`) & CI 6/6 Verification — 2026-12-28
+
+### Status: VERIFIED WORKING (`public/comparison/` moved to `ocr-service/tests/fixtures/comparison/`, Modal `tests` excluded, `455a92d` CI 6/6 PASS)
+
+1) **Moved Test Comparison Fixtures Out of `public/` (`FND-06` closure):**
+   - `git mv public/comparison ocr-service/tests/fixtures/comparison` (5 files, ~1.55 MiB) so test manga images and `index.html` are no longer served by Next.js/Vercel or copied into `.next/standalone/public` or Docker production images.
+   - Updated `ocr-service/tests/test_screentone.py` (`COMPARISON_DIR = Path(__file__).resolve().parent / "fixtures" / "comparison"`) and doc comment in `ocr-service/app/screentone.py`.
+   - Added `"tests"` to `ignore=[...]` in `ocr-service/modal_app.py` so Modal GPU serverless images exclude test suites and fixtures.
+
+2) **Verification Evidence:**
+   - GitHub Actions CI Run `52148065424` on `455a92d`: **6/6 jobs PASS** (`Frontend`, `Backend`, `E2E`, `Desktop`, `Docker`, `Dependency Audit`).
+   - `ocr-service/.venv/Scripts/pytest.exe tests/test_screentone.py -v`: `6 passed` (`test_real_pages_sweep_is_finite_and_reports_top_patches` PASSED, not skipped).
+   - `uvx --from ruff==0.17.8 ruff check app scripts tests`: `All checks passed!`.
+   - `npx vitest run tests/server/cloudModeSecurity.test.ts`: `14 passed (14)`.
+   - `npm run build`: PASS; `Test-Path public/comparison` = `False` and `Test-Path .next/standalone/public/comparison` = `False`.
+
 ## Python Lockfile Security Upgrade & Linux `--require-hashes` CI Fix (SCR10 / `CASE-29`) — 2026-12-28
 
 ### Status: VERIFIED WORKING (All 5 vulnerable Python packages upgraded, `hf-xet==1.8.2` pinned for Linux CI, `pip-audit` & `ruff==0.17.8` passed locally)

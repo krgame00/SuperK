@@ -20,7 +20,7 @@ import numpy as np
 # inpainting output spans 0.5-12; 60.0 is the documented decision boundary.
 SIGMA_THRESHOLD = 60.0
 # Geometric midpoint of the measured separation (tests/test_screentone.py
-# fixtures plus a sweep of public/comparison): clipped Gaussian noise tops out
+# fixtures plus a sweep of tests/fixtures/comparison): clipped Gaussian noise tops out
 # at 8.14 while synthetic halftone floors at 379.4, so 55.0 sits 6.8x above
 # the noise ceiling and 6.9x below the halftone floor. On the 80 real-page
 # patches it keeps every genuine tone patch (prominence >= 78) while dropping
