@@ -245,7 +245,9 @@ def _record(
         automatic_action=eligibility.action,
         protection_reasons=eligibility.protection_reasons,
         text_confirmed=eligibility.action is AutomaticAction.CLEAN and eligibility.text_role is not TextRole.REVIEW,
-        mask_approved=eligibility.action is AutomaticAction.CLEAN and eligibility.text_role is not TextRole.REVIEW,
+        # Mask approval requires an explicit approval_revision hash (enforced in
+        # region_retry.py and lib/cleaning/client.ts); auto-detected regions start unapproved.
+        mask_approved=False,
         scanline_ratios=scanline_ratios,
     )
 

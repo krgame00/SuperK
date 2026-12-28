@@ -25,11 +25,25 @@ from app.api_helpers import (
     _validate_image_bytes,
     _validated_upload,
 )
+from app.api_schemas import (
+    DeleteJobResponse,
+    DeleteProjectResponse,
+    FlushMemoryResponse,
+    HealthResponse,
+    JobAcceptedResponse,
+    JobSnapshotResponse,
+    ModelStatusResponse,
+    ModelUnloadResponse,
+    PurgeResponse,
+    RetryAcceptedResponse,
+    StorageReportResponse,
+)
 from app.api_tools_routes import register_tool_routes
 from app.jobs import JobState, JobStore, PipelineFactory
 from app.ort_utils import is_gpu_available, preferred_providers
 from app.schemas import (
     CleaningMode,
+    CleaningResult,
     JobStage,
     JobStatus,
     ManualRegionAction,
@@ -104,18 +118,27 @@ def create_app(
                 pass
             store.shutdown()
 
-    app = FastAPI(title="SuperK Cleaner", version="0.1.0", lifespan=lifespan)
-
     expected_secret = runtime_settings.cleaner_secret.strip()
     if runtime_settings.require_cleaner_secret and not expected_secret:
         raise RuntimeError(
             "SUPERK_CLEANER_SECRET is required when SUPERK_REQUIRE_CLEANER_SECRET is enabled."
         )
+    # Hide interactive OpenAPI/Swagger endpoints whenever secret auth is active.
+    docs_enabled = not bool(expected_secret)
+    app = FastAPI(
+        title="SuperK Cleaner",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
+
     if expected_secret:
 
         @app.middleware("http")
         async def verify_cleaner_secret(request: Request, call_next):
-            if request.url.path.startswith("/v1/"):
+            if request.url.path.startswith("/v1/") and request.url.path != "/v1/health":
                 provided = request.headers.get("x-superk-cleaner-secret", "")
                 if not secrets.compare_digest(provided, expected_secret):
                     return JSONResponse(
@@ -126,7 +149,8 @@ def create_app(
             return await call_next(request)
     app.state.job_store = store
 
-    @app.get("/health")
+    @app.get("/health", response_model=HealthResponse)
+    @app.get("/v1/health", response_model=HealthResponse)
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
@@ -143,7 +167,7 @@ def create_app(
         except Exception:
             return False
 
-    @app.get("/v1/models/status")
+    @app.get("/v1/models/status", response_model=ModelStatusResponse)
     def model_status() -> dict[str, object]:
         """Return model loading, idle timeout, and GPU runtime capability status."""
         ort_providers = preferred_providers()
@@ -156,7 +180,7 @@ def create_app(
             "torch_cuda": torch_cuda,
         }
 
-    @app.get("/v1/system/storage")
+    @app.get("/v1/system/storage", response_model=StorageReportResponse)
     def system_storage() -> dict[str, object]:
         """Read-only disk usage report for job cache, models and temp dirs."""
         now_ms = time() * 1000.0
@@ -188,7 +212,13 @@ def create_app(
                     )
         except OSError:
             pass
-        job_entries.sort(key=lambda item: item["bytes"], reverse=True)
+        job_entries.sort(
+            key=lambda item: (
+                -int(item["bytes"]),
+                -float(item["mtimeMs"]),
+                str(item["id"]),
+            )
+        )
         mtimes = [float(item["mtimeMs"]) for item in job_entries]
         largest = [
             {
@@ -236,13 +266,13 @@ def create_app(
             "desktopIniHits": desktop_ini_hits,
         }
 
-    @app.post("/v1/models/unload")
+    @app.post("/v1/models/unload", response_model=ModelUnloadResponse)
     def unload_models() -> dict[str, object]:
         """Manually release heavy model memory if no jobs are active."""
         unloaded = store.unload_models(force=False)
         return {"unloaded": unloaded, "loaded": store.is_model_loaded()}
 
-    @app.post("/v1/jobs", status_code=202)
+    @app.post("/v1/jobs", status_code=202, response_model=JobAcceptedResponse)
     async def create_job(
         image: Annotated[UploadFile, File()],
         project_id: Annotated[str | None, Form()] = None,
@@ -270,7 +300,7 @@ def create_app(
             "elapsed_ms": elapsed,
         }
 
-    @app.post("/v1/jobs/restore", status_code=200)
+    @app.post("/v1/jobs/restore", status_code=200, response_model=JobSnapshotResponse)
     async def restore_job(
         source: Annotated[UploadFile, File()],
         clean: Annotated[UploadFile, File()],
@@ -279,15 +309,35 @@ def create_app(
         protected_mask: Annotated[UploadFile, File()],
         regions: Annotated[str, Form()],
         job_id: Annotated[str | None, Form()] = None,
+        project_id: Annotated[str | None, Form()] = None,
         cleaning_mode: Annotated[CleaningMode, Form()] = CleaningMode.SAFE,
     ) -> dict[str, object]:
         max_bytes = runtime_settings.max_upload_mb * 1024 * 1024
         max_px = runtime_settings.max_image_megapixels * 1_000_000
+        png_types = {"image/png", "application/octet-stream"}
         source_bytes = await _validated_upload(source, max_upload_bytes=max_bytes, max_pixels=max_px)
         clean_bytes = await _validated_upload(clean, max_upload_bytes=max_bytes, max_pixels=max_px)
-        mask_bytes = await _validated_upload(mask, max_upload_bytes=max_bytes, max_pixels=max_px)
-        review_bytes = await _validated_upload(review_mask, max_upload_bytes=max_bytes, max_pixels=max_px)
-        protected_bytes = await _validated_upload(protected_mask, max_upload_bytes=max_bytes, max_pixels=max_px)
+        mask_bytes = await _validated_upload(
+            mask,
+            max_upload_bytes=max_bytes,
+            allowed_formats={"PNG"},
+            allowed_media_types=png_types,
+            max_pixels=max_px,
+        )
+        review_bytes = await _validated_upload(
+            review_mask,
+            max_upload_bytes=max_bytes,
+            allowed_formats={"PNG"},
+            allowed_media_types=png_types,
+            max_pixels=max_px,
+        )
+        protected_bytes = await _validated_upload(
+            protected_mask,
+            max_upload_bytes=max_bytes,
+            allowed_formats={"PNG"},
+            allowed_media_types=png_types,
+            max_pixels=max_px,
+        )
         try:
             restored = await asyncio.to_thread(
                 store.restore_client_job,
@@ -299,6 +349,7 @@ def create_app(
                 protected_mask_bytes=protected_bytes,
                 regions_json=regions,
                 cleaning_mode=cleaning_mode,
+                project_id=project_id,
             )
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
@@ -306,13 +357,13 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from None
         return restored.snapshot()
 
-    @app.delete("/v1/projects/{project_id}")
+    @app.delete("/v1/projects/{project_id}", response_model=DeleteProjectResponse)
     def delete_project(project_id: str) -> dict[str, object]:
         """Cascading deletion of all cleaner jobs and assets associated with a project."""
         removed = store.delete_project(project_id)
         return {"project_id": project_id, "deleted_jobs": removed}
 
-    @app.post("/v1/jobs/purge")
+    @app.post("/v1/jobs/purge", response_model=PurgeResponse)
     def purge_jobs(days: int | None = None) -> dict[str, int]:
         """Manually sweep finished job assets (retention window = 0 by default, or older than `days`)."""
         if days is not None and days > 0:
@@ -325,14 +376,14 @@ def create_app(
             removed = store.sweep_completed(retention_hours=0.0)
         return {"deleted": removed}
 
-    @app.post("/v1/jobs/flush-memory")
+    @app.post("/v1/jobs/flush-memory", response_model=FlushMemoryResponse)
     def flush_memory() -> dict[str, str]:
         """Manually trigger model release, garbage collection and OS working set trim."""
         store.unload_models(force=False)
         store.trim_memory()
         return {"status": "ok"}
 
-    @app.delete("/v1/jobs/{job_id}")
+    @app.delete("/v1/jobs/{job_id}", response_model=DeleteJobResponse)
     def delete_job(job_id: str) -> dict[str, str]:
         _job_or_404(store, job_id)
         try:
@@ -344,7 +395,7 @@ def create_app(
             ) from None
         return {"job_id": job_id, "status": "deleted"}
 
-    @app.get("/v1/jobs/{job_id}")
+    @app.get("/v1/jobs/{job_id}", response_model=JobSnapshotResponse)
     def get_job(job_id: str, response: Response) -> dict[str, object]:
         response.headers["Cache-Control"] = "no-store"
         snap = store.get_snapshot(job_id)
@@ -352,7 +403,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Job not found.")
         return snap
 
-    @app.get("/v1/jobs/{job_id}/result")
+    @app.get("/v1/jobs/{job_id}/result", response_model=CleaningResult)
     def get_result(job_id: str, response: Response) -> dict[str, object]:
         response.headers["Cache-Control"] = "no-store"
         job = _job_or_404(store, job_id)
@@ -387,6 +438,7 @@ def create_app(
     @app.post(
         "/v1/jobs/{job_id}/regions/{region_id}/retry",
         status_code=202,
+        response_model=RetryAcceptedResponse,
     )
     async def retry_region(
         job_id: str,
@@ -409,15 +461,22 @@ def create_app(
         )
         parent = _job_or_404(store, job_id)
         with parent.lock:
-            if parent.status is not JobStatus.SUCCEEDED:
+            if parent.status is not JobStatus.SUCCEEDED or parent.result is None:
                 raise HTTPException(status_code=409, detail="Job is not complete.")
-        derived_id = store.submit_retry(
-            job_id,
-            region_id,
-            mask_bytes,
-            cleaner,
-            action,
-        )
+            if not any(region.id == region_id for region in parent.result.regions):
+                raise HTTPException(status_code=404, detail=f"Region not found: {region_id}")
+        try:
+            derived_id = store.submit_retry(
+                job_id,
+                region_id,
+                mask_bytes,
+                cleaner,
+                action,
+            )
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Job not found.") from None
+        except RuntimeError:
+            raise HTTPException(status_code=409, detail="Job is not complete.") from None
         return {
             "job_id": derived_id,
             "status": JobStatus.QUEUED.value,

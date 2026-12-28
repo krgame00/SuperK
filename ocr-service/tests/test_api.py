@@ -402,6 +402,45 @@ class _RetryPipeline(_IdentityPipeline):
     retry_cleaner: str | None = None
     retry_action: str | None = None
 
+    def run(self, image_rgb, progress_callback=None) -> PipelineOutput:
+        from app.schemas import (
+            AutomaticAction,
+            CleanerRoute,
+            PageRole,
+            PixelRect,
+            RegionRecord,
+            RegionStatus,
+            TextRole,
+        )
+
+        out = super().run(image_rgb, progress_callback)
+        return PipelineOutput(
+            source_image=out.source_image,
+            clean_image=out.clean_image,
+            mask=out.mask,
+            review_mask=out.review_mask,
+            protected_mask=out.protected_mask,
+            regions=[
+                RegionRecord(
+                    id="region-1",
+                    rect=PixelRect(x=0, y=0, width=8, height=8),
+                    route=CleanerRoute.FLAT,
+                    confidence=0.95,
+                    status=RegionStatus.READY,
+                    residual_score=0.0,
+                    damage_score=0.0,
+                    page_role=PageRole.COMIC,
+                    text_role=TextRole.DIALOGUE,
+                    eligibility_confidence=0.95,
+                    automatic_action=AutomaticAction.CLEAN,
+                    protection_reasons=[],
+                    text_confirmed=True,
+                    mask_approved=False,
+                )
+            ],
+            timings_ms=out.timings_ms,
+        )
+
     def retry_region(
         self,
         output: PipelineOutput,

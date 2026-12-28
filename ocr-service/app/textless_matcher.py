@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Protocol
@@ -46,6 +47,7 @@ class _DetectionMemoCache:
 
     def __init__(self, maxsize: int = 48) -> None:
         self._maxsize = maxsize
+        self._lock = threading.Lock()
         self._store: OrderedDict[str, tuple[int, list[BoxSummary]]] = OrderedDict()
 
     def get_or_detect(
@@ -55,9 +57,12 @@ class _DetectionMemoCache:
         detector: DetectorLike,
     ) -> tuple[int, list[BoxSummary]]:
         key = hashlib.sha1(raw_bytes).hexdigest() if raw_bytes else None
-        if key and key in self._store:
-            self._store.move_to_end(key)
-            return self._store[key]
+        if key:
+            with self._lock:
+                cached = self._store.get(key)
+                if cached is not None:
+                    self._store.move_to_end(key)
+                    return cached
 
         det = detector.detect(image_rgb)
         boxes = [
@@ -76,9 +81,11 @@ class _DetectionMemoCache:
 
         result = (count, boxes)
         if key:
-            self._store[key] = result
-            if len(self._store) > self._maxsize:
-                self._store.popitem(last=False)
+            with self._lock:
+                self._store[key] = result
+                self._store.move_to_end(key)
+                if len(self._store) > self._maxsize:
+                    self._store.popitem(last=False)
         return result
 
 

@@ -87,6 +87,7 @@ class JobSqliteStore:
         with self._lock:
             conn = self._get_conn()
             conn.executescript(_SCHEMA_SQL)
+            conn.execute("PRAGMA user_version = 1;")
             conn.commit()
 
     def checkpoint(self) -> None:
@@ -205,7 +206,7 @@ class JobSqliteStore:
         with self._lock:
             conn = self._get_conn()
             rows = conn.execute(
-                "SELECT * FROM jobs ORDER BY created_at ASC"
+                "SELECT * FROM jobs ORDER BY created_at ASC, id ASC"
             ).fetchall()
             return [dict(row) for row in rows]
 

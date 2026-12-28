@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 import re
 import shutil
@@ -28,12 +27,12 @@ from app.job_store_io import (
     sweep_completed,
     write_job_assets,
 )
+from app.job_store_restore import hydrate_jobs_from_sqlite
 from app.job_store_sqlite import JobSqliteStore
 from app.job_worker import run_job_execution, run_retry_execution
 from app.pipeline import PipelineOutput, ProgressCallback
 from app.schemas import (
     CleaningMode,
-    CleaningResult,
     JobStage,
     JobStatus,
     ManualRegionAction,
@@ -104,6 +103,7 @@ class JobStore:
         )
         self._jobs: dict[str, JobState] = {}
         self._jobs_lock = threading.RLock()
+        self._restore_locks: dict[str, threading.Lock] = {}
         self._pipeline_instance: Pipeline | None = None
         self._last_completed_output: tuple[str, PipelineOutput] | None = None
         self._active_workers = 0
@@ -130,59 +130,11 @@ class JobStore:
             LOGGER.warning("failed to remove job %s from sqlite", job_id, exc_info=True)
 
     def _hydrate_from_sqlite(self) -> None:
-        try:
-            interrupted = self._sqlite.mark_interrupted_active_jobs(
-                "Interrupted by service restart"
-            )
-            if interrupted > 0:
-                LOGGER.warning(
-                    "marked %d interrupted active job(s) as failed after restart",
-                    interrupted,
-                )
-            stale_ids: list[str] = []
-            for row in self._sqlite.load_all():
-                job_id = str(row["id"])
-                try:
-                    status = JobStatus(row["status"])
-                    stage = JobStage(row["stage"])
-                    cleaning_mode = CleaningMode(row["cleaning_mode"])
-                except ValueError:
-                    stale_ids.append(job_id)
-                    continue
+        hydrate_jobs_from_sqlite(self)
 
-                asset_dir = Path(row["asset_dir"]) if row.get("asset_dir") else None
-                result: CleaningResult | None = None
-                if status is JobStatus.SUCCEEDED:
-                    if asset_dir is None or not asset_dir.is_dir() or not row.get("result_json"):
-                        stale_ids.append(job_id)
-                        continue
-                    try:
-                        result = CleaningResult.model_validate(json.loads(row["result_json"]))
-                    except Exception:
-                        stale_ids.append(job_id)
-                        continue
-
-                job = JobState(
-                    id=job_id,
-                    filename=str(row["filename"]),
-                    source_bytes=b"",
-                    parent_id=row.get("parent_id"),
-                    project_id=row.get("project_id"),
-                    cleaning_mode=cleaning_mode,
-                    status=status,
-                    stage=stage,
-                    completed_regions=int(row.get("completed_regions") or 0),
-                    total_regions=int(row.get("total_regions") or 0),
-                    elapsed_ms=int(row.get("elapsed_ms") or 0),
-                    result=result,
-                    asset_dir=asset_dir,
-                    error=row.get("error"),
-                )
-                self._jobs[job_id] = job
-            if stale_ids:
-                self._sqlite.delete_many(stale_ids)
-        except Exception:
-            LOGGER.warning("failed to hydrate jobs from sqlite", exc_info=True)
+    def _get_restore_lock(self, job_id: str) -> threading.Lock:
+        with self._jobs_lock:
+            return self._restore_locks.setdefault(job_id, threading.Lock())
 
     def submit(
         self,
@@ -293,6 +245,7 @@ class JobStore:
         protected_mask_bytes: bytes,
         regions_json: str,
         cleaning_mode: CleaningMode = CleaningMode.SAFE,
+        project_id: str | None = None,
     ) -> JobState:
         return restore_client_job(
             self,
@@ -304,6 +257,7 @@ class JobStore:
             protected_mask_bytes=protected_mask_bytes,
             regions_json=regions_json,
             cleaning_mode=cleaning_mode,
+            project_id=project_id,
         )
 
     def shutdown(self) -> None:
@@ -429,7 +383,7 @@ class JobStore:
                 return
             if self._pipeline_instance is None:
                 return
-            if not self._active_job_ids():
+            if not self._active_job_ids() and self._active_workers <= 0:
                 self._idle_timer = threading.Timer(
                     self.model_idle_timeout_seconds,
                     self._on_idle_timeout,
@@ -440,7 +394,7 @@ class JobStore:
     def _on_idle_timeout(self) -> None:
         with self._jobs_lock:
             self._idle_timer = None
-            if self._active_job_ids():
+            if self._active_job_ids() or self._active_workers > 0:
                 return
             LOGGER.info(
                 "Idle timeout reached (%s s); releasing heavy models",
@@ -460,11 +414,16 @@ class JobStore:
 
     def _worker_started(self) -> None:
         with self._jobs_lock:
+            if self._idle_timer is not None:
+                self._idle_timer.cancel()
+                self._idle_timer = None
             self._active_workers += 1
 
     def _worker_finished(self) -> None:
         with self._jobs_lock:
             self._active_workers = max(0, self._active_workers - 1)
+            if self._active_workers == 0:
+                self._schedule_idle_unload_if_idle()
 
     def _start_watchdog(self, job: JobState) -> threading.Timer | None:
         if self.job_timeout_seconds <= 0:

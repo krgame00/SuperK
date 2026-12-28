@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import logging
 import os
 import re
@@ -18,6 +17,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from PIL import Image
 
+from app.job_store_restore import restore_client_job
 from app.pipeline import PipelineOutput
 from app.schemas import (
     CleaningMode,
@@ -25,8 +25,22 @@ from app.schemas import (
     JobProgress,
     JobStage,
     JobStatus,
-    RegionRecord,
 )
+
+__all__ = [
+    "JobState",
+    "_decode_mask",
+    "_decode_rgb",
+    "_trim_process_memory",
+    "complete_job",
+    "delete_job",
+    "delete_project",
+    "drop_jobs_with_missing_assets",
+    "restore_client_job",
+    "restore_job_from_disk",
+    "sweep_completed",
+    "write_job_assets",
+]
 
 if TYPE_CHECKING:
     from app.jobs import JobStore
@@ -179,96 +193,6 @@ def restore_job_from_disk(self: JobStore, job_id: str) -> JobState | None:
         return job
     except Exception:
         return None
-
-
-def restore_client_job(
-    self: JobStore,
-    *,
-    job_id: str | None,
-    source_bytes: bytes,
-    clean_bytes: bytes,
-    mask_bytes: bytes,
-    review_mask_bytes: bytes,
-    protected_mask_bytes: bytes,
-    regions_json: str,
-    cleaning_mode: CleaningMode = CleaningMode.SAFE,
-) -> JobState:
-    resolved_id = (
-        job_id
-        if isinstance(job_id, str) and re.fullmatch(r"[0-9a-f]{32}", job_id)
-        else uuid.uuid4().hex
-    )
-    with self._jobs_lock:
-        existing = self._jobs.get(resolved_id)
-    if existing is not None:
-        with existing.lock:
-            if existing.status in (JobStatus.QUEUED, JobStatus.RUNNING):
-                raise RuntimeError("Job is still active.")
-    source_rgb = _decode_rgb(source_bytes)
-    height, width = source_rgb.shape[:2]
-    try:
-        raw_regions = json.loads(regions_json)
-        if not isinstance(raw_regions, list):
-            raise ValueError("regions must be a JSON array")
-        regions = [RegionRecord.model_validate(item) for item in raw_regions]
-    except Exception as exc:
-        raise ValueError("Invalid regions JSON payload.") from exc
-
-    target = self.cache_dir / resolved_id
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.parent / f".{resolved_id}.{uuid.uuid4().hex}.tmp"
-    temporary.mkdir()
-    try:
-        (temporary / "source.png").write_bytes(source_bytes)
-        (temporary / "clean.png").write_bytes(clean_bytes)
-        (temporary / "mask.png").write_bytes(mask_bytes)
-        (temporary / "review-mask.png").write_bytes(review_mask_bytes)
-        (temporary / "protected-mask.png").write_bytes(protected_mask_bytes)
-        source_hash = hashlib.sha256(source_bytes).hexdigest()
-        result = CleaningResult(
-            job_id=resolved_id,
-            source_hash=source_hash,
-            width=width,
-            height=height,
-            clean_asset=f"/v1/jobs/{resolved_id}/assets/clean.png",
-            mask_asset=f"/v1/jobs/{resolved_id}/assets/mask.png",
-            review_mask_asset=f"/v1/jobs/{resolved_id}/assets/review-mask.png",
-            protected_mask_asset=f"/v1/jobs/{resolved_id}/assets/protected-mask.png",
-            regions=regions,
-            timings_ms={"restored": 1},
-            awaiting_review=any(
-                r.status.value == "needs_review" and r.automatic_action.value == "clean"
-                for r in regions
-            ),
-            cleaning_mode=CleaningMode(cleaning_mode),
-        )
-        (temporary / "result.json").write_text(result.model_dump_json(), encoding="utf-8")
-        if target.exists():
-            shutil.rmtree(target, ignore_errors=True)
-        try:
-            temporary.replace(target)
-        except OSError:
-            if target.exists():
-                shutil.rmtree(target, ignore_errors=True)
-            shutil.move(str(temporary), str(target))
-    except Exception:
-        shutil.rmtree(temporary, ignore_errors=True)
-        raise
-
-    job = JobState(
-        id=resolved_id,
-        filename="restored.png",
-        source_bytes=b"",
-        status=JobStatus.SUCCEEDED,
-        stage=JobStage.COMPLETE,
-        result=result,
-        asset_dir=target,
-        cleaning_mode=CleaningMode(cleaning_mode),
-    )
-    with self._jobs_lock:
-        self._jobs[resolved_id] = job
-    self._persist_job(job)
-    return job
 
 
 def sweep_completed(
