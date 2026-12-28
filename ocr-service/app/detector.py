@@ -52,7 +52,8 @@ from app.ort_utils import (
     is_gpu_suspended,
     mark_gpu_device_suspended,
 )
-from app.schemas import EvidenceSource, TextEvidenceRegion
+from app.schemas import EvidenceSource, PixelRect, TextEvidenceRegion
+from app.text_verification_gate import TextVerificationGate
 
 __all__ = [
     "BinaryMask",
@@ -231,16 +232,44 @@ class TextDetector:
         )
 
 
+def _overlaps_any_rect(
+    rect: PixelRect,
+    candidates: Sequence[PixelRect],
+    *,
+    iou_threshold: float = 0.25,
+    min_overlap_threshold: float = 0.60,
+) -> bool:
+    ax1, ay1 = rect.x, rect.y
+    ax2, ay2 = rect.x + rect.width, rect.y + rect.height
+    area_a = max(1, rect.width * rect.height)
+    for other in candidates:
+        bx1, by1 = other.x, other.y
+        bx2, by2 = other.x + other.width, other.y + other.height
+        ox1, oy1 = max(ax1, bx1), max(ay1, by1)
+        ox2, oy2 = min(ax2, bx2), min(ay2, by2)
+        if ox2 <= ox1 or oy2 <= oy1:
+            continue
+        inter = (ox2 - ox1) * (oy2 - oy1)
+        area_b = max(1, other.width * other.height)
+        iou = float(inter) / float(max(area_a + area_b - inter, 1))
+        min_ratio = float(inter) / float(min(area_a, area_b))
+        if iou >= iou_threshold or min_ratio >= min_overlap_threshold:
+            return True
+    return False
+
+
 class HybridTextDetector:
     def __init__(
         self,
         ctd_detector: TextDetector,
         paddle_engine: object | None = None,
         enable_color_sweep: bool = True,
+        verification_gate: TextVerificationGate | None = None,
     ) -> None:
         self.ctd_detector = ctd_detector
         self.paddle_engine = paddle_engine
         self.enable_color_sweep = enable_color_sweep
+        self.verification_gate = verification_gate
 
     def unload(self) -> None:
         """Release detector sessions and engines."""
@@ -249,7 +278,13 @@ class HybridTextDetector:
                 self.ctd_detector.unload()
             except Exception:
                 pass
+        if self.verification_gate is not None:
+            try:
+                self.verification_gate.unload()
+            except Exception:
+                pass
         self.paddle_engine = None
+        self.verification_gate = None
 
     @classmethod
     def from_model_store(
@@ -257,6 +292,7 @@ class HybridTextDetector:
         model_store: ModelStore,
         input_size: int = 1024,
         enable_paddle: bool = True,
+        enable_verification_gate: bool | None = None,
     ) -> Self:
         ctd = TextDetector(model_store, input_size=input_size)
         paddle = None
@@ -266,7 +302,16 @@ class HybridTextDetector:
                 paddle = PaddleOCR(use_gpu=False, use_angle_cls=True, lang="en", show_log=False)
             except (ImportError, RuntimeError, OSError):
                 paddle = None
-        return cls(ctd_detector=ctd, paddle_engine=paddle)
+        use_gate = enable_paddle if enable_verification_gate is None else enable_verification_gate
+        gate = (
+            TextVerificationGate.from_paddle_engines(
+                en_engine=paddle,
+                model_dir=model_store.model_dir,
+            )
+            if use_gate
+            else None
+        )
+        return cls(ctd_detector=ctd, paddle_engine=paddle, verification_gate=gate)
 
     def detect(self, image_rgb: RgbImage) -> DetectionResult:
         if image_rgb.ndim != 3 or image_rgb.shape[2] != 3:
@@ -282,6 +327,7 @@ class HybridTextDetector:
         pre_filtered_blocks = [
             b for b in ctd_res.blocks if not is_non_text_artwork_region(image_rgb, b.rect)
         ]
+        ctd_yolo_rects = [b.rect for b in pre_filtered_blocks]
 
         # First merge vertically adjacent blocks to prevent inter-line gaps from dropping dialogue lines
         merged_blocks = _merge_adjacent_blocks(pre_filtered_blocks, max_gap=40)
@@ -290,8 +336,8 @@ class HybridTextDetector:
         if recovered_blocks:
             merged_blocks = _merge_adjacent_blocks(merged_blocks + recovered_blocks, max_gap=30)
 
-        # Filter blocks with almost zero text seed or solid dark artwork silhouettes fused
-        # into larger background structures (e.g. utility-pole insulators, hair tufts).
+        # Filter blocks with almost zero text seed, solid dark artwork silhouettes,
+        # or at-risk candidates that fail OCR text verification.
         filtered_blocks: list[DetectedBlock] = []
         for b in merged_blocks:
             pad = 6
@@ -305,6 +351,15 @@ class HybridTextDetector:
                 continue
             if is_non_text_artwork_region(image_rgb, b.rect):
                 continue
+            if self.verification_gate is not None:
+                from_ctd_yolo = _overlaps_any_rect(b.rect, ctd_yolo_rects)
+                if not self.verification_gate.should_keep_block(
+                    image_rgb,
+                    ctd_res.mask_probability,
+                    b,
+                    from_ctd_yolo=from_ctd_yolo,
+                ):
+                    continue
             filtered_blocks.append(b)
         merged_blocks = filtered_blocks
 

@@ -21,6 +21,10 @@ from app.detector_postprocess import (
     _restrict_to_seed_vicinity,
 )
 from app.schemas import EvidenceSource, PixelRect, TextEvidenceRegion
+from app.text_verification_gate import (
+    is_valid_uncovered_paddle_detection,
+    should_keep_tattoo_block,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -220,6 +224,9 @@ def _stamp_uncovered_paddle_box(
     conf: float,
 ) -> None:
     """Stamp stroke/glow evidence and append region/block for an uncovered Paddle box."""
+    rect = PixelRect(x=bx1, y=by1, width=bx2 - bx1, height=by2 - by1)
+    if not is_valid_uncovered_paddle_detection(image_rgb, ctd_prob, rect, text, conf):
+        return
     crop = image_rgb[by1:by2, bx1:bx2]
     if crop.size > 0:
         local_prob = ctd_prob[by1:by2, bx1:bx2]
@@ -426,10 +433,12 @@ def _apply_corroborated_skin_tattoos(
             tw = int(t_stats[t_id, cv2.CC_STAT_WIDTH])
             th = int(t_stats[t_id, cv2.CC_STAT_HEIGHT])
             if t_stats[t_id, cv2.CC_STAT_AREA] >= 30:
-                combined_blocks.append(
-                    DetectedBlock(
-                        rect=PixelRect(x=tx, y=ty, width=tw, height=th),
-                        confidence=0.75,
+                t_rect = PixelRect(x=tx, y=ty, width=tw, height=th)
+                if should_keep_tattoo_block(t_rect, combined_blocks):
+                    combined_blocks.append(
+                        DetectedBlock(
+                            rect=t_rect,
+                            confidence=0.75,
+                        )
                     )
-                )
     return combined_prob

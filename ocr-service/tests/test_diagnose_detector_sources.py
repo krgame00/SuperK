@@ -69,7 +69,10 @@ def test_diagnose_image_attributes_ctd_and_paddle_sources(tmp_path: Path) -> Non
     )
     paddle = _StubPaddle(
         lines=[
-            ([[180, 180], [260, 180], [260, 220], [180, 220]], ("SFX", 0.30)),
+            # Valid multi-char high-confidence box -> kept
+            ([[180, 180], [260, 180], [260, 220], [180, 220]], ("SFX", 0.82)),
+            # Low-confidence noise box (< 0.50) -> rejected by text verification gate
+            ([[180, 40], [240, 40], [240, 70], [180, 70]], ("NOISE", 0.30)),
         ]
     )
     hybrid = HybridTextDetector(ctd_detector=ctd, paddle_engine=paddle)  # type: ignore[arg-type]
@@ -80,4 +83,4 @@ def test_diagnose_image_attributes_ctd_and_paddle_sources(tmp_path: Path) -> Non
     assert row.ctd_plus_seg_final == 1
     assert row.paddle_added == 1
     assert row.total_final == 2
-    assert row.conf_lt_035 == 1
+    assert row.conf_lt_035 == 0

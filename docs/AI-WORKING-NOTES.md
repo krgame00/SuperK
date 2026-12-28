@@ -1,5 +1,45 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Optional ONNX Text-vs-Artwork Classifier (Step 3, R1 Model) + OCR Gate Integration — 2026-12-28
+
+### Status: VERIFIED WORKING (`403 passed` pytest, `ruff` PASS, `432 files < 600 lines`, Golden `FP 40 -> 8 (-80%)`, `Micro P 94.94%`, `Recall 1.0000`, `Perfect F1 9/14`, 43-page audit verified)
+
+1) **New Optional ONNX Classifier Module (`ocr-service/app/text_artwork_classifier.py`, wired via `text_verification_gate.py` & `detector.py`):**
+   - Trained lightweight BN-folded Depthwise-Separable CNN (`TextVsArtworkNet`, `492,321` params, **`1.87 MB`** FP32 ONNX opset 17, SHA-256 `19B8F983...27A1`) on RTX 5050 CUDA strictly on the 43 extra pages (`1,859` crops, 35 train / 7 val pages, zero overlap with `tests/golden/`).
+   - Held-out Golden ROC-AUC across 3 training rounds confirmed **Round 1 (`text_vs_artwork.onnx`)** generalizes best (`AUC_all=0.9587`, `no-OCR seg_recovery >= 80px` margin `0.6337`: 4/5 large art FPs `<= 0.2460` vs 8/8 large GT TPs `>= 0.8797`).
+   - Runs on `CPUExecutionProvider` (`max_diff=1.13e-06` vs PyTorch, **`0.23 ms/box`** median, `0.17 ms/box` batch-16, zero VRAM), loads as an optional fail-open fallback via `TextArtworkClassifier.from_model_dir(model_store.model_dir)` (quietly returns `None` if `ocr-service/models/text_vs_artwork.onnx` is absent), and releases cleanly on `HybridTextDetector.unload()`.
+   - Fast-path gate rule for large `seg_recovery` blocks (`max_side >= 80`): exempt high-confidence blocks on a clean white ring (`det_conf >= 0.65` and `ring_white >= 0.90`, preserving large isolated SFX like `オ` on `public/demo/page.png`); otherwise run CPU ONNX first (`~0.23 ms`), keep immediately if `p_text >= 0.30`, or double-check via OCR `det+rec` if `p_text < 0.30` so readable banners stay intact and uncorroborated artwork FPs are rejected.
+
+2) **Real-Model Benchmark Progression (`scripts/benchmark_detector.py --dir tests/golden`, 14 untouched pages + 43-page visual audit):**
+   - **Baseline (`6c5cc24` + v3):** `TP=150/150`, `FP=40` (`37` art + `3` non-GT text), Micro P `78.95%`, Recall `100.00%`, Micro F1 `0.8824`, Perfect F1 `1/14`, mean `554.9 ms/page`.
+   - **Step 2 (+ Risk-Tiered OCR Gate):** `TP=150/150`, `FP=12` (`-70.0%`), Micro P `92.59%`, Recall `100.00%`, Micro F1 `0.9615`, Perfect F1 `7/14`, mean `913.9 ms/page`.
+   - **Step 3 (+ Optional ONNX Classifier R1, `th=0.30` + clean-white SFX exemption):** `TP=150/150`, **`FP=8` (`-80.0%` total; only `5` genuine artwork FPs left, `-86.5%`)**, Micro P **`94.94%`** (`+15.99%`), Recall **`100.00%`** (Zero Recall Drop), Micro F1 **`0.9740`** (`+0.0916`), Macro P/F1 **`94.69% / 0.9710`**, Perfect F1 **`9/14`** (`page_01, 02, 03, 04, 08, 09, 12, 13, 14`).
+   - **43-Page Extra Audit (`.scratch/extra_audit`, 40 B&W + 3 Color):** total blocks reduced `756 -> 553` (`-203` / `-26.85%`); `0` dialogue bubbles dropped (OCR double-check rescued 2 speech bubbles); tuning `SEG_CLASSIFIER_THRESHOLD` from `0.35 -> 0.30` + clean-white-ring exemption verified live recovery of both `job_9b9736a7` SFX (`ズリ`, `p=0.3474`) and `public/demo/page.png` SFX (`オ`, `det_conf=0.703`, `ring_white=0.948`).
+
+3) **Verification Evidence:**
+   - `ocr-service/.venv/Scripts/python.exe -m pytest -q -m "not model"`: **403 passed** (including 6 tests in `ocr-service/tests/test_text_artwork_classifier.py`).
+   - `uvx --from ruff==0.17.8 ruff check app scripts tests modal_app.py`: `All checks passed!`.
+   - `node scripts/check-file-size.mjs`: PASS (`432 files checked (< 600 lines)`).
+
+## Risk-Tiered OCR Text-Verification Gate (`HybridTextDetector`) — 2026-12-28
+
+### Status: VERIFIED WORKING (`397 passed` pytest, `ruff` PASS, `430 files < 600 lines`, Golden `FP 40 -> 12 (-70%)`, `Recall 1.0000`)
+
+1) **New Modular Gate (`ocr-service/app/text_verification_gate.py`, wired via `detector.py` & `detector_hybrid_stages.py`):**
+   - `is_valid_uncovered_paddle_detection`: rejects uncovered PaddleOCR boxes with `conf < 0.50`, punctuation-only hallucinations (`:`, `...`), single-character chin/mouth hallucinations lacking CTD segmentation support (`seed_ratio < 0.08` and `seed_max < 0.50`), and shape-filter artwork FPs, while allowing high-confidence multi-character OCR (`>= 2` meaningful chars, `conf >= 0.80`) to override shape heuristics (preserving real text like `"hmm"` on `page_14.jpg`).
+   - `should_keep_tattoo_block`: keeps corroborated pixel evidence in `combined_prob` while dropping tiny standalone tattoo-CC fragments (`min_side < 12` or `area < 144`) and fragments `>= 50%` covered by existing blocks.
+   - `TextVerificationGate`: risk-tiered OCR `det+rec` gate (2x upscale + replicate border for small crops + 90° CCW rotation for tall vertical text; Japanese primary + English fallback) applied only to at-risk `seg_recovery` (`seed_max < 0.80`, low conf/seed, or large non-white low-conf) and at-risk `ctd_yolo` (non-white + sparse seed) candidates.
+   - Calibrated across 57 real manga pages (`14` GT-labeled `tests/golden/` + `43` unique pages from `.cache/jobs/` and `saved_projects/`).
+
+2) **Real-Model Benchmark (`scripts/benchmark_detector.py --dir tests/golden`, 14 pages):**
+   - **Before (`6c5cc24` + v3):** `TP=150/150`, `FP=40`, Micro P `78.95%`, Recall `100.00%`, Micro F1 `0.8824`, Perfect F1 `1/14` pages, mean `554.9 ms/page`.
+   - **After (+ OCR Gate):** `TP=150/150`, **`FP=12` (`-70.0%`, 3 of 12 are real non-GT text)**, Micro P **`92.59%`** (`+13.64%`), Recall **`100.00%`** (Zero Recall Drop), Micro F1 **`0.9615`** (`+0.0791`), Macro P/F1 **`92.79% / 0.9604`**, Perfect F1 **`7/14`** pages (`page_01, 03, 08, 09, 12, 13, 14`), mean `913.9 ms/page` (median `929.4 ms`).
+
+3) **Verification Evidence:**
+   - `ocr-service/.venv/Scripts/python.exe -m pytest -q -m "not model"`: **397 passed** (including 6 new tests in `ocr-service/tests/test_text_verification_gate.py`).
+   - `uvx --from ruff==0.17.8 ruff check app scripts tests modal_app.py`: `All checks passed!`.
+   - `node scripts/check-file-size.mjs`: PASS (`430 files checked (< 600 lines)`).
+
 ## Non-Text Artwork Filter v3 (B&W Manga Screentone Bars, Shock-Burst Strokes & Eyes) — 2026-12-28
 
 ### Status: VERIFIED WORKING (`391 passed` pytest, `ruff` PASS, `429 files < 600 lines`)
