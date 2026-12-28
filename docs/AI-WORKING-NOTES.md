@@ -1,5 +1,50 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## API Contracts Audit Remediation (`F-API-01`–`F-API-12`) — 2026-12-28
+
+### Status: VERIFIED WORKING (`154/154` Vitest files / `1,477/1,477` tests, `413/413` Python pytest, `ruff` PASS, `7/7` Rust `cargo test`, `typecheck`, `lint`, `437 files < 600 lines`, `madge` 0 cycles, `npm run build` PASS)
+
+1) **P1 Core Contract & Auth Fixes (`F-API-01`–`F-API-04`):**
+   - **`F-API-01` (Cloud Mode Extension Interop & Preflight):** Expanded `src/proxy.ts` and `lib/server/extensionOrigin.ts` to allow verified extension CORS `OPTIONS` preflight on `/api/translate`, `/api/translation-review`, and `/api/clean/v1/*` alongside `/api/extension/*`, exported `OPTIONS` + `withExtensionCors()` on those routes, added `cloudAccessToken` (`chrome.storage.local` only, never `sync`) to `chrome-extension/popup.{html,js}`, `server.js`, and `background.js` sending `x-superk-access-token`, normalized `stored.serverUrl` in `OPEN_EDITOR`, and failed fast when `inpaintImage` receives an initial `status: "failed"`.
+   - **`F-API-02` (Synced `"local"` Isolation on Gemini-Only Routes):** Added `geminiOnly?: boolean` to `resolveEffectiveTranslationContext()` in `lib/server/geminiDispatch.ts` (matching both `"local"` and `parseModelPreference(...).engine === "local"`), wired into `src/app/api/translation-review/route.ts` and `src/app/api/mask-review/route.ts` so omitted `modelPreference` falls back to `"auto"` while explicit `"local"` still returns `400 UNSUPPORTED_ENGINE`.
+   - **`F-API-03` (Unified Cleaner Config & `/v1/health`):** Added `lib/server/cleanerConfig.ts` (`resolveDefaultCleanerUrl()`, `getServerCleanerSecretHeaders()`) shared across `clean/[...path]`, `system/storage`, `system/logs`, and `extensionSettingsStore`, forwarded `x-superk-cleaner-secret` in `src/app/api/system/storage/route.ts`, and added `@app.get("/v1/health")` alias in `ocr-service/app/api.py`.
+   - **`F-API-04` (Cleaning & Restore Contract Parity):** Changed `ocr-service/app/protected.py:_record()` to emit `mask_approved=False` matching the `approval_revision` invariant, resolved `RETRY_CLEANER_ALIASES` (`opencv` -> `gradient`) in `ocr-service/app/api_tools_routes.py`, extended `lib/cleaning/types.ts` (`CleanerOverride` + `CleaningJob.cleaningMode`), preserved `scanline_ratios` and `project_id` across `POST /v1/jobs/restore`, and split `lib/cleaning/clientDecoders.ts` to keep `lib/cleaning/client.ts` under 600 lines.
+
+2) **P2 Error, Concurrency, OpenAPI, Validation, Pagination & Docs (`F-API-05`–`F-API-10`):**
+   - **`F-API-05` (Unified Error Parsing & Propagation):** Added JSON `{ error, detail, code }` envelopes on `/api/*` in `src/proxy.ts`, added `lib/http/extractErrorMessage.ts` (`formatApiErrorDetail`, `readSafeJsonBody`, `extractResponseErrorMessage`) wired into `lib/cleaning/client.ts`, `lib/translation/requestError.ts`, `useMaskEditorAiAudit.ts`, `useWorkspaceModalsState.ts`, `useExtensionWorkspaceBridge.ts`, `SettingsAiModelSection.tsx`, `SettingsStoryContextSection.tsx`, and `SettingsSystemAndExportSection.tsx`; forwarded `GeminiRequestError` status + `Retry-After` in `mask-review` and `translate`; added `400 SAFETY_BLOCKED` detection in `src/app/api/story-summary/route.ts`.
+   - **`F-API-06` (OCR Concurrency & Lifecycle Safety):** Extracted `ocr-service/app/job_store_restore.py` with per-`job_id` restore locks (`_restore_locks` in `JobStore`, 6-thread parallel restore 0x `500`), wrapped `clean_crop` and `detect_textless_pair` in `_worker_started()`/`_worker_finished()` (and guarded `_on_idle_timeout`), added `threading.Lock` inside `_DetectionMemoCache` (`textless_matcher.py`), and checked unknown `region_id` synchronously (`404`) before `submit_retry`.
+   - **`F-API-07` (FastAPI Typed OpenAPI & Secret-Gated Docs):** Added Pydantic response models in `ocr-service/app/api_schemas.py` bound to all JSON routes in `api.py` and `api_tools_routes.py`, and disabled `/docs`, `/redoc`, `/openapi.json` whenever `SUPERK_CLEANER_SECRET` is configured.
+   - **`F-API-08` (Validation Boundaries):** Rejected non-string `imageBase64` with `400` before `413` check (`translationPromptAndValidation.ts`), enforced 64 KB body limit + plain-object check (`400`) on `translate/models` and `translate/local-models`, matched `workspace/append` `pageUrl` validation with `verifyWorkspaceHandoff`, widened CJK regex in `lib/translation/sanitizer.ts` (`\u3400-\u4dbf`, `\u4e00-\u9fff`, `\uf900-\ufaff`), enforced PNG-only masks + dimension matching on `/v1/jobs/restore`, and fixed `detect/bubbles` non-int / `width: 0` handling (`400`).
+   - **`F-API-09` (Deterministic Ordering & Cap-50 Fix):** Fixed `publish-back` cap-50 off-by-1 eviction (updates refresh LRU in place without evicting `p-0`), added deterministic tie-breakers in `/v1/system/storage` (`(-bytes, -mtimeMs, id)`), `job_store_sqlite.py` (`ORDER BY created_at ASC, id ASC`), and `SystemLogsModal.tsx`, and honored `?limit=` (`1..1000`) in `GET /api/system/logs`.
+   - **`F-API-10` (Docs Sync):** Updated `docs/FEATURE-MAP.md`, `docs/DEPLOY-VERCEL-MODAL.md`, `chrome-extension/README.md`, and `docs/adr/0001`, `0019`, `0020`, `0022`.
+
+3) **P3 Versioning & Tauri v2 Desktop IPC (`F-API-11`–`F-API-12`):**
+   - **`F-API-11`:** Added `CURRENT_BUNDLE_SCHEMA_VERSION` validation (`400 UNSUPPORTED_SCHEMA_VERSION`) in `src/app/api/system/project-backup/route.ts`, stamped `PRAGMA user_version = 1` in `ocr-service/app/job_store_sqlite.py`, and documented API compatibility/deprecation policy in `docs/adr/0022-pluggable-server-state-and-tauri-desktop-baseline.md`.
+   - **`F-API-12`:** Upgraded `save_export_file` in `src-tauri/src/filesystem.rs` to accept raw binary `tauri::ipc::Request` (`InvokeBody::Raw` + percent-encoded UTF-8 headers `x-superk-dir-path`/`x-superk-filename`, keeping `InvokeBody::Json` fallback), standardized `DesktopServiceStatus` to `camelCase` (`src-tauri/src/services.rs`), and added structured `pickDesktopExportDirectoryDetailed()` / `openDesktopFolderInExplorerDetailed()` helpers in `lib/desktop/tauriBridge.ts`.
+
+4) **Verification Evidence:**
+   - Vitest (`154/154` files, `1,477/1,477` tests, excluding `tests/api/nextServer.integration.test.ts` while `:3000` is running): PASS (`exit 0`, including new `tests/server/apiContractRemediation.test.ts` and updated `cloudModeSecurity.test.ts`, `routeExports.test.ts`, `systemRoutes.test.ts`, `tauriBridge.test.ts`).
+   - Python (`ocr-service`): `.venv\Scripts\python.exe -m pytest -q -m "not model"` -> **`413 passed`** (including 7 new tests in `ocr-service/tests/test_api_contracts.py`); `.venv\Scripts\ruff.exe check app scripts tests modal_app.py` -> **`All checks passed!`**.
+   - Rust (`src-tauri`): `cargo test --manifest-path src-tauri/Cargo.toml` -> **`7 passed`**, 0 warnings.
+   - Static gates & production build: `npm run typecheck` (`exit 0`), `npm run lint` (`exit 0`, 0 warnings), `node scripts/check-file-size.mjs` (`437 files checked < 600 lines`, `exit 0`), `npx madge --circular` (`386 files`, 0 cycles, `exit 0`), `npm run build` (`Next.js 16.5.2 Turbopack`, `9.1s` compile, `21/21` routes, standalone assets synced, `exit 0`).
+
+## `PageFilmstrip` Virtualization (`PERF-07` Follow-Up for 100+ Pages) — 2026-12-28
+
+### Status: VERIFIED WORKING (Unit & Static PASS — `14/14` Vitest files / `140/140` tests, `typecheck`, `lint`, `check-file-size`, `madge` PASS; `npm run build` & live 120-page Chromium check deferred while user's live server on `:3000` holds `.next/standalone` lock)
+
+1) **Implementation:**
+   - Added `hooks/useFilmstripVirtualization.ts` using `@tanstack/react-virtual` (`useVirtualizer`) with reactive `useSyncExternalStore` breakpoint tracking (`(min-width: 1024px)`) so `bottom` (horizontal), `left-rail` (vertical), and `responsive` layouts switch axis cleanly without hydration mismatch or React Compiler lint issues.
+   - Replaced eager all-pages thumbnail loop with visible-window on-demand thumbnail generation (`overscan: 6`, `THUMBNAIL_FLUSH_BATCH_SIZE = 3`, bounded `MAX_CACHED_THUMBNAILS = 120` LRU eviction, pruning removed URLs).
+   - Scheduled `virtualizer.measure()` (on axis change) and `virtualizer.scrollToIndex(currentPage, { align: "auto" })` via `queueMicrotask` so active pages stay in view across 100+ page jumps without triggering React 19 `flushSync` lifecycle warnings.
+   - Disabled virtualization when `isCollapsed` or `isFocusMode` is active so collapsed/hidden rails mount `0` thumbnail buttons.
+   - Updated `components/workspace/PageFilmstrip.tsx` to render virtualized positioned items inside `filmstrip-virtual-track` while preserving drag-and-drop reorder (`clientX`/`clientY`), wheel horizontal scrolling, readiness/duplicate/status badges, and existing responsive classes.
+
+2) **Tests & Verification Evidence:**
+   - Added 2 150-page virtualization tests in `tests/workflow/PageFilmstrip.test.tsx` (horizontal 150-page bounded DOM `< 40` + visible-window-only `generateThumbnail` calls; vertical `left-rail` 150-page bounded DOM `< 30` + jump to page 121 mounting index `120` and unmounting `0` + `0` items when collapsed).
+   - Vitest (`tests/workflow` + 6 filmstrip/workspace suites): **`14 passed (14)`, `140 passed (140)`** in 18.78s (exit `0`).
+   - Static gates: `npm run typecheck` (exit `0`), `npm run lint` (exit `0`), `node scripts/check-file-size.mjs` (`432 files < 600 lines`, exit `0`), `madge --circular` (`383 files`, 0 cycles, exit `0`).
+   - Pending live build/browser run: `npm run build` was safely aborted by `scripts/prebuild-check.mjs` because user's live standalone server (`PID 3876`) is actively running on port `3000`; ready to run `npm run build` + `verify-filmstrip-120.mjs` (120-page Chromium test) + `test:e2e` once port `3000` is stopped.
+
 ## Optional ONNX Text-vs-Artwork Classifier (Step 3, R1 Model) + OCR Gate Integration — 2026-12-28
 
 ### Status: VERIFIED WORKING (`403 passed` pytest, `ruff` PASS, `432 files < 600 lines`, Golden `FP 40 -> 8 (-80%)`, `Micro P 94.94%`, `Recall 1.0000`, `Perfect F1 9/14`, 43-page audit verified)

@@ -37,6 +37,12 @@ The Architecture Audit (`ARCHITECTURE-AUDIT.md`) identified three structural dri
 5. **Clean Lifecycle Hooks in `ocr-service`:**
    - `JobStore` and `create_app()` expose explicit `on_persist` and `on_shutdown` callbacks so deployment adapters (such as `ocr-service/modal_app.py` calling `cache_volume.commit()`) integrate cleanly without monkey-patching private methods.
 
+6. **API Consumer Compatibility, Versioning & Deprecation Policy (`F-API-11`):**
+   - **Next.js `/api/*` (monorepo-coupled Web UI):** Deployed atomically with the frontend; unversioned paths are intentional. Any breaking payload change affecting the Chrome Extension (`/api/extension/*`, `/api/translate`, `/api/translation-review`, `/api/clean/v1/*`) MUST remain additive-compatible across at least one packaged extension release (keep legacy aliases such as `modelHierarchy` and `jobId`/`job_id` until deprecation notice is recorded in `docs/AI-WORKING-NOTES.md`).
+   - **FastAPI `ocr-service` `/v1/*`:** Deployed independently on Modal/Colab or local Windows `.venv`. Breaking changes require bumping `pipeline_version` (checked by the web client) or introducing `/v2/*`, verified by the FastAPI OpenAPI schema regression test in `ocr-service/tests/`.
+   - **Persistent Schemas:** `.superk` project bundles enforce `format: "superk-project-v1"` and `schemaVersion <= CURRENT_BUNDLE_SCHEMA_VERSION` (`1`) on both client import (`lib/storage/projectStoreMigrations.ts`) and server backup (`POST /api/system/project-backup`). SQLite `jobs.db` stamps `PRAGMA user_version = 1` on initialization so future migrations are explicit and reversible.
+   - **Tauri v2 Desktop IPC:** Commands preserve backwards-compatible JSON fallbacks when introducing binary `tauri::ipc::Request` payloads, and return structured errors instead of silently discarding OS/allowlist rejections.
+
 ## Consequences
 
 - **Positive:** Eliminates cross-route coupling (`0` imports between `src/app/api/*` routes), enables deterministic multi-instance testing and future Redis/KV adoption in one place, removes monkey-patching in `modal_app.py`, and aligns ADRs with actual production code.

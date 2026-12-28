@@ -27,13 +27,29 @@ modal deploy ocr-service/modal_app.py
 | :--- | :--- | :--- |
 | `SUPERK_DEPLOY_MODE` | `cloud` | เปิดโหมดคลาวด์ (ปิด shutdown/disk-backup) |
 | `SUPERK_ALLOWED_HOSTS` | `superk-mu.vercel.app` | โดเมนที่อนุญาตให้เรียก API |
-| `SUPERK_ACCESS_PASSWORD` | `รหัสผ่านส่วนตัวของคุณ` | ล็อกหน้าเว็บ + API ด้วย Basic Auth |
-| `SUPERK_PAIRING_TOKEN` | `โทเค็นสุ่มยาว 32+ ตัวอักษร` | *(ถ้าใช้ Chrome Extension ใน Cloud Mode)* ยืนยันตัวตนสำหรับ `/api/extension/*` |
-| `SUPERK_CLEANER_URL` | `https://...modal.run` | URL ของ Modal `ocr-service` |
-| `SUPERK_CLEANER_SECRET` | `รหัสเดียวกับใน Modal Secret` | ยืนยันตัวตนระหว่าง Vercel ↔ Modal |
+| `SUPERK_ACCESS_PASSWORD` | `รหัสผ่านส่วนตัวของคุณ` | ล็อกหน้าเว็บ + API ด้วย Basic Auth และรองรับ header `x-superk-access-token` สำหรับส่วนขยาย |
+| `SUPERK_PAIRING_TOKEN` | `โทเค็นสุ่มยาว 32+ ตัวอักษร` | *(ถ้าใช้ Chrome Extension ใน Cloud Mode)* ยืนยันตัวตนสำหรับ `/api/extension/*`, `/api/translate`, `/api/translation-review`, `/api/clean/v1/*` |
+| `SUPERK_ALLOWED_EXTENSION_IDS` | `abcdefghijklmnop...` | *(แนะนำเมื่อเปิดใช้ Extension ใน Cloud Mode)* คั่นด้วยจุลภาคเพื่อจำกัด `chrome-extension://<id>` ที่อนุญาตผ่าน CORS preflight |
+| `SUPERK_CLEANER_URL` | `https://...modal.run` | URL ของ Modal `ocr-service` (ใช้เป็น default cleaner ของทั้ง `/api/clean`, `/api/system/storage`, `/api/system/logs`) |
+| `SUPERK_CLEANER_SECRET` | `รหัสเดียวกับใน Modal Secret` | ยืนยันตัวตนระหว่าง Vercel ↔ Modal ผ่าน `x-superk-cleaner-secret` (เมื่อตั้งค่า FastAPI จะปิด `/docs`, `/redoc`, `/openapi.json` อัตโนมัติ) |
 | `GEMINI_API_KEY` | *(ไม่บังคับ)* | ใส่ได้ถ้าไม่อยากกรอก key ในมือถือ (หรือใส่ใน Settings เองแบบ BYOK) |
 
-จากนั้นกด **Redeploy** บน Vercel เมื่อเปิดเว็บจากมือถือ/นอกบ้าน เบราว์เซอร์จะถามรหัสผ่าน (กรอก username อะไรก็ได้ + Password = `SUPERK_ACCESS_PASSWORD`)
+จากนั้นกด **Redeploy** บน Vercel เมื่อเปิดเว็บจากมือถือ/นอกบ้าน เบราว์เซอร์จะถามรหัสผ่าน (กรอก username อะไรก็ได้ + Password = `SUPERK_ACCESS_PASSWORD`) หากเชื่อมต่อจาก Chrome Extension ให้กรอก **Cloud Access Token** (ค่าเดียวกับ `SUPERK_ACCESS_PASSWORD`) และ **Pairing Token** (ค่าเดียวกับ `SUPERK_PAIRING_TOKEN`) ใน popup ของส่วนขยาย (เก็บแยกใน `chrome.storage.local`)
+
+### เส้นทางที่ถูกจำกัด (`403`) และ Custom Headers ใน Cloud Mode
+
+- เส้นทางที่ปิดใช้งานใน Cloud Mode (`403 Forbidden`):
+  1. `GET /api/system/shutdown` และ `POST /api/system/shutdown`
+  2. `GET /api/system/project-backup` และ `POST /api/system/project-backup`
+  3. `POST /api/clean/v1/jobs/purge`
+  4. `POST /api/clean/v1/jobs/flush-memory`
+  5. `POST /api/clean/v1/models/unload`
+  6. `DELETE /api/clean/v1/projects/{projectId}`
+- Custom HTTP headers ที่รองรับข้าม Client ↔ Server ↔ Sidecar:
+  - `x-superk-access-token`: ยืนยันตัวตนเข้า Cloud Mode แทน Basic Auth (ใช้โดย Extension)
+  - `x-superk-pairing-token` / `Authorization: Bearer <token>`: ยืนยันตัวตนของ Chrome Extension
+  - `x-superk-cleaner-url`, `x-superk-cleaner-secret`, `x-superk-cleaner-fallback`: เลือก remote cleaner (เช่น Colab/Modal) จากหน้า Settings
+  - `x-superk-client`: ระบุ client type (เช่น `tauri-desktop`) สำหรับ bypass เงื่อนไขเฉพาะ desktop บน loopback
 
 ## 3. การใช้งาน Local Desktop เดิม
 

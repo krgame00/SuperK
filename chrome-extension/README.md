@@ -1,37 +1,36 @@
 # SuperK Chrome Extension
 
-ส่วนเสริม Chrome สำหรับคลิกขวาที่ภาพมังงะแล้วแปลทับบนหน้าเว็บ ใช้ API `/api/translate` ของระบบ SuperK เดิม หรือใช้ Gemini API Key โดยตรง
+ส่วนเสริม Chrome สำหรับคลิกขวาที่ภาพมังงะแล้วแปลทับบนหน้าเว็บ ใช้ API `/api/translate`, `/api/translation-review`, และ `/api/clean/v1/jobs` ของระบบ SuperK หรือใช้ Gemini API Key โดยตรง
 
 ## ติดตั้งบนเครื่องนี้
 
-1. เปิด Terminal ที่โฟลเดอร์ `manga-translator` รัน `npm run dev` แล้วเปิดระบบทิ้งไว้
+1. เปิด Terminal ที่โฟลเดอร์โปรเจกต์ `manga-translator` รัน `npm run dev` (หรือเปิดแอป Tauri Desktop) แล้วเปิดระบบทิ้งไว้
    - ถ้า npm เรียกไม่ขึ้น ใช้ `node node_modules/next/dist/bin/next dev -H 127.0.0.1` แทน
-   - ตั้งค่าผู้ให้บริการแปลใน `.env.local` ตามระบบเดิม เช่น `GEMINI_API_KEY` หรือคู่ `SUPERK_TRANSLATE_BASE_URL` / `SUPERK_TRANSLATE_API_KEY`
+   - ตั้งค่าผู้ให้บริการแปลใน `.env.local` เช่น `GEMINI_API_KEY` หรือตั้งค่าผ่านหน้า Settings ของเว็บหลัก
 2. เปิด `chrome://extensions` ใน Chrome แล้วเปิด **Developer mode**
-3. กด **Load unpacked** เลือก `C:\Users\PC\Downloads\manga-translator\chrome-extension` (โฟลเดอร์ที่มี `manifest.json`)
-4. กดไอคอน SuperK เลือก **ใช้ระบบ SuperK ของฉัน** ใส่ `http://127.0.0.1:3000` ถ้าแอปใช้พอร์ตอื่น ให้เปลี่ยนตามนั้น
+3. กด **Load unpacked** เลือกโฟลเดอร์ `<project-root>/chrome-extension` (โฟลเดอร์ที่มี `manifest.json`)
+4. กดไอคอน SuperK เลือก **ใช้ระบบ SuperK ของฉัน** ใส่ `http://127.0.0.1:3000` (หรือ URL `https://` ของเซิร์ฟเวอร์ Cloud)
+   - กรอก **Pairing Token** ที่คัดลอกจากหน้า Settings ของเว็บหลัก
+   - หากต่อเซิร์ฟเวอร์ **Cloud Mode** (`SUPERK_DEPLOY_MODE=cloud`) ให้กรอก **Cloud Access Token** (ค่าเดียวกับ `SUPERK_ACCESS_PASSWORD`) เพิ่มเติม
 5. กด **บันทึกการตั้งค่า** เปิดเว็บมังงะ คลิกขวาที่ภาพ → **แปลภาพมังงะด้วย SuperK**
 
 หลังแก้ไฟล์ส่วนเสริม กด Reload ที่ `chrome://extensions` และรีเฟรชเว็บมังงะที่เปิดค้างอยู่
 
 ## การใช้งาน
 
-- ค่าเริ่มต้นแปลเป็นภาษาไทย ใช้โมเดลอัตโนมัติจาก backend
-- โหมดระบบ SuperK ใช้คีย์บนเซิร์ฟเวอร์ ไม่ส่ง Gemini Key ที่เก็บในส่วนเสริมไปให้เซิร์ฟเวอร์ และไม่ได้คัดลอกการตั้งค่าใน localStorage ของเว็บหลัก
-- ถ้าใช้ backend แบบ OpenAI-compatible โมเดลขึ้นกับการตั้งค่าบนเซิร์ฟเวอร์ ตามพฤติกรรมของ API เดิม
-- โหมด **ใช้ Gemini API Key โดยตรง** ไม่ต้องเปิด backend แต่ต้องกรอกคีย์ในส่วนเสริม
-- ใน **ตัวเลือกการแปลและแสดงผล** เลือกพื้นขาวปิดข้อความเดิม หรือวางคำแปลโดยไม่ปิดภาพเดิม
-- กด **ดูต้นฉบับ** เพื่อซ่อนทั้งคำแปลและพื้นขาว กด ✕ เพื่อปิดผลลัพธ์
-- รีเฟรชหน้าแล้วผลลัพธ์จะหาย
+- ค่าเริ่มต้นแปลเป็นภาษาไทย ใช้โมเดลอัตโนมัติจาก backend และซิงก์การตั้งค่าหลัก (`modelPreference`, `glossary`, `textStyle`, `targetLang`, `cleanMode`) จากเว็บหลักผ่าน `GET /api/extension/settings`
+- โหมด **ใช้ระบบ SuperK ของฉัน** ส่งคำขอผ่านเซิร์ฟเวอร์ SuperK พร้อม Pairing Token (และ `x-superk-access-token` เมื่ออยู่ใน Cloud Mode) และรองรับการลบข้อความต้นฉบับแบบ **Inpainting** ผ่าน `/api/clean/v1/jobs`
+- โหมด **ใช้ Gemini API Key โดยตรง** พยายามเรียก shared router ของ SuperK ก่อน และ fallback ไปเรียก Google Gemini โดยตรงเมื่อเซิร์ฟเวอร์ออฟไลน์
+- ใน **ตัวเลือกการแปลและแสดงผล** เลือกโหมดลบข้อความได้ 3 แบบ ได้แก่ Inpainting (แนะนำ), ปิดพื้นขาว (`solid`), หรือวางคำแปลโดยไม่ปิดภาพเดิม (`stroke`)
+- รองรับการจับภาพหน้าจอ (`captureVisibleTab`) สำหรับเว็บที่ล็อก Canvas รวมถึงส่งหน้าไปแก้ต่อใน SuperK Editor (`OPEN_EDITOR` -> `/api/extension/workspace/append`) และรับคำแปลที่แก้แล้วกลับมาแสดงทับบนหน้าอ่าน (`/api/extension/publish-back`)
+- ผลลัพธ์คำแปลของแต่ละหน้าจะถูกเก็บแคชไว้ใน `chrome.storage.local` (จำกัดสูงสุด 20 หน้าแบบ LRU) จนกว่าจะลบหรือแปลใหม่
 
 ## ขอบเขตและข้อมูลที่ส่ง
 
-- รองรับภาพ `<img>` ที่โหลดผ่าน HTTP/HTTPS หรือ data URL ขนาดไม่เกิน 20 MB รวมภาพใน iframe ที่ส่วนเสริมเข้าถึงได้
-- ไม่รองรับ canvas, CSS background, blob URL, Chrome Web Store และหน้า `chrome://` เว็บไซต์ที่ป้องกันการโหลดภาพอาจต้องบันทึกภาพแล้วนำเข้าเว็บ SuperK
-- ส่วนเสริมขอสิทธิ์ HTTP/HTTPS เพื่อโหลดภาพจากเว็บไซต์/CDN และเรียก backend ที่ตั้งค่าไว้ การแปลเริ่มเมื่อผู้ใช้เลือกเมนูคลิกขวาเท่านั้น
-- โหมดเซิร์ฟเวอร์ส่งภาพที่เลือกไปยัง URL ระบบ SuperK และผู้ให้บริการแปลที่ระบบนั้นตั้งค่าไว้ โหมดโดยตรงส่งภาพไปยัง Google Gemini
-- การตั้งค่ารวมคีย์โหมดโดยตรงเก็บใน Chrome sync storage ตามพฤติกรรมเดิม ไม่แนบ `.env.local` หรือคีย์เซิร์ฟเวอร์ไปในแพ็กเกจ
-- รุ่นนี้ใช้ข้อความทับภาพและพื้นขาว ยังไม่ได้เชื่อม workflow ล้างภาพ OpenCV/LaMa และเครื่องมือแก้ไขทั้งหมดจากเว็บหลัก ตัวเลือก LaMa/Hugging Face เดิมที่ไม่ได้แสดงผลจริงถูกนำออกจากหน้าตั้งค่า
+- รองรับภาพ `<img>` ที่โหลดผ่าน HTTP/HTTPS หรือ data URL ขนาดไม่เกิน 20 MB รวมภาพใน iframe ที่ส่วนเสริมเข้าถึงได้ และโหมดจับภาพ viewport สำหรับหน้าเว็บที่ใช้ `<canvas>`
+- ไม่รองรับ Chrome Web Store, หน้า `chrome://`, หรือ URL ที่ชี้ไปยังเครือข่ายภายใน/loopback (ป้องกัน SSRF)
+- ส่วนเสริมขอสิทธิ์ HTTP/HTTPS เพื่อโหลดภาพจากเว็บไซต์/CDN และเรียก backend ที่ตั้งค่าไว้ การแปลเริ่มเมื่อผู้ใช้สั่งงานเท่านั้น
+- คีย์ลับทั้งหมด (`pairingToken`, `cloudAccessToken`, `apiKey`) เก็บเฉพาะใน `chrome.storage.local` เท่านั้น และไม่ซิงก์ขึ้น `chrome.storage.sync` (หากพบค่าเก่าใน sync ระบบจะย้ายมา local และลบออกจาก sync อัตโนมัติ)
 - การทดสอบอัตโนมัติใช้ API จำลอง ไม่ได้ยืนยันคุณภาพคำแปลหรือโควตาคีย์จริง
 
 ## แพ็กไฟล์เพื่อย้ายเครื่อง
