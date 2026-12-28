@@ -7,7 +7,6 @@ import {
   type ChangeEvent,
   type DragEvent,
   type ReactElement,
-  type WheelEvent,
 } from "react";
 import {
   ChevronDown,
@@ -139,22 +138,34 @@ export function PageFilmstrip({
     }
   }, [currentPage]);
 
-  const handleThumbnailWheel = (event: WheelEvent<HTMLDivElement>): void => {
-    if (isVerticalLayoutActive()) return;
-    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  const hasPages = pages.length > 0;
+  useEffect(() => {
+    const container = thumbnailContainerRef.current;
+    if (!hasPages || !container) return;
+    const handleThumbnailWheel = (event: globalThis.WheelEvent): void => {
+      const isVertical =
+        layout === "left-rail" ||
+        (layout === "responsive" &&
+          typeof window !== "undefined" &&
+          (Boolean(window.matchMedia?.("(min-width: 1024px)").matches) ||
+            window.getComputedStyle?.(container).flexDirection === "column"));
+      if (isVertical) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
 
-    const container = event.currentTarget;
-    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
-    const nextScrollLeft = Math.min(
-      maxScrollLeft,
-      Math.max(0, container.scrollLeft + event.deltaY),
-    );
+      const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+      const nextScrollLeft = Math.min(
+        maxScrollLeft,
+        Math.max(0, container.scrollLeft + event.deltaY),
+      );
 
-    if (nextScrollLeft !== container.scrollLeft) {
-      event.preventDefault();
-      container.scrollLeft = nextScrollLeft;
-    }
-  };
+      if (nextScrollLeft !== container.scrollLeft) {
+        event.preventDefault();
+        container.scrollLeft = nextScrollLeft;
+      }
+    };
+    container.addEventListener("wheel", handleThumbnailWheel, { passive: false });
+    return () => container.removeEventListener("wheel", handleThumbnailWheel);
+  }, [hasPages, layout]);
 
   const handleItemDragStart = (index: number, e: DragEvent<HTMLButtonElement>): void => {
     setDragIndex(index);
@@ -445,7 +456,6 @@ export function PageFilmstrip({
         <div
           id="page-filmstrip"
           ref={thumbnailContainerRef}
-          onWheel={handleThumbnailWheel}
           className={scrollerClass}
         >
           {pages.map((page, i) => (

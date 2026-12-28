@@ -134,11 +134,14 @@ export function useMaskEditorViewportAndKeys({
     });
   }, [focusRect, canvasSize.width, canvasSize.height, regions, regionId, setRegionId, setStatusMessage, setBrushPoint]);
 
-  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const zoomDelta = event.deltaY < 0 ? 0.2 : -0.2;
-    setZoom((prev) => Math.max(0.5, Math.min(4.0, Number((prev + zoomDelta).toFixed(2)))));
-  };
+  const handleWheel = useCallback(
+    (event: ReactWheelEvent<HTMLDivElement> | WheelEvent) => {
+      event.preventDefault();
+      const zoomDelta = event.deltaY < 0 ? 0.2 : -0.2;
+      setZoom((prev) => Math.max(0.5, Math.min(4.0, Number((prev + zoomDelta).toFixed(2)))));
+    },
+    [],
+  );
 
   const resetZoom = () => {
     setZoom(1);

@@ -182,6 +182,18 @@ export function PageViewer({
     isSplitView: isSplitView && activeComparisonMode === "side-by-side",
   });
 
+  const hasPages = pages.length > 0;
+  const { handleWheel: handleZoomWheel } = zoom;
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el || !hasPages || viewLayout === "scroll") return;
+    const listener = (event: WheelEvent) => {
+      handleZoomWheel(event);
+    };
+    el.addEventListener("wheel", listener, { passive: false });
+    return () => el.removeEventListener("wheel", listener);
+  }, [viewLayout, hasPages, handleZoomWheel]);
+
   const isTransitionActive = Boolean(
     naturalDimensions &&
     hasSettled &&
@@ -390,7 +402,6 @@ export function PageViewer({
       ) : (
         <div
           ref={viewportRef}
-          onWheel={zoom.handleWheel}
           onPointerDown={zoom.handlePointerDown}
           onPointerMove={zoom.handlePointerMove}
           onPointerUp={zoom.handlePointerUp}

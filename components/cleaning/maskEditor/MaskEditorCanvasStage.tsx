@@ -1,13 +1,14 @@
 "use client";
 
-import type {
-  Dispatch,
-  KeyboardEvent,
-  MutableRefObject,
-  PointerEvent,
-  RefObject,
-  SetStateAction,
-  WheelEvent,
+import {
+  useEffect,
+  type Dispatch,
+  type KeyboardEvent,
+  type MutableRefObject,
+  type PointerEvent,
+  type RefObject,
+  type SetStateAction,
+  type WheelEvent as ReactWheelEvent,
 } from "react";
 import type { CleaningRegion, PixelRect } from "@/lib/cleaning/types";
 
@@ -38,7 +39,7 @@ export interface MaskEditorCanvasStageProps {
   setStatusMessage: Dispatch<SetStateAction<string>>;
   setIsCanvasFocused: Dispatch<SetStateAction<boolean>>;
   fitSelectedRegion: () => void;
-  handleWheel: (event: WheelEvent<HTMLDivElement>) => void;
+  handleWheel: (event: ReactWheelEvent<HTMLDivElement> | WheelEvent) => void;
   handleCanvasKeyDown: (event: KeyboardEvent<HTMLCanvasElement>) => void;
   startStroke: (event: PointerEvent<HTMLCanvasElement>) => void;
   handlePointerMove: (event: PointerEvent<HTMLCanvasElement>) => void;
@@ -78,10 +79,19 @@ export function MaskEditorCanvasStage({
   handlePointerMove,
   finishStroke,
 }: MaskEditorCanvasStageProps) {
+  useEffect(() => {
+    const el = workspaceRef.current;
+    if (!el) return;
+    const listener = (event: WheelEvent) => {
+      handleWheel(event);
+    };
+    el.addEventListener("wheel", listener, { passive: false });
+    return () => el.removeEventListener("wheel", listener);
+  }, [workspaceRef, handleWheel]);
+
   return (
     <div
       ref={workspaceRef}
-      onWheel={handleWheel}
       className="relative min-h-0 flex-1 overflow-hidden bg-neutral-950/90 select-none cursor-default"
     >
       {/* Scrollable / Zoomable Pan Wrapper */}

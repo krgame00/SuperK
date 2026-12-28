@@ -95,7 +95,9 @@ export function useExtensionWorkspaceBridge({
         sourceLang,
       }),
       signal: controller.signal,
-    }).catch(() => undefined);
+    })
+      .then((res) => (typeof res?.text === "function" ? res.text() : undefined))
+      .catch(() => undefined);
     return () => controller.abort();
   }, [
     pairingToken,

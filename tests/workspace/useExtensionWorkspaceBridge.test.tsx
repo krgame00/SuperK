@@ -30,11 +30,19 @@ describe("useExtensionWorkspaceBridge", () => {
 
   it("fetches pairing token and syncs settings on mount", async () => {
     const originalFetch = globalThis.fetch;
+    const drainTextMock = vi.fn(async () => '{"success":true}');
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       if (url === "/api/extension/pair") {
         return {
           ok: true,
           json: async () => ({ pairingToken: "paired_test_token" }),
+        };
+      }
+      if (url === "/api/extension/settings") {
+        return {
+          ok: true,
+          text: drainTextMock,
+          json: async () => ({ success: true }),
         };
       }
       return { ok: true, json: async () => ({}) };
@@ -77,6 +85,7 @@ describe("useExtensionWorkspaceBridge", () => {
 
       expect(fetchMock).toHaveBeenCalledWith("/api/extension/pair");
       expect(result.current.pairingToken).toBe("paired_test_token");
+      expect(drainTextMock).toHaveBeenCalledTimes(1);
     } finally {
       globalThis.fetch = originalFetch;
     }

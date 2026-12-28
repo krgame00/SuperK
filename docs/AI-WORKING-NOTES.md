@@ -1,5 +1,40 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Lab Browser Profile (`CASE-18` on `e9b76b6`) & Runtime Console-Error Fixes — 2026-12-28
+
+### Status: VERIFIED WORKING (All 3 runtime issues uncovered by Chromium `CASE-18` fixed and re-verified: `0` CSP errors, `0` passive-wheel errors, `networkidle` PASS with `inflight=[]`, E2E `10/10` PASS — Lab only, not Field RUM `CASE-24`)
+
+1) **Fixed Lab Controls:**
+   - Rebuilt standalone bundle (`npm run build`, Next.js 16.5.2 Turbopack, `21/21` static pages, standalone synced, exit `0`).
+   - Windows 11, standalone `node .next/standalone/server.js` on `http://127.0.0.1:3002` (local mode, `ocr-service` `:8765` intentionally offline), headless Chromium `159.0.8154.6`, viewport `1440×900`, `load` + `header` + `document.fonts.ready` + `waitForLoadState("networkidle", { timeout: 10000 })` + settle + `Escape` to finalize LCP.
+   - Scratch script & raw JSON saved outside repo (`profile-case18.mjs`, `case18-results.json`); `:3002` confirmed `CLOSED`.
+
+2) **Root-Cause Fixes Applied (from Initial `CASE-18` Run's 32 Console Errors + `networkidle` Timeout):**
+   - **CSP `connect-src` blocking `fetch("blob:...")` (`20` -> `0` errors):** Updated `lib/server/securityHeaders.ts:15` from `connect-src 'self'` to `connect-src 'self' blob: data:` so browser `fetch(blobUrl)` across upload/cleaning/translation paths works without opening remote origins; updated `tests/server/securityHardening.test.ts`.
+   - **Passive `wheel` listeners calling `preventDefault()` (`12` -> `0` errors):** Replaced React passive `onWheel` props with native `{ passive: false }` `addEventListener("wheel", ...)` + cleanup in `components/workspace/PageViewer.tsx`, `components/workspace/PageFilmstrip.tsx`, and `components/cleaning/maskEditor/MaskEditorCanvasStage.tsx` (with `useCallback`-stabilized `handleWheel` in `useMaskEditorViewportAndKeys.ts`).
+   - **`POST /api/extension/settings` held inflight (`networkidle` 60s timeout -> `networkIdleOk=true`, `inflight=[]`):** Drained the chunked gzip response body via `.then((res) => (typeof res?.text === "function" ? res.text() : undefined))` in `hooks/useExtensionWorkspaceBridge.ts:82-100`; added drain assertion in `tests/workspace/useExtensionWorkspaceBridge.test.tsx`.
+
+3) **Post-Fix Lab Web Vitals (Chromium `159.0.8154.6`, `1440×900`):**
+   - **Desktop Unthrottled (1 Cold + 4 Warm):**
+     - `cold`: FCP **`180 ms`**, LCP **`264 ms`** (`<P>`), CLS **`0.0072`**, TBT **`0 ms`** (`0` tasks), TTFB `7.9 ms`, DCL `39.7 ms`, Load `163.6 ms`, transfer **`839.3 KiB`** (JS `16` / `476.7 KiB`, CSS `2` / `25.7 KiB`, Font `3` / `91.1 KiB`; decoded total `2,183.5 KiB`), `networkIdleOk=true`, `inflight=[]`.
+     - `warm-1..4`: FCP `36 / 28 / 28 / 24 ms`, LCP `68 / 60 / 60 / 56 ms`, CLS `0.0072`, TBT `0 ms` (`0` tasks), transfer `1.7 KiB`.
+     - **Warm Median:** FCP **`28 ms`**, LCP **`60 ms`**, CLS **`0.0072`**, TBT **`0 ms`**, TTFB `3.2 ms`, DOM Interactive `9.9 ms`, Load `21.3 ms`.
+   - **Desktop Throttled (`4× CPU` + Fast-4G `1.6 Mbps / 750 Kbps / 150 ms RTT`, 1 Cold + 2 Warm):**
+     - `cold`: FCP **`1,156 ms`**, LCP **`5,504 ms`** (`<P>`), CLS **`0.0072`**, TBT **`327 ms`** (`4` tasks, max `269 ms`), TTFB `151.2 ms`, DCL `929.3 ms`, Load `4,979.8 ms`, `networkIdleOk=true`, `inflight=[]`.
+     - `warm-1..2`: FCP `280 / 252 ms`, LCP `592 / 524 ms`, CLS `0.0072`, TBT `0 ms`.
+     - **Warm Median:** FCP **`266 ms`**, LCP **`558 ms`**, CLS **`0.0072`**, TBT **`0 ms`**, TTFB `150.8 ms`, DOM Interactive `211.9 ms`, Load `379.45 ms`.
+   - **Interactive Workspace & Scroll Profile (6 real pages `page_01.png`–`page_06.png`, unthrottled `1440×900`):**
+     - Upload-to-visible: **`933 ms`** (down from `1,047 ms`); `INP-local`: **`24 ms`** (`p98` `24 ms`, max event `24 ms`; down from `40 ms`).
+     - Scroll FPS (1.5s rAF + 12 wheel ticks): **`60.13 fps`** (`91` frames, avg `16.63 ms`, `p95` `16.8 ms`, max `16.8 ms`, `0` frames > 20 ms).
+     - Idle 1.5s: **`0` long tasks**; `pageErrors`: **`0`**; CSP & passive-wheel `consoleErrors`: **`0`** (5 expected `503 Service Unavailable` resource logs from offline `:8765` cleaner sidecar during multi-page upload).
+
+4) **Verification Evidence:**
+   - Targeted Vitest (6 files): **`42 passed (42)`** (`securityHardening`, `useExtensionWorkspaceBridge`, `PageFilmstrip`, `usePageZoom`, `MaskEditorCanvasCharacterization`, `nextServer.integration`, exit `0`; `tsconfig.json` reverted).
+   - Static gates: `npm run typecheck` (exit `0`), `npm run lint` (exit `0`), `node scripts/check-file-size.mjs` (`428 files < 600 lines`, exit `0`), `madge --circular` (`382 files`, 0 cycles, exit `0`).
+   - `npm run build`: PASS (exit `0`, standalone synced).
+   - `SUPERK_E2E_URL=http://127.0.0.1:3002 npm run test:e2e`: **`10 passed (10)`** in 3.6s (exit `0`).
+   - Scope note: Lab measurements only; real mobile/production Field RUM (`CASE-24`) remains uncollected.
+
 ## Performance Audit Remediation (`PERF-01`–`PERF-07`) — 2026-12-28
 
 ### Status: VERIFIED WORKING (All 7 actionable Performance Audit findings resolved, Initial `/` bundle `-28.85% gz`, SQLite 20-upsert latency `~51×` faster, all checks & build PASS)
