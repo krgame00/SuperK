@@ -1,5 +1,20 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Non-Text Artwork Filter v3 (B&W Manga Screentone Bars, Shock-Burst Strokes & Eyes) — 2026-12-28
+
+### Status: VERIFIED WORKING (`391 passed` pytest, `ruff` PASS, `429 files < 600 lines`)
+
+1) **New Modular Filter (`ocr-service/app/artwork_lineart_filters.py`, wired via `artwork_silhouette.py:is_non_text_artwork_region`):**
+   - `is_continuing_dark_bar_on_screentone`: uses 3×3 morphological opening to suppress halftone dots and rejects solid dark architectural beams/railings crossing `>= 2` box edges into external dark structures (even when an adjacent open white highlight stripe overlaps `region_mask`), while keeping white-on-dark outlined text via enclosed bright counter checks.
+   - `is_continuing_single_stroke_fragment`: rejects tiny boxes (`<= 56×56`) framing 1 elongated solid ink stroke (e.g. manga shock-burst/emotion wedge edge) that crosses `>= 2` box edges and continues into external lineart, while preserving isolated single-stroke glyphs (`一`, `ノ`, `/`).
+   - `is_tiny_eye_or_oval_in_artwork`: rejects tiny near-square boxes (`12..48 px`) framing a hollow convex oval/pupil embedded in surrounding manga face/hair artwork with external eyelid/lash connectivity or tight outer-ring dark ink, while preserving small `"O"`/`"0"`/`"。"` inside white speech bubbles or white-haloed SFX.
+   - Shared `enclosed_bright_area` and `component_solidity` helpers cleanly without circular imports (keeping `artwork_silhouette.py` < 600 lines).
+
+2) **Verification Evidence:**
+   - `ocr-service/.venv/Scripts/python.exe -m pytest -q -m "not model"`: **391 passed** (including 7 new tests in `ocr-service/tests/test_artwork_lineart_filters.py`).
+   - `uvx --from ruff==0.17.8 ruff check app scripts tests modal_app.py`: `All checks passed!`.
+   - `node scripts/check-file-size.mjs`: PASS (`429 files checked (< 600 lines)`).
+
 ## Lab Browser Profile (`CASE-18` on `e9b76b6`) & Runtime Console-Error Fixes — 2026-12-28
 
 ### Status: VERIFIED WORKING (All 3 runtime issues uncovered by Chromium `CASE-18` fixed and re-verified: `0` CSP errors, `0` passive-wheel errors, `networkidle` PASS with `inflight=[]`, E2E `10/10` PASS — Lab only, not Field RUM `CASE-24`)

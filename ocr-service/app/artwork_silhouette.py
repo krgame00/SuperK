@@ -3,6 +3,9 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from app.artwork_lineart_filters import component_solidity as _component_solidity
+from app.artwork_lineart_filters import enclosed_bright_area as _enclosed_bright_area
+from app.artwork_lineart_filters import is_manga_lineart_false_positive
 from app.schemas import PixelRect
 
 RgbImage = np.ndarray
@@ -28,36 +31,6 @@ MIN_EXTERNAL_DARK_PIXELS = 200
 MIN_EXTERNAL_DARK_RATIO = 1.5
 MAX_ENCLOSED_BRIGHT_RATIO = 0.03
 MIN_ENCLOSED_BRIGHT_PIXELS = 16
-
-
-def _enclosed_bright_area(dom_mask: np.ndarray, box_gray: np.ndarray) -> int:
-    """Count bright pixels enclosed inside the dominant dark component (glyph counters)."""
-    padded = np.pad(dom_mask, 1, mode="constant", constant_values=0)
-    inv = (padded == 0).astype(np.uint8)
-    num_bg, bg_labels = cv2.connectedComponents(inv, connectivity=4)
-    if num_bg <= 2:
-        # Only 1 background component (the exterior connected to the 1px border) -> no holes.
-        return 0
-    exterior_label = bg_labels[0, 0]
-    holes = (inv > 0) & (bg_labels != exterior_label)
-    holes_inner = holes[1:-1, 1:-1]
-    return int(np.count_nonzero(holes_inner & (box_gray >= BRIGHT_COUNTER_THRESHOLD)))
-
-
-def _component_solidity(dom_mask: np.ndarray, area: int) -> float:
-    contours, _ = cv2.findContours(
-        dom_mask,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE,
-    )
-    if not contours:
-        return 0.0
-    contour = max(contours, key=cv2.contourArea)
-    hull = cv2.convexHull(contour)
-    hull_area = float(cv2.contourArea(hull))
-    if hull_area <= 0.0:
-        return 0.0
-    return float(area) / hull_area
 
 
 def is_connected_artwork_silhouette(
@@ -595,4 +568,5 @@ def is_non_text_artwork_region(
         or is_unoutlined_specular_highlight(image_rgb, rect, region_mask)
         or is_thin_artwork_linework(image_rgb, rect, region_mask)
         or is_low_contrast_flat_artwork(image_rgb, rect, region_mask)
+        or is_manga_lineart_false_positive(image_rgb, rect, region_mask)
     )
