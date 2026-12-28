@@ -11,6 +11,10 @@ import {
 import type { TranslationObservabilityMeta } from "@/lib/translation/requestError";
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import {
+  createExtensionPreflightResponse,
+  withExtensionCors,
+} from "@/lib/server/extensionOrigin";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 import { sanitizeTranslationPayloadJson } from "@/lib/translation/sanitizer";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
@@ -40,14 +44,20 @@ export {
 } from "@/lib/server/translationPromptAndValidation";
 let fixedImageKeyIndex = 0;
 
+export async function OPTIONS(req: Request) {
+  return createExtensionPreflightResponse(req);
+}
+
 export async function POST(req: Request) {
+  const origin = req.headers.get("origin");
   const denial = requireLocalRequest(req);
-  if (denial) return denial;
+  if (denial) return withExtensionCors(denial, origin);
   if (req.headers.get("accept")?.includes("application/x-ndjson")) {
-    return streamTranslationResponse(req);
+    return withExtensionCors(streamTranslationResponse(req), origin);
   }
   // req.signal aborts when the client disconnects — Gemini calls stop too.
-  return handleTranslationRequest(req, undefined, req.signal);
+  const response = await handleTranslationRequest(req, undefined, req.signal);
+  return withExtensionCors(response, origin);
 }
 
 function streamTranslationResponse(req: Request): Response {
@@ -326,6 +336,10 @@ async function handleTranslationRequest(
           message: `Gemini API error [${error.status}]: ${safeMessage}`,
           details: { code: error.code, model: error.model, retryable: error.retryable, retryAfterMs: error.retryAfterMs },
         });
+        const headers: Record<string, string> = {};
+        if ((error.status === 429 || error.status === 503) && error.retryAfterMs && error.retryAfterMs > 0) {
+          headers["retry-after"] = String(Math.max(1, Math.ceil(error.retryAfterMs / 1000)));
+        }
         return NextResponse.json(
           {
             error: safeMessage,
@@ -335,7 +349,7 @@ async function handleTranslationRequest(
             model: error.model,
             meta: error.meta,
           },
-          { status: error.status },
+          { status: error.status, headers },
         );
       }
       if (error instanceof GeminiRoutingError) {
@@ -346,6 +360,11 @@ async function handleTranslationRequest(
           message: `Gemini routing error: ${safeMessage} (code: ${error.code})`,
           details: { code: error.code, model: error.model, retryAfterMs: error.retryAfterMs },
         });
+        const status = geminiRoutingHttpStatus(error);
+        const headers: Record<string, string> = {};
+        if ((status === 429 || status === 503) && error.retryAfterMs && error.retryAfterMs > 0) {
+          headers["retry-after"] = String(Math.max(1, Math.ceil(error.retryAfterMs / 1000)));
+        }
         return NextResponse.json(
           {
             error: safeMessage,
@@ -355,7 +374,7 @@ async function handleTranslationRequest(
             nextRetryAt: error.nextRetryAt,
             model: error.model,
           },
-          { status: geminiRoutingHttpStatus(error) },
+          { status, headers },
         );
       }
       throw error;

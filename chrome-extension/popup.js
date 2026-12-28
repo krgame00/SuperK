@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', async () => {
-  const ids = ['translationMode', 'serverUrl', 'pairingToken', 'apiKey', 'targetLang', 'modelPreference', 'cleanMode'];
+  const ids = ['translationMode', 'serverUrl', 'pairingToken', 'cloudAccessToken', 'apiKey', 'targetLang', 'modelPreference', 'cleanMode'];
   const fields = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   fields.targetLang.textContent = '';
   for (const target of SuperKPolicy.TARGET_LANGUAGES) {
@@ -65,7 +65,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         setModelOptions(models, selected);
       } else {
-        const synced = await SuperKServer.fetchSettings(fields.serverUrl.value, fields.pairingToken.value);
+        const synced = await SuperKServer.fetchSettings(
+          fields.serverUrl.value,
+          fields.pairingToken.value,
+          fields.cloudAccessToken?.value || '',
+        );
         setModelOptions(synced.modelCatalog?.models || [], synced.modelPreference || selected);
         if (typeof synced.allowPreviewModels === 'boolean') allowPreview.checked = synced.allowPreviewModels;
       }
@@ -93,6 +97,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       translationMode: 'server',
       serverUrl: 'http://127.0.0.1:3000',
       pairingToken: '',
+      cloudAccessToken: '',
       apiKey: '',
       targetLang: 'Thai',
       modelPreference: 'auto',
@@ -101,8 +106,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     if (!['inpainting', 'solid', 'stroke'].includes(settings.cleanMode)) settings.cleanMode = 'inpainting';
     for (const id of ids) {
-      if (id === 'modelPreference') continue;
-      fields[id].value = id === "targetLang" ? (SuperKPolicy.createPageTargetIdentity(settings[id])?.targetId || "") : settings[id];
+      if (id === 'modelPreference' || !fields[id]) continue;
+      fields[id].value = id === "targetLang" ? (SuperKPolicy.createPageTargetIdentity(settings[id])?.targetId || "") : (settings[id] ?? '');
     }
     setModelOptions([], settings.modelPreference || 'auto');
     allowPreview.checked = settings.allowPreviewModels === true;
@@ -124,22 +129,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     event.preventDefault();
     save.disabled = true;
     try {
-      const settings = Object.fromEntries(ids.map(id => [id, fields[id].value.trim()]));
+      const settings = Object.fromEntries(ids.map(id => [id, fields[id] ? fields[id].value.trim() : '']));
       if (!SuperKPolicy.createPageTargetIdentity(settings.targetLang)) throw new Error("Choose a supported target writing system");
       settings.allowPreviewModels = allowPreview.checked;
       if (settings.translationMode === 'server') settings.serverUrl = SuperKServer.normalizeUrl(settings.serverUrl);
       if (settings.translationMode === 'direct' && !settings.apiKey) throw new Error('กรุณากรอก Gemini API Key');
-      // Local secrets (pairingToken and apiKey) must NEVER be written to
+      // Local secrets (pairingToken, cloudAccessToken, and apiKey) must NEVER be written to
       // chrome.storage.sync — keep them strictly in chrome.storage.local.
-      const { pairingToken, apiKey, ...syncSettings } = settings;
+      const { pairingToken, cloudAccessToken, apiKey, ...syncSettings } = settings;
       await chrome.storage.sync.set(syncSettings);
-      await chrome.storage.sync?.remove?.(['pairingToken', 'apiKey']).catch?.(() => {});
+      await chrome.storage.sync?.remove?.(['pairingToken', 'cloudAccessToken', 'apiKey']).catch?.(() => {});
       if (chrome.storage?.local?.set) {
         if (pairingToken) await chrome.storage.local.set({ pairingToken });
         else await chrome.storage.local?.remove?.('pairingToken');
+        if (cloudAccessToken) await chrome.storage.local.set({ cloudAccessToken });
+        else await chrome.storage.local?.remove?.('cloudAccessToken');
         if (apiKey) await chrome.storage.local.set({ apiKey });
         else await chrome.storage.local?.remove?.('apiKey');
-      } else if (pairingToken || apiKey) {
+      } else if (pairingToken || cloudAccessToken || apiKey) {
         throw new Error('ไม่สามารถเข้าถึงพื้นที่จัดเก็บในเครื่อง (chrome.storage.local) สำหรับบันทึกคีย์ลับได้');
       }
       report('บันทึกแล้ว คลิกขวาที่ภาพเพื่อเริ่มแปล');

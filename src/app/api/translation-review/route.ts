@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import {
+  createExtensionPreflightResponse,
+  withExtensionCors,
+} from "@/lib/server/extensionOrigin";
 import { GeminiRequestError, requestOpenAICompatible, throwIfRequestAborted, withGeminiDeadline } from "@/lib/server/geminiRequest";
 import { GeminiRoutingError } from "@/lib/server/geminiCatalog";
 import { executeGeminiTranslation, geminiRoutingHttpStatus } from "@/lib/server/geminiTranslationRouter";
@@ -111,9 +115,19 @@ function geminiText(data: GeminiData): string | undefined {
   return candidate?.content?.parts?.map(part => part.text ?? "").join("");
 }
 
+export async function OPTIONS(req: Request): Promise<Response> {
+  return createExtensionPreflightResponse(req);
+}
+
 export async function POST(req: Request): Promise<Response> {
+  const origin = req.headers.get("origin");
   const denial = requireLocalRequest(req);
-  if (denial) return denial;
+  if (denial) return withExtensionCors(denial, origin);
+  const response = await handleTranslationReviewPost(req);
+  return withExtensionCors(response, origin);
+}
+
+async function handleTranslationReviewPost(req: Request): Promise<Response> {
   try {
     throwIfRequestAborted(req.signal);
     const parsedBody = await readJsonBodyWithLimit(req, MAX_BODY_BYTES);
@@ -138,6 +152,7 @@ export async function POST(req: Request): Promise<Response> {
       glossary: body.glossary,
       modelPreference: body.modelPreference,
       allowPreview: body.allowPreview,
+      geminiOnly: true,
     });
     const prompt = buildQualityReviewPrompt(body.items, body.targetLang || "Thai", normalizeGlossary(effectiveGlossary), body.mode);
     const reviews = await withGeminiDeadline(async signal => {

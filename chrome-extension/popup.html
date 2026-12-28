@@ -43,6 +43,8 @@ small { display:block; color:var(--muted); margin-top:6px; font-size:12px; }
 <input id="serverUrl" type="url" placeholder="http://127.0.0.1:3000" aria-describedby="serverHint">
 <label for="pairingToken" style="margin-top:8px">Pairing Token (รหัสจับคู่)</label>
 <input id="pairingToken" type="password" autocomplete="off" placeholder="คัดลอกจากหน้าต่างตั้งค่าของ SuperK">
+<label for="cloudAccessToken" style="margin-top:8px">Cloud Access Token (เฉพาะโหมด Cloud)</label>
+<input id="cloudAccessToken" type="password" autocomplete="off" placeholder="ใส่ค่า SUPERK_ACCESS_PASSWORD เมื่อต่อเซิร์ฟเวอร์ Cloud">
 <small id="serverHint">เปิดระบบหลักไว้ระหว่างแปล ส่วนเสริมจะแปลผ่านเซิร์ฟเวอร์โดยตรง</small>
 </div>
 <div id="directSettings" hidden>

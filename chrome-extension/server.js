@@ -92,9 +92,20 @@ globalThis.SuperKServer = {
     return models.flatMap(model => model.keys.map(key => ({ model: model.id, ...key })));
   },
 
+  buildAuthHeaders(settings, extraHeaders = {}) {
+    const headers = { ...extraHeaders };
+    if (settings?.pairingToken) {
+      headers['Authorization'] = `Bearer ${settings.pairingToken}`;
+      headers['x-superk-pairing-token'] = settings.pairingToken;
+    }
+    if (settings?.cloudAccessToken) {
+      headers['x-superk-access-token'] = settings.cloudAccessToken;
+    }
+    return headers;
+  },
+
   async reviewRequest(url, init, settings) {
-    const headers = {'Content-Type':'application/json'};
-    if (settings.pairingToken) headers.Authorization = `Bearer ${settings.pairingToken}`;
+    const headers = this.buildAuthHeaders(settings, { 'Content-Type': 'application/json' });
     try { return await fetch(`${this.normalizeUrl(settings.serverUrl)}/api/translation-review`, {...init, headers,
       body:JSON.stringify({...JSON.parse(init.body),apiKey:settings.apiKey || '',modelPreference:settings.modelPreference,allowPreview:settings.allowPreviewModels===true})});
     } catch (error) {
@@ -131,11 +142,7 @@ globalThis.SuperKServer = {
     if (!globalThis.SuperKPolicy?.createPageTargetIdentity(settings.targetLang)) throw new Error('Choose a supported target writing system');
     const base = this.normalizeUrl(settings.serverUrl);
     let response;
-    const headers = { 'Content-Type': 'application/json' };
-    if (settings.pairingToken) {
-      headers['Authorization'] = `Bearer ${settings.pairingToken}`;
-      headers['x-superk-pairing-token'] = settings.pairingToken;
-    }
+    const headers = this.buildAuthHeaders(settings, { 'Content-Type': 'application/json' });
     try {
       response = await fetch(`${base}/api/translate`, {
         method: 'POST',
@@ -174,7 +181,7 @@ globalThis.SuperKServer = {
   _cachedSettingsByUrl: new Map(),
   CACHE_TTL_MS: 30000,
 
-  async fetchSettings(rawServerUrl, pairingToken) {
+  async fetchSettings(rawServerUrl, pairingToken, cloudAccessToken = '') {
     const now = Date.now();
     let serverUrl = 'http://127.0.0.1:3000';
     try {
@@ -210,11 +217,10 @@ globalThis.SuperKServer = {
     const storageKey = `superk_cached_settings_${encodeURIComponent(serverUrl)}`;
 
     try {
-      const headers = { Accept: 'application/json' };
-      if (pairingToken) {
-        headers['Authorization'] = `Bearer ${pairingToken}`;
-        headers['x-superk-pairing-token'] = pairingToken;
-      }
+      const headers = this.buildAuthHeaders(
+        { pairingToken, cloudAccessToken },
+        { Accept: 'application/json' },
+      );
       const response = await fetch(`${serverUrl}/api/extension/settings`, {
         method: 'GET',
         headers,
@@ -273,11 +279,7 @@ globalThis.SuperKServer = {
     }
 
     const baseOrigin = new URL(base).origin;
-    const authHeaders = {};
-    if (settings?.pairingToken) {
-      authHeaders['Authorization'] = `Bearer ${settings.pairingToken}`;
-      authHeaders['x-superk-pairing-token'] = settings.pairingToken;
-    }
+    const authHeaders = this.buildAuthHeaders(settings);
 
     const binary = atob(image.base64);
     const array = new Uint8Array(binary.length);
@@ -301,7 +303,13 @@ globalThis.SuperKServer = {
     }
 
     if (!postRes.ok) {
-      throw new Error(`Inpainting Engine ตอบกลับข้อผิดพลาด (HTTP ${postRes.status})`);
+      const errData = await postRes.json().catch(() => null);
+      const detail = typeof errData?.detail === 'string'
+        ? errData.detail
+        : typeof errData?.error === 'string'
+          ? errData.error
+          : `HTTP ${postRes.status}`;
+      throw new Error(`Inpainting Engine ตอบกลับข้อผิดพลาด (${detail})`);
     }
 
     const jobData = await postRes.json();
@@ -312,6 +320,9 @@ globalThis.SuperKServer = {
 
     const startTime = Date.now();
     let status = jobData.status;
+    if (status === 'failed' || status === 'error') {
+      throw new Error(jobData.error || jobData.detail || 'การลบข้อความต้นฉบับ (Inpainting) ล้มเหลว');
+    }
     while (status === 'queued' || status === 'running' || status === 'detecting' || status === 'cleaning') {
       if (Date.now() - startTime > 120000) {
         throw new Error('Inpainting หมดเวลา (Timeout)');
@@ -325,8 +336,11 @@ globalThis.SuperKServer = {
       const pollData = await pollRes.json();
       status = pollData.status;
       if (status === 'failed' || status === 'error') {
-        throw new Error(pollData.error || 'การลบข้อความต้นฉบับ (Inpainting) ล้มเหลว');
+        throw new Error(pollData.error || pollData.detail || 'การลบข้อความต้นฉบับ (Inpainting) ล้มเหลว');
       }
+    }
+    if (status !== 'succeeded') {
+      throw new Error(`สถานะ Inpainting ไม่ถูกต้อง (${String(status || 'unknown')})`);
     }
 
     const resultRes = await fetch(`${base}/api/clean/v1/jobs/${encodeURIComponent(jobId)}/result`, {
@@ -553,9 +567,10 @@ globalThis.SuperKServer = {
   },
 };
 
-// Local secrets (pairingToken and apiKey) must not live in chrome.storage.sync
-// (they would sync to the user's Google profile). Reads prefer chrome.storage.local
-// and migrate any legacy values found in sync over to local, scrubbing them from sync.
+// Local secrets (pairingToken, cloudAccessToken, and apiKey) must not live in
+// chrome.storage.sync (they would sync to the user's Google profile). Reads
+// prefer chrome.storage.local and migrate legacy values found in sync over to
+// local, scrubbing them from sync.
 async function loadExtensionSettings(defaults) {
   const fallback = { ...defaults };
   let syncStored = fallback;
@@ -565,21 +580,37 @@ async function loadExtensionSettings(defaults) {
     syncStored = fallback;
   }
   let localToken = '';
+  let localCloudToken = '';
   let localApiKey = '';
   try {
-    const localStored = (await chrome.storage?.local?.get?.({ pairingToken: '', apiKey: '' })) || {};
+    const localStored = (await chrome.storage?.local?.get?.({
+      pairingToken: '',
+      cloudAccessToken: '',
+      apiKey: '',
+    })) || {};
     localToken = typeof localStored.pairingToken === 'string' ? localStored.pairingToken : '';
+    localCloudToken = typeof localStored.cloudAccessToken === 'string' ? localStored.cloudAccessToken : '';
     localApiKey = typeof localStored.apiKey === 'string' ? localStored.apiKey : '';
   } catch {
     localToken = '';
+    localCloudToken = '';
     localApiKey = '';
   }
   const syncToken = typeof syncStored.pairingToken === 'string' ? syncStored.pairingToken : '';
+  const syncCloudToken = typeof syncStored.cloudAccessToken === 'string' ? syncStored.cloudAccessToken : '';
   const syncApiKey = typeof syncStored.apiKey === 'string' ? syncStored.apiKey : '';
   if (syncToken && !localToken) {
     try {
       await chrome.storage?.local?.set?.({ pairingToken: syncToken });
       await chrome.storage?.sync?.remove?.('pairingToken');
+    } catch {
+      // Best-effort migration; the merged read below still returns the token.
+    }
+  }
+  if (syncCloudToken && !localCloudToken) {
+    try {
+      await chrome.storage?.local?.set?.({ cloudAccessToken: syncCloudToken });
+      await chrome.storage?.sync?.remove?.('cloudAccessToken');
     } catch {
       // Best-effort migration; the merged read below still returns the token.
     }
@@ -595,6 +626,7 @@ async function loadExtensionSettings(defaults) {
   return {
     ...syncStored,
     pairingToken: localToken || syncToken,
+    cloudAccessToken: localCloudToken || syncCloudToken,
     apiKey: localApiKey || syncApiKey,
   };
 }

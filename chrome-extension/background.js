@@ -71,16 +71,21 @@ async function runTranslationFlow(tabId, frameId, imageUrl) {
     const image = await fetchImageAsBase64(imageUrl);
     const stored = await loadExtensionSettings({
       translationMode: "server", serverUrl: "http://127.0.0.1:3000",
-      apiKey: "", pairingToken: "", targetLang: "Thai", sourceLang: "auto",
+      apiKey: "", pairingToken: "", cloudAccessToken: "", targetLang: "Thai", sourceLang: "auto",
       modelPreference: "auto", allowPreviewModels: false, cleanMode: "inpainting"
     });
     const synced = stored.translationMode === "direct"
       ? {}
-      : await SuperKServer.fetchSettings(stored.serverUrl, stored.pairingToken).catch(() => ({}));
+      : await SuperKServer.fetchSettings(
+          stored.serverUrl,
+          stored.pairingToken,
+          stored.cloudAccessToken,
+        ).catch(() => ({}));
     const settings = {
       ...stored,
       ...synced,
       pairingToken: stored.pairingToken || "",
+      cloudAccessToken: stored.cloudAccessToken || "",
       apiKey: stored.apiKey || "",
       modelPreference: stored.translationMode === "server" && synced.modelPreference
         ? synced.modelPreference
@@ -243,12 +248,11 @@ chrome.runtime.onMessage?.addListener?.(async (message, sender) => {
       const stored = await loadExtensionSettings({
         serverUrl: "http://127.0.0.1:3000",
         pairingToken: "",
+        cloudAccessToken: "",
       });
-      const appendUrl = `${stored.serverUrl}/api/extension/workspace/append`;
-      const headers = { "Content-Type": "application/json" };
-      if (stored.pairingToken) {
-        headers["Authorization"] = `Bearer ${stored.pairingToken}`;
-      }
+      const normalizedBase = SuperKServer.normalizeUrl(stored.serverUrl);
+      const appendUrl = `${normalizedBase}/api/extension/workspace/append`;
+      const headers = SuperKServer.buildAuthHeaders(stored, { "Content-Type": "application/json" });
       const payload = { ...message.payload };
       if (typeof payload.sourceImage !== "string") {
         const source = await fetchImageAsBase64(payload.pageUrl);
@@ -461,6 +465,7 @@ async function checkPublishedUpdates() {
     const stored = await loadExtensionSettings({
       serverUrl: "http://127.0.0.1:3000",
       pairingToken: "",
+      cloudAccessToken: "",
     });
     const normalizedUrl = normalizeServerUrl(stored.serverUrl);
     let cursor = await getSyncCursor(normalizedUrl);
@@ -477,9 +482,7 @@ async function checkPublishedUpdates() {
     }
 
     const url = `${normalizedUrl}/api/extension/publish-back?${query}`;
-    const syncHeaders = stored.pairingToken
-      ? { Authorization: `Bearer ${stored.pairingToken}` }
-      : {};
+    const syncHeaders = SuperKServer.buildAuthHeaders(stored);
     const res = await fetch(url, { headers: syncHeaders, signal: AbortSignal.timeout(4000) });
     if (!res.ok) {
       if (res.status === 401 || res.status === 403) {

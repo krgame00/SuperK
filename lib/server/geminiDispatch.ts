@@ -5,6 +5,7 @@ import {
 } from "@/lib/server/geminiRequest";
 import { executeGeminiTranslation } from "@/lib/server/geminiTranslationRouter";
 import { getSyncedExtensionSettings } from "@/lib/server/extensionSettingsStore";
+import { parseModelPreference } from "@/lib/translation/modelPreference";
 import type { FlexibleGlossaryEntry } from "@/lib/translation/glossary";
 import type { TranslationObservabilityMeta } from "@/lib/translation/requestError";
 
@@ -13,6 +14,8 @@ export interface EffectiveTranslationContextInput<TGlossary = FlexibleGlossaryEn
   glossary?: TGlossary[];
   modelPreference?: string;
   allowPreview?: boolean;
+  /** When true, ignore a synced `"local"` preference unless explicitly passed in the request. */
+  geminiOnly?: boolean;
 }
 
 export interface EffectiveTranslationContext<TGlossary = FlexibleGlossaryEntry> {
@@ -47,10 +50,21 @@ export function resolveEffectiveTranslationContext<TGlossary = FlexibleGlossaryE
         ? (synced.glossary as unknown as TGlossary[])
         : input.glossary;
 
+  const syncedPref = typeof synced.modelPreference === "string" ? synced.modelPreference.trim() : "";
+  const syncedParsed = parseModelPreference(synced.modelPreference);
+  const isSyncedLocal =
+    syncedParsed?.engine === "local" ||
+    syncedPref.toLowerCase() === "local" ||
+    syncedPref.toLowerCase().startsWith("local:");
+  const safeSyncedPref =
+    input.geminiOnly && isSyncedLocal
+      ? "auto"
+      : syncedPref || "auto";
+
   const effectiveModelPreference =
     input.modelPreference !== undefined && String(input.modelPreference).trim().length > 0
       ? String(input.modelPreference)
-      : synced.modelPreference || "auto";
+      : safeSyncedPref;
 
   const effectiveAllowPreview =
     input.allowPreview !== undefined

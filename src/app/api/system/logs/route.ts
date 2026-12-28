@@ -1,9 +1,25 @@
 import { NextResponse } from "next/server";
 import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
+import { resolveDefaultCleanerUrl } from "@/lib/server/cleanerConfig";
 import {
   readRecentServerLogs,
   clearServerLogs,
 } from "@/lib/logger/serverLogger";
+
+const DEFAULT_LOGS_LIMIT = 300;
+const MAX_LOGS_LIMIT = 1000;
+
+function parseLogsLimit(request: Request): number {
+  try {
+    const raw = new URL(request.url).searchParams.get("limit");
+    if (!raw) return DEFAULT_LOGS_LIMIT;
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_LOGS_LIMIT;
+    return Math.min(MAX_LOGS_LIMIT, parsed);
+  } catch {
+    return DEFAULT_LOGS_LIMIT;
+  }
+}
 
 function rejectIfCloudMode(): NextResponse | null {
   if (!isCloudDeployMode()) return null;
@@ -20,13 +36,13 @@ export async function GET(request: Request) {
   if (denied) return denied;
 
   try {
-    const entries = readRecentServerLogs(300);
+    const entries = readRecentServerLogs(parseLogsLimit(request));
 
     let ocrHealthy = false;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 1000);
     try {
-      const res = await fetch("http://127.0.0.1:8765/health", {
+      const res = await fetch(`${resolveDefaultCleanerUrl()}/health`, {
         signal: controller.signal,
       });
       if (res.ok) {

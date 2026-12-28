@@ -221,10 +221,21 @@ export async function POST(req: Request): Promise<Response> {
       ...(typeof body.allowPreview === "boolean" ? { allowPreview: body.allowPreview } : {}),
     };
     const syncedSettings = getSyncedExtensionSettings();
-    const rawModelPref =
-      body.modelPreference !== undefined
-        ? body.modelPreference
-        : syncedSettings.modelPreference || "auto";
+    const explicitModelPref = body.modelPreference !== undefined;
+    const syncedPrefStr =
+      typeof syncedSettings.modelPreference === "string"
+        ? syncedSettings.modelPreference.trim()
+        : "";
+    const syncedParsed = parseModelPreference(syncedSettings.modelPreference);
+    const isSyncedLocal =
+      syncedParsed?.engine === "local" ||
+      syncedPrefStr.toLowerCase() === "local" ||
+      syncedPrefStr.toLowerCase().startsWith("local:");
+    const rawModelPref = explicitModelPref
+      ? body.modelPreference
+      : isSyncedLocal
+        ? "auto"
+        : syncedPrefStr || "auto";
     const parsedPref = parseModelPreference(rawModelPref);
     if (!parsedPref) {
       return NextResponse.json(
@@ -380,6 +391,21 @@ export async function POST(req: Request): Promise<Response> {
       return NextResponse.json(
         { error: "ยกเลิกการวิเคราะห์ Mask แล้ว", code: "REQUEST_ABORTED" },
         { status: 499 },
+      );
+    }
+    if (error instanceof GeminiRequestError) {
+      const headers: Record<string, string> = {};
+      if ((error.status === 429 || error.status === 503) && error.retryAfterMs && error.retryAfterMs > 0) {
+        headers["retry-after"] = String(Math.max(1, Math.ceil(error.retryAfterMs / 1000)));
+      }
+      return NextResponse.json(
+        {
+          error: error.message || "ไม่สามารถเชื่อมต่อ Gemini Vision ได้ในขณะนี้",
+          code: error.code,
+          retryable: error.retryable,
+          ...(error.retryAfterMs ? { retryAfterMs: error.retryAfterMs } : {}),
+        },
+        { status: error.status, headers },
       );
     }
     if (error instanceof GeminiRoutingError) {

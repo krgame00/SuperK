@@ -1,12 +1,19 @@
 import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 import { validateRemoteCleanerUrl } from "@/lib/server/cleanerUrlGuard";
+import {
+  CLEANER_SECRET_HEADER,
+  resolveDefaultCleanerUrl,
+} from "@/lib/server/cleanerConfig";
+import {
+  createExtensionPreflightResponse,
+  withExtensionCors,
+} from "@/lib/server/extensionOrigin";
 import { getPinnedDispatcher, type PinnedRequestInit } from "@/lib/server/pinnedFetch";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 
-const DEFAULT_CLEANER_URL = "http://127.0.0.1:8765";
 export const MAX_PROXY_BODY_BYTES = 80 * 1024 * 1024;
 export const CLEANER_URL_HEADER = "x-superk-cleaner-url";
-export const CLEANER_SECRET_HEADER = "x-superk-cleaner-secret";
+export { CLEANER_SECRET_HEADER };
 export const CLEANER_FALLBACK_HEADER = "x-superk-cleaner-fallback";
 export const CLEANER_FALLBACK_USED_HEADER = "x-superk-cleaner-fallback-used";
 
@@ -16,25 +23,29 @@ interface CleanRouteContext {
   params: Promise<{ path: string[] }>;
 }
 
+export async function OPTIONS(request: Request): Promise<Response> {
+  return createExtensionPreflightResponse(request);
+}
+
 export async function GET(
   request: Request,
   context: CleanRouteContext,
 ): Promise<Response> {
-  return forward(request, context, false);
+  return withExtensionCors(await forward(request, context, false), request.headers.get("origin"));
 }
 
 export async function POST(
   request: Request,
   context: CleanRouteContext,
 ): Promise<Response> {
-  return forward(request, context, true);
+  return withExtensionCors(await forward(request, context, true), request.headers.get("origin"));
 }
 
 export async function DELETE(
   request: Request,
   context: CleanRouteContext,
 ): Promise<Response> {
-  return forward(request, context, false);
+  return withExtensionCors(await forward(request, context, false), request.headers.get("origin"));
 }
 
 type CleanRoutePolicy = "allowed" | "local_only" | "out_of_scope";
@@ -138,7 +149,7 @@ async function forward(
   const encodedPath = path.map(encodeURIComponent).join("/");
 
   const requestedOverrideUrl = request.headers.get(CLEANER_URL_HEADER)?.trim() ?? "";
-  const defaultBase = (process.env.SUPERK_CLEANER_URL ?? DEFAULT_CLEANER_URL).replace(/\/+$/, "");
+  const defaultBase = resolveDefaultCleanerUrl();
   let base: string;
   let isCustomOverride = false;
   let pinnedDispatcher: unknown;

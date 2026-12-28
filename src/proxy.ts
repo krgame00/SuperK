@@ -14,14 +14,23 @@ const EXTENSION_PREFLIGHT_PATHS = new Set([
   "/api/extension/settings",
   "/api/extension/publish-back",
   "/api/extension/workspace/append",
+  "/api/translate",
+  "/api/translation-review",
 ]);
+
+function isExtensionPreflightPath(pathname: string): boolean {
+  if (EXTENSION_PREFLIGHT_PATHS.has(pathname)) {
+    return true;
+  }
+  return pathname.startsWith("/api/clean/v1/");
+}
 
 function isAllowedExtensionPreflight(request: NextRequest): boolean {
   if (request.method !== "OPTIONS") {
     return false;
   }
   const pathname = request.nextUrl.pathname.replace(/\/+$/, "");
-  if (!EXTENSION_PREFLIGHT_PATHS.has(pathname)) {
+  if (!isExtensionPreflightPath(pathname)) {
     return false;
   }
   const origin = request.headers.get("origin")?.trim() ?? "";
@@ -33,6 +42,26 @@ function isAllowedExtensionPreflight(request: NextRequest): boolean {
   return isExtensionOriginAllowed(origin);
 }
 
+function buildProxyErrorResponse(
+  request: NextRequest,
+  status: number,
+  code: string,
+  message: string,
+  extraHeaders: Record<string, string> = {},
+): NextResponse {
+  const headers: Record<string, string> = {
+    "cache-control": "no-store",
+    ...extraHeaders,
+  };
+  if (request.nextUrl.pathname.startsWith("/api/")) {
+    return NextResponse.json(
+      { error: message, detail: message, code },
+      { status, headers },
+    );
+  }
+  return new NextResponse(message, { status, headers });
+}
+
 export function proxy(request: NextRequest) {
   if (!isCloudDeployMode()) {
     return NextResponse.next();
@@ -40,14 +69,11 @@ export function proxy(request: NextRequest) {
 
   const expected = process.env.SUPERK_ACCESS_PASSWORD?.trim() ?? "";
   if (!expected) {
-    return new NextResponse(
+    return buildProxyErrorResponse(
+      request,
+      503,
+      "CLOUD_MISCONFIGURED",
       "Server misconfigured: SUPERK_ACCESS_PASSWORD is required in cloud mode.",
-      {
-        status: 503,
-        headers: {
-          "cache-control": "no-store",
-        },
-      },
     );
   }
 
@@ -57,13 +83,13 @@ export function proxy(request: NextRequest) {
 
   const rateStatus = isCloudAuthRateLimited(request);
   if (rateStatus.limited) {
-    return new NextResponse("Too many authentication attempts. Please try again later.", {
-      status: 429,
-      headers: {
-        "retry-after": String(rateStatus.retryAfterSec),
-        "cache-control": "no-store",
-      },
-    });
+    return buildProxyErrorResponse(
+      request,
+      429,
+      "AUTH_RATE_LIMITED",
+      "Too many authentication attempts. Please try again later.",
+      { "retry-after": String(rateStatus.retryAfterSec) },
+    );
   }
 
   if (isAuthorizedCloudRequest(request)) {
@@ -78,13 +104,13 @@ export function proxy(request: NextRequest) {
     recordCloudAuthFailure(request);
   }
 
-  return new NextResponse("Authentication required", {
-    status: 401,
-    headers: {
-      "www-authenticate": 'Basic realm="SuperK"',
-      "cache-control": "no-store",
-    },
-  });
+  return buildProxyErrorResponse(
+    request,
+    401,
+    "UNAUTHORIZED",
+    "Authentication required",
+    { "www-authenticate": 'Basic realm="SuperK"' },
+  );
 }
 
 export const config = {

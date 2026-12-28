@@ -1,5 +1,6 @@
 import type { FlexibleGlossaryEntry } from "@/lib/translation/glossary";
 import { getServerEphemeralStore } from "@/lib/server/ephemeralStore";
+import { resolveDefaultCleanerUrl } from "@/lib/server/cleanerConfig";
 
 export interface ExtensionSettingsPayload {
   geminiApiKey: string;
@@ -46,10 +47,7 @@ export function createDefaultExtensionSettings(): ExtensionSettingsPayload {
       textColor: "#000000",
       textOutline: "#FFFFFF",
     },
-    ocrServiceUrl:
-      process.env.SUPERK_CLEANER_URL ||
-      process.env.OCR_SERVICE_URL ||
-      "http://127.0.0.1:8765",
+    ocrServiceUrl: resolveDefaultCleanerUrl(),
     targetLang: "Thai",
     sourceLang: "auto",
     cleanMode: "inpainting",

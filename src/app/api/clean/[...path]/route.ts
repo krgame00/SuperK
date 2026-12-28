@@ -1,1 +1,1 @@
-export { GET, POST, DELETE } from "./handler";
+export { GET, POST, DELETE, OPTIONS } from "./handler";

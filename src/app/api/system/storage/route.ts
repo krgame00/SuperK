@@ -2,6 +2,10 @@ import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
+import {
+  getServerCleanerSecretHeaders,
+  resolveDefaultCleanerUrl,
+} from "@/lib/server/cleanerConfig";
 import { getLogFilePath } from "@/lib/logger/serverLogger";
 
 function rejectIfCloudMode(): NextResponse | null {
@@ -56,12 +60,7 @@ export interface StorageReport {
 }
 
 function resolveOcrStorageUrl(): string {
-  const baseUrl = (
-    process.env.SUPERK_CLEANER_URL ||
-    process.env.OCR_SERVICE_URL ||
-    "http://127.0.0.1:8765"
-  ).replace(/\/+$/, "");
-  return `${baseUrl}/v1/system/storage`;
+  return `${resolveDefaultCleanerUrl()}/v1/system/storage`;
 }
 const DESKTOP_INI_MAX_DEPTH = 6;
 const DESKTOP_INI_MAX_ENTRIES = 5000;
@@ -162,6 +161,7 @@ async function fetchOcrStorage(): Promise<StorageReport["ocr"]> {
     const res = await fetch(resolveOcrStorageUrl(), {
       signal: controller.signal,
       cache: "no-store",
+      headers: getServerCleanerSecretHeaders(),
     });
     clearTimeout(timeoutId);
     if (!res.ok) return unreachable;

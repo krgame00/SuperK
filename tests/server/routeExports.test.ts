@@ -7,8 +7,8 @@ import * as publishBack from "@/src/app/api/extension/publish-back/route";
 import * as append from "@/src/app/api/extension/workspace/append/route";
 
 test.each([
-  ["clean", clean, ["DELETE", "GET", "POST"]],
-  ["translate", translate, ["POST"]],
+  ["clean", clean, ["DELETE", "GET", "OPTIONS", "POST"]],
+  ["translate", translate, ["OPTIONS", "POST"]],
   ["local-models", localModels, ["POST"]],
   ["settings", settings, ["GET", "OPTIONS", "POST"]],
   ["publish-back", publishBack, ["GET", "OPTIONS", "POST"]],

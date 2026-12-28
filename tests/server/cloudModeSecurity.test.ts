@@ -18,7 +18,13 @@ import { OPTIONS as extensionPublishBackOptions } from "@/src/app/api/extension/
 import { OPTIONS as extensionWorkspaceAppendOptions } from "@/src/app/api/extension/workspace/append/handler";
 import { GET as extensionPairGet } from "@/src/app/api/extension/pair/route";
 import { getOrCreatePairingToken } from "@/lib/server/pairing";
-import { GET as cleanGet, POST as cleanPost } from "@/src/app/api/clean/[...path]/handler";
+import {
+  GET as cleanGet,
+  OPTIONS as cleanOptions,
+  POST as cleanPost,
+} from "@/src/app/api/clean/[...path]/handler";
+import { OPTIONS as translateOptions } from "@/src/app/api/translate/handler";
+import { OPTIONS as translationReviewOptions } from "@/src/app/api/translation-review/route";
 import { isExtensionOriginAllowed } from "@/lib/server/extensionOrigin";
 import { createPinnedLookup, getPinnedDispatcher } from "@/lib/server/pinnedFetch";
 import { config as proxyConfig, proxy } from "@/src/proxy";
@@ -269,11 +275,15 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
     vi.stubEnv("SUPERK_ACCESS_PASSWORD", "my-personal-pass");
     vi.stubEnv("SUPERK_ALLOWED_EXTENSION_IDS", "allowedextensionid");
 
-    const preflightCases: Array<[string, typeof extensionSettingsOptions]> = [
+    const preflightCases: Array<[string, (req: NextRequest) => Promise<Response> | Response]> = [
       ["/api/extension/settings", extensionSettingsOptions],
       ["/api/extension/settings/", extensionSettingsOptions],
       ["/api/extension/publish-back", extensionPublishBackOptions],
       ["/api/extension/workspace/append", extensionWorkspaceAppendOptions],
+      ["/api/translate", translateOptions],
+      ["/api/translation-review", translationReviewOptions],
+      ["/api/clean/v1/jobs", cleanOptions],
+      ["/api/clean/v1/jobs/job-123/result", cleanOptions],
     ];
 
     for (const [pathname, optionsHandler] of preflightCases) {
@@ -347,7 +357,7 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
           "access-control-request-method": "GET",
         },
       }),
-      new NextRequest("https://super-k-navy.vercel.app/api/translate", {
+      new NextRequest("https://super-k-navy.vercel.app/api/mask-review", {
         method: "OPTIONS",
         headers: {
           host: "super-k-navy.vercel.app",
@@ -391,6 +401,7 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
       expect(res.status).toBe(401);
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(res.headers.get("www-authenticate")).toContain("Basic");
+      expect(res.headers.get("content-type")).toContain("application/json");
     }
 
     const tokenAuthReq = new NextRequest(
