@@ -22,7 +22,11 @@ import { clampStorySummary } from "@/lib/storyContextStore";
 import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
 
 interface GeminiResponseData {
+  promptFeedback?: {
+    blockReason?: string;
+  };
   candidates?: Array<{
+    finishReason?: string;
     content?: {
       parts?: Array<{
         text?: string;
@@ -30,6 +34,14 @@ interface GeminiResponseData {
     };
   }>;
 }
+
+const SAFETY_FINISH_REASONS = new Set([
+  "SAFETY",
+  "PROHIBITED_CONTENT",
+  "BLOCKLIST",
+  "SPII",
+  "RECITATION",
+]);
 
 const AUTO_SUMMARY_TARGET_MAX_CHARS = 500;
 const MAX_STORY_SUMMARY_BODY_BYTES = 256 * 1024;
@@ -328,6 +340,19 @@ export async function POST(req: Request) {
         totalBudgetMs: 45_000,
         signal: req.signal,
       });
+
+      const promptBlockReason = result.data.promptFeedback?.blockReason;
+      const finishReason = result.data.candidates?.[0]?.finishReason;
+      if (promptBlockReason || (finishReason && SAFETY_FINISH_REASONS.has(finishReason))) {
+        return NextResponse.json(
+          {
+            error: "เนื้อหาบทสนทนาถูกตัวกรองความปลอดภัยของ Gemini บล็อกระหว่างสรุปเรื่องย่อ",
+            code: "SAFETY_BLOCKED",
+            blockReason: promptBlockReason || finishReason,
+          },
+          { status: 400 },
+        );
+      }
 
       const rawText =
         result.data.candidates?.[0]?.content?.parts

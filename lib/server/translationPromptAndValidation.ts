@@ -315,13 +315,21 @@ export async function parseAndValidateTranslationRequest(
       (cropPackRaw as { omitContextThumbnail?: unknown }).omitContextThumbnail === true,
     );
 
+    if (imageBase64 !== undefined && typeof imageBase64 !== "string") {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Invalid image data", code: "INVALID_REQUEST" },
+          { status: 400 },
+        ),
+      };
+    }
     if (!imageBase64 && !(cropPackCrops && cropPackOmitThumbnail)) {
       return { ok: false, response: NextResponse.json({ error: "Missing image data" }, { status: 400 }) };
     }
     if (
       imageBase64 &&
-      (typeof imageBase64 !== "string" ||
-        imageBase64.length > Math.ceil((MAX_TRANSLATION_IMAGE_BYTES * 4) / 3) + 4)
+      imageBase64.length > Math.ceil((MAX_TRANSLATION_IMAGE_BYTES * 4) / 3) + 4
     ) {
       return { ok: false, response: NextResponse.json(
         { error: "Translation image is too large" },

@@ -5,6 +5,7 @@ import { Flame, Layers, Sparkles } from "lucide-react";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import { flushCleaningMemory } from "@/lib/cleaning/client";
 import { withCleanerProxyHeaders } from "@/lib/cleaning/cleanerEndpoint";
+import { formatApiErrorDetail, readSafeJsonBody } from "@/lib/http/extractErrorMessage";
 import { SettingsExportDirectoryCard } from "./SettingsExportDirectoryCard";
 import { SettingsRemoteCleanerCard } from "./SettingsRemoteCleanerCard";
 import { SettingsShutdownCard } from "./SettingsShutdownCard";
@@ -90,7 +91,8 @@ export function SettingsSystemAndExportSection({
     const toast = (await import("react-hot-toast")).default;
     try {
       const res = await fetch("/api/clean/v1/jobs/purge", withCleanerProxyHeaders({ method: "POST" }));
-      const data = (await res.json().catch(() => ({}))) as { deleted?: number };
+      const { json, rawText } = await readSafeJsonBody(res);
+      const data = (json && typeof json === "object" ? json : {}) as { deleted?: number };
       if (res.ok) {
         const flushed = await flushCleaningMemory();
         toast.success(
@@ -99,7 +101,12 @@ export function SettingsSystemAndExportSection({
             : `ล้างภาพค้างบนเซิร์ฟเวอร์แล้ว ${data.deleted ?? 0} งาน`,
         );
       } else {
-        toast.error("ล้างแคชเซิร์ฟเวอร์ไม่สำเร็จ (เซิร์ฟเวอร์คลีนอาจไม่ได้เปิด)");
+        const detail = formatApiErrorDetail(json) ?? formatApiErrorDetail(rawText);
+        toast.error(
+          res.status === 403
+            ? detail || "คำสั่งล้างแคชเซิร์ฟเวอร์ถูกปิดใช้งานในโหมด Cloud"
+            : detail || "ล้างแคชเซิร์ฟเวอร์ไม่สำเร็จ (เซิร์ฟเวอร์คลีนอาจไม่ได้เปิด)",
+        );
       }
     } catch {
       toast.error("ล้างแคชเซิร์ฟเวอร์ไม่สำเร็จ (เซิร์ฟเวอร์คลีนอาจไม่ได้เปิด)");
@@ -117,7 +124,8 @@ export function SettingsSystemAndExportSection({
         "/api/clean/v1/jobs/purge?days=30",
         withCleanerProxyHeaders({ method: "POST" }),
       );
-      const data = (await res.json().catch(() => ({}))) as { deleted?: number };
+      const { json, rawText } = await readSafeJsonBody(res);
+      const data = (json && typeof json === "object" ? json : {}) as { deleted?: number };
       if (res.ok) {
         const count = data.deleted ?? 0;
         toast.success(
@@ -126,7 +134,12 @@ export function SettingsSystemAndExportSection({
             : "ไม่พบแคชเก่าเกิน 30 วัน — พื้นที่สะอาดอยู่แล้ว",
         );
       } else {
-        toast.error("ล้างแคชเก่าไม่สำเร็จ (เซิร์ฟเวอร์คลีนอาจไม่ได้เปิด)");
+        const detail = formatApiErrorDetail(json) ?? formatApiErrorDetail(rawText);
+        toast.error(
+          res.status === 403
+            ? detail || "คำสั่งล้างแคชเก่าถูกปิดใช้งานในโหมด Cloud"
+            : detail || "ล้างแคชเก่าไม่สำเร็จ (เซิร์ฟเวอร์คลีนอาจไม่ได้เปิด)",
+        );
       }
     } catch {
       toast.error("ล้างแคชเก่าไม่สำเร็จ (เซิร์ฟเวอร์คลีนอาจไม่ได้เปิด)");

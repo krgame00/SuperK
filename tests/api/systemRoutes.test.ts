@@ -27,7 +27,7 @@ describe("local system API routes (/api/system/project-backup, /api/system/stora
   it("performs project backup roundtrip and rejects invalid filenames", async () => {
     const bundle = {
       format: "superk-project-v1",
-      schemaVersion: 3,
+      schemaVersion: 1,
       exportedAt: Date.now(),
       currentPage: 0,
       pages: [{ id: "p-1", name: "01.png", url: "data:image/png;base64,AA==" }],
@@ -89,6 +89,19 @@ describe("local system API routes (/api/system/project-backup, /api/system/stora
       }),
     );
     expect(invalidRes.status).toBe(400);
+
+    const unsupportedSchemaRes = await backupPost(
+      new Request("http://127.0.0.1:3000/api/system/project-backup", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ ...bundle, schemaVersion: 3 }),
+      }),
+    );
+    expect(unsupportedSchemaRes.status).toBe(400);
+    expect((await unsupportedSchemaRes.json()).code).toBe("UNSUPPORTED_SCHEMA_VERSION");
   });
 
   it("reports storage metrics for reachable and unreachable OCR storage endpoints", async () => {

@@ -32,7 +32,7 @@ const PUBLISHED_KEY_PREFIX = "ext:pub:";
 let globalSequenceId = 0;
 let serverEpoch = "epoch_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
 
-function evictStalePublications(now = Date.now()) {
+function evictStalePublications(incomingKey: string, now = Date.now()) {
   const store = getServerEphemeralStore();
   const entries = store.entries<StoredPublication>(PUBLISHED_KEY_PREFIX, now);
   const active: Array<[string, StoredPublication]> = [];
@@ -43,9 +43,16 @@ function evictStalePublications(now = Date.now()) {
       active.push([key, entry]);
     }
   }
-  let overflow = active.length - MAX_PUBLISHED_ENTRIES + 1;
-  for (let i = 0; i < active.length && overflow > 0; i += 1, overflow -= 1) {
+  // Updating an existing page refreshes its slot in place without evicting
+  // unrelated entries; inserting a new page evicts oldest entries only when
+  // the store is already at or above MAX_PUBLISHED_ENTRIES.
+  const isUpdate = active.some(([key]) => key === incomingKey);
+  const maxRemainingBeforeWrite = isUpdate ? MAX_PUBLISHED_ENTRIES : MAX_PUBLISHED_ENTRIES - 1;
+  let overflow = active.length - maxRemainingBeforeWrite;
+  for (let i = 0; i < active.length && overflow > 0; i += 1) {
+    if (active[i][0] === incomingKey) continue;
     store.delete(active[i][0]);
+    overflow -= 1;
   }
 }
 
@@ -111,9 +118,12 @@ export async function POST(request: NextRequest) {
       seq,
       updatedAt,
     };
-    evictStalePublications(updatedAt);
+    const storeKey = `${PUBLISHED_KEY_PREFIX}${body.pageUrl}`;
+    evictStalePublications(storeKey, updatedAt);
     const store = getServerEphemeralStore();
-    store.set(`${PUBLISHED_KEY_PREFIX}${body.pageUrl}`, publication, PUBLISHED_TTL_MS, updatedAt);
+    // Delete first so updating an existing key refreshes its LRU insertion position.
+    store.delete(storeKey);
+    store.set(storeKey, publication, PUBLISHED_TTL_MS, updatedAt);
 
     return NextResponse.json(
       {

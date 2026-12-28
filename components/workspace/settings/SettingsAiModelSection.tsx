@@ -28,6 +28,11 @@ import {
   type GeminiCatalogView,
   type LocalEngineStatus,
 } from "./types";
+import {
+  extractResponseErrorMessage,
+  formatApiErrorDetail,
+  readSafeJsonBody,
+} from "@/lib/http/extractErrorMessage";
 import { SettingsLocalEnginePanel } from "./SettingsLocalEnginePanel";
 import {
   SettingsGeminiApiKeysCard,
@@ -102,7 +107,12 @@ export function SettingsAiModelSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ baseUrl: rawBaseUrl, ...(trimmedKey ? { apiKey: trimmedKey } : {}) }),
       });
-      const data = await response.json() as { ok?: boolean; models?: Array<{ id: string }>; error?: string };
+      const { json, rawText } = await readSafeJsonBody(response);
+      const data = (json && typeof json === "object" ? json : {}) as {
+        ok?: boolean;
+        models?: Array<{ id: string }>;
+        error?: string;
+      };
       if (seq !== localProbeSeqRef.current) return;
       if (response.ok && data.ok === true && Array.isArray(data.models)) {
         setLocalEngineStatus({ state: "connected", models: data.models });
@@ -118,7 +128,11 @@ export function SettingsAiModelSection({
           }
         }
       } else {
-        setLocalEngineStatus({ state: "unreachable", message: data.error || "ตรวจสอบ Local Engine ไม่สำเร็จ" });
+        const message =
+          formatApiErrorDetail(json) ??
+          formatApiErrorDetail(rawText) ??
+          "ตรวจสอบ Local Engine ไม่สำเร็จ";
+        setLocalEngineStatus({ state: "unreachable", message });
       }
     } catch {
       if (seq !== localProbeSeqRef.current) return;
@@ -168,7 +182,13 @@ export function SettingsAiModelSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ apiKey: userApiKey, force }),
       });
-      if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`);
+      if (!response.ok) {
+        const message = await extractResponseErrorMessage(
+          response,
+          `Catalog HTTP ${response.status}`,
+        );
+        throw new Error(message);
+      }
       const nextCatalog = (await response.json()) as GeminiCatalogView;
       const count = nextCatalog && Array.isArray(nextCatalog.models) ? nextCatalog.models.length : 0;
       if (nextCatalog && Array.isArray(nextCatalog.models)) {
@@ -179,11 +199,15 @@ export function SettingsAiModelSection({
         const toast = (await import("react-hot-toast")).default;
         toast.success(`รีเฟรชรายการโมเดลสำเร็จ (${count} โมเดล)`);
       }
-    } catch {
+    } catch (err) {
       setCatalogStatus("error");
       if (force) {
         const toast = (await import("react-hot-toast")).default;
-        toast.error("รีเฟรชรายการโมเดลไม่สำเร็จ กรุณาตรวจสอบ API Key หรือการเชื่อมต่อ");
+        const message =
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : "รีเฟรชรายการโมเดลไม่สำเร็จ กรุณาตรวจสอบ API Key หรือการเชื่อมต่อ";
+        toast.error(message);
       }
     }
   }, [userApiKey]);

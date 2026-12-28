@@ -1,3 +1,8 @@
+import {
+  formatApiErrorDetail,
+  readSafeJsonBody,
+} from "@/lib/http/extractErrorMessage";
+
 export type TranslationErrorCode =
   | "timeout"
   | "quota"
@@ -156,6 +161,7 @@ export async function readTranslationResponse<T>(
   response: Response,
   onModelSwitch?: (event: { model: string; fallbackCount: number }) => void,
 ): Promise<T> {
+  let rawText = "";
   let data: unknown;
   let status = response.status;
   if (response.headers.get("content-type")?.includes("application/x-ndjson")) {
@@ -219,19 +225,33 @@ export async function readTranslationResponse<T>(
       );
     }
   } else {
-    data = await response.json();
+    const body = await readSafeJsonBody(response);
+    data = body.json;
+    rawText = body.rawText;
   }
   if (status < 200 || status >= 300) {
-    const error = data as TranslationErrorBody;
+    const error = (data && typeof data === "object" ? data : {}) as TranslationErrorBody;
+    const message =
+      formatApiErrorDetail(data) ??
+      formatApiErrorDetail(rawText) ??
+      `Translation request failed (${status})`;
     throw new TranslationRequestError(
-      error?.error || `Translation request failed (${status})`,
+      message,
       status,
-      error.code,
+      typeof error.code === "string" ? error.code : undefined,
       error.retryable === true,
       typeof error.retryAfterMs === "number" ? error.retryAfterMs : undefined,
       typeof error.nextRetryAt === "number" ? error.nextRetryAt : undefined,
       typeof error.model === "string" ? error.model : undefined,
       error.meta,
+    );
+  }
+  if (data === null || data === undefined) {
+    throw new TranslationRequestError(
+      formatApiErrorDetail(rawText) ?? "Invalid JSON response from translation service",
+      status,
+      "UPSTREAM",
+      false,
     );
   }
   return data as T;

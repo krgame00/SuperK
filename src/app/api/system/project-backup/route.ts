@@ -7,6 +7,7 @@ import {
   readAutoBackup,
   writeAtomicRollingBackup,
 } from "@/lib/server/projectBackupStore";
+import { CURRENT_BUNDLE_SCHEMA_VERSION } from "@/lib/storage/projectStoreMigrations";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -97,9 +98,13 @@ export async function POST(request: Request) {
         { status: 413, headers: { "cache-control": "no-store" } },
       );
     }
-    let parsed: { format?: unknown; pages?: unknown };
+    let parsed: { format?: unknown; schemaVersion?: unknown; pages?: unknown };
     try {
-      parsed = JSON.parse(rawJson) as { format?: unknown; pages?: unknown };
+      parsed = JSON.parse(rawJson) as {
+        format?: unknown;
+        schemaVersion?: unknown;
+        pages?: unknown;
+      };
     } catch {
       return NextResponse.json(
         { error: "Invalid JSON payload" },
@@ -117,6 +122,23 @@ export async function POST(request: Request) {
         { error: "Invalid .superk project bundle" },
         { status: 400, headers: { "cache-control": "no-store" } },
       );
+    }
+
+    if (parsed.schemaVersion !== undefined) {
+      if (
+        typeof parsed.schemaVersion !== "number" ||
+        !Number.isInteger(parsed.schemaVersion) ||
+        parsed.schemaVersion < 1 ||
+        parsed.schemaVersion > CURRENT_BUNDLE_SCHEMA_VERSION
+      ) {
+        return NextResponse.json(
+          {
+            error: `Unsupported .superk schemaVersion (${String(parsed.schemaVersion)})`,
+            code: "UNSUPPORTED_SCHEMA_VERSION",
+          },
+          { status: 400, headers: { "cache-control": "no-store" } },
+        );
+      }
     }
 
     const saved = await writeAtomicRollingBackup(

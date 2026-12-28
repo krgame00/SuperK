@@ -4,6 +4,7 @@ import { useState, useCallback } from "react";
 import type { PixelRect } from "@/lib/cleaning/types";
 import type { CleanerRecoveryViewState } from "@/components/workspace/TranslationDiagnosticModal";
 import { recoverDesktopCleaner } from "@/lib/desktopBridge";
+import { formatApiErrorDetail, readSafeJsonBody } from "@/lib/http/extractErrorMessage";
 
 export function useWorkspaceModalsState() {
   // Settings Modal State
@@ -136,13 +137,18 @@ export function useWorkspaceModalsState() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ apiKey }),
       });
-      const data = (await response.json().catch(() => ({}))) as {
+      const { json, rawText } = await readSafeJsonBody(response);
+      const data = (json && typeof json === "object" ? json : {}) as {
         valid?: boolean;
         message?: string;
       };
+      const detailMessage = formatApiErrorDetail(json) ?? formatApiErrorDetail(rawText);
       return {
         ok: response.ok && data.valid === true,
-        message: data.message || (response.ok ? undefined : "ตรวจสอบ API Key ไม่สำเร็จ"),
+        message:
+          data.message ||
+          detailMessage ||
+          (response.ok ? undefined : "ตรวจสอบ API Key ไม่สำเร็จ"),
       };
     } catch {
       return {

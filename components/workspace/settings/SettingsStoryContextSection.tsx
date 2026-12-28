@@ -14,6 +14,7 @@ import {
 import type { GlossaryEntry } from "@/lib/translation/glossary";
 import type { ModelPreference } from "@/lib/translation/modelPreference";
 import { mergePronounRelations, type PronounRelation } from "@/lib/translation/pronounMatrix";
+import { formatApiErrorDetail, readSafeJsonBody } from "@/lib/http/extractErrorMessage";
 import type {
   SuggestedGlossaryItem,
   SuggestedPronounItem,
@@ -120,14 +121,16 @@ export function SettingsStoryContextSection({
           modelPreference: modelPreference ?? "auto",
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const { json, rawText } = await readSafeJsonBody(res);
+      const data = (json && typeof json === "object" ? json : {}) as {
         summary?: string;
         suggestedGlossary?: SuggestedGlossaryItem[];
         suggestedPronouns?: SuggestedPronounItem[];
         error?: string;
       };
       if (!res.ok || !data.summary) {
-        throw new Error(data.error || `สรุปเรื่องย่อไม่สำเร็จ (HTTP ${res.status})`);
+        const detail = formatApiErrorDetail(json) ?? formatApiErrorDetail(rawText);
+        throw new Error(detail || `สรุปเรื่องย่อไม่สำเร็จ (HTTP ${res.status})`);
       }
       setDraftSummary(data.summary.slice(0, STORY_SUMMARY_MAX_CHARS));
       const existingGlossaryKeys = new Set(glossary.map((g) => g.source.trim().toLowerCase()));

@@ -7,6 +7,7 @@ import type { PageCleaningResult, PageRemnantTextEvidence } from "@/hooks/useCle
 import type { WorkspaceTextStyle } from "@/components/workspace/SettingsModal";
 import type { GlossaryEntry } from "@/lib/translation/glossary";
 import { fetchExtensionPairingToken } from "@/hooks/useWorkspaceDocumentManager";
+import { extractResponseErrorMessage } from "@/lib/http/extractErrorMessage";
 import {
   getPageOutputBlockers,
   type PageReviewInfo,
@@ -212,7 +213,11 @@ export function useExtensionWorkspaceBridge({
       });
 
       if (!res.ok) {
-        throw new Error(`Server returned status ${res.status}`);
+        const message = await extractResponseErrorMessage(
+          res,
+          `ส่งกลับหน้าอ่านไม่สำเร็จ (HTTP ${res.status})`,
+        );
+        throw new Error(message);
       }
 
       const toast = (await import("react-hot-toast")).default;
@@ -220,7 +225,11 @@ export function useExtensionWorkspaceBridge({
     } catch (err) {
       console.error("Failed to publish back to reading view:", err);
       const toast = (await import("react-hot-toast")).default;
-      toast.error("ส่งกลับหน้าอ่านไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "ส่งกลับหน้าอ่านไม่สำเร็จ กรุณาลองใหม่อีกครั้ง";
+      toast.error(message);
     } finally {
       setIsPublishingBack(false);
     }

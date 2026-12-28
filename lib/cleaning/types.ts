@@ -17,9 +17,11 @@ export type CleanerOverride =
   | "auto"
   | "flat"
   | "opencv"
+  | "gradient"
   | "aot"
   | "anime-lama"
-  | "lama-large";
+  | "lama-large"
+  | "hybrid";
 
 export type PageRole = "comic" | "credits" | "ui" | "unknown";
 
@@ -55,6 +57,7 @@ export interface CleaningJob {
   jobId: string;
   status: CleaningJobStatus;
   stage: CleaningJobStage;
+  cleaningMode?: CleaningMode;
   progress?: CleaningProgress;
   error?: string | null;
   queuePosition?: number | null;

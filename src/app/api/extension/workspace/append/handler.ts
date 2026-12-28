@@ -123,8 +123,16 @@ export async function POST(request: NextRequest) {
   const body = parsedBody.data as WorkspaceHandoffPayload;
 
   try {
-    if (!body || typeof body !== "object" || typeof body.pageUrl !== "string") {
-      return NextResponse.json({ error: "Invalid payload: pageUrl required" }, { status: 400, headers: corsHeaders });
+    const trimmedPageUrl = typeof body?.pageUrl === "string" ? body.pageUrl.trim() : "";
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      !trimmedPageUrl ||
+      trimmedPageUrl.length > 8192 ||
+      /^data:/i.test(trimmedPageUrl)
+    ) {
+      return NextResponse.json({ error: "Invalid payload: valid pageUrl required" }, { status: 400, headers: corsHeaders });
     }
     if (body.sourceImage !== undefined && (typeof body.sourceImage !== "string" || body.sourceImage.length > 28 * 1024 * 1024)) {
       return NextResponse.json({ error: "Invalid original source image" }, { status: 400, headers: corsHeaders });

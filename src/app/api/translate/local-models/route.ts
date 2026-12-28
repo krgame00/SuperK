@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import { probeLocalEngine, redactLocalSecrets } from "@/lib/server/localEngine";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { normalizeLocalBaseUrl } from "@/lib/translation/modelPreference";
+
+const MAX_LOCAL_MODELS_BODY_BYTES = 64 * 1024;
 
 interface LocalModelsRequestBody {
   baseUrl?: string;
@@ -13,14 +16,38 @@ interface LocalModelsRequestBody {
 export async function POST(req: Request) {
   const denial = requireLocalRequest(req);
   if (denial) return denial;
-  let body: LocalModelsRequestBody | null = null;
-  try {
-    body = (await req.json()) as LocalModelsRequestBody;
-  } catch {
-    body = null;
+  const parsedBody = await readJsonBodyWithLimit(req, MAX_LOCAL_MODELS_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      {
+        error:
+          parsedBody.status === 413
+            ? "Local model probe request is too large"
+            : "Invalid local model probe payload",
+        code: parsedBody.status === 413 ? "PAYLOAD_TOO_LARGE" : "INVALID_REQUEST",
+      },
+      { status: parsedBody.status },
+    );
   }
-  const raw = typeof body?.baseUrl === "string" ? body.baseUrl : "";
-  const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : undefined;
+  const rawBody = parsedBody.data;
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return NextResponse.json(
+      { error: "Missing or invalid local base URL", code: "INVALID_BASE_URL" },
+      { status: 400 },
+    );
+  }
+  const body = rawBody as LocalModelsRequestBody;
+  if (
+    (body.baseUrl !== undefined && typeof body.baseUrl !== "string") ||
+    (body.apiKey !== undefined && typeof body.apiKey !== "string")
+  ) {
+    return NextResponse.json(
+      { error: "Missing or invalid local base URL", code: "INVALID_BASE_URL" },
+      { status: 400 },
+    );
+  }
+  const raw = typeof body.baseUrl === "string" ? body.baseUrl : "";
+  const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : undefined;
   if (!normalizeLocalBaseUrl(raw)) {
     return NextResponse.json(
       { error: "Missing or invalid local base URL", code: "INVALID_BASE_URL" },

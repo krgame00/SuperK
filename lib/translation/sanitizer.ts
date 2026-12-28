@@ -1,6 +1,6 @@
 import { sortBubblesHierarchicalDAG } from "@/lib/translation/panelReadingFlowDAG";
 
-const CJK_REGEX = /[\u4e00-\u9fa5\u3040-\u309f\u30a0-\u30ff]/g;
+const CJK_REGEX = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u309f\u30a0-\u30ff]/g;
 
 export interface SanitizedTranslation {
   cleanedText: string;

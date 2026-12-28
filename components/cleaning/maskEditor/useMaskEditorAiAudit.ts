@@ -23,6 +23,7 @@ import { rederiveRegionMaskFromContent, type MaskRederiveResult } from "@/lib/cl
 import { cloneImageData } from "@/lib/cleaning/maskCanvas";
 import type { CleaningRegion } from "@/lib/cleaning/types";
 import { getStoredGeminiApiKey } from "@/lib/desktop/tauriBridge";
+import { formatApiErrorDetail, readSafeJsonBody } from "@/lib/http/extractErrorMessage";
 import type { UndoActionKind } from "@/lib/undoManager";
 
 export interface UseMaskEditorAiAuditOptions {
@@ -256,12 +257,17 @@ export function useMaskEditorAiAudit({
           apiKey,
         }),
       });
-      const payload = (await response.json()) as Partial<GeminiMaskReviewPayload> & {
+      const { json, rawText } = await readSafeJsonBody(response);
+      const payload = (json && typeof json === "object"
+        ? json
+        : {}) as Partial<GeminiMaskReviewPayload> & {
         error?: string;
+        detail?: unknown;
       };
-      if (!response.ok || !payload || typeof payload.summary !== "string") {
+      if (!response.ok || typeof payload.summary !== "string") {
         setStatusMessage(
-          payload?.error ||
+          formatApiErrorDetail(json) ??
+            formatApiErrorDetail(rawText) ??
             "ไม่สามารถเรียก Gemini Vision ได้ในขณะนี้ ระบบแสดงผลเทียบจาก Local AI ให้แทน",
         );
         return;

@@ -6,7 +6,10 @@ import {
   getGeminiKeyLimit,
 } from "@/lib/server/geminiCatalog";
 import { geminiRoutingHttpStatus } from "@/lib/server/geminiTranslationRouter";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+
+const MAX_MODEL_CATALOG_BODY_BYTES = 64 * 1024;
 
 interface ModelCatalogRequestBody {
   apiKey?: string;
@@ -16,15 +19,36 @@ interface ModelCatalogRequestBody {
 export async function POST(req: Request) {
   const denial = requireLocalRequest(req);
   if (denial) return denial;
-  let body: ModelCatalogRequestBody;
-  try {
-    body = (await req.json()) as ModelCatalogRequestBody;
-  } catch {
+  const parsedBody = await readJsonBodyWithLimit(req, MAX_MODEL_CATALOG_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      {
+        error:
+          parsedBody.status === 413
+            ? "Model catalog request is too large"
+            : "Invalid model catalog request",
+      },
+      { status: parsedBody.status },
+    );
+  }
+  const raw = parsedBody.data;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return NextResponse.json(
       { error: "Invalid model catalog request" },
       { status: 400 },
     );
   }
+  const record = raw as Record<string, unknown>;
+  if (
+    (record.apiKey !== undefined && typeof record.apiKey !== "string") ||
+    (record.force !== undefined && typeof record.force !== "boolean")
+  ) {
+    return NextResponse.json(
+      { error: "Invalid model catalog request" },
+      { status: 400 },
+    );
+  }
+  const body = record as ModelCatalogRequestBody;
 
   try {
     const catalog = await geminiCatalogManager.getCatalog({

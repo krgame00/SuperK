@@ -100,9 +100,10 @@ export function SystemLogsModal({
         }
       }
 
-      // Sort newest first
-      combined.sort((a, b) => b.timestamp - a.timestamp);
-      setLogs(combined);
+      // Sort newest first with stable index tie-breaker for equal timestamps
+      const indexed = combined.map((entry, idx) => ({ entry, idx }));
+      indexed.sort((a, b) => (b.entry.timestamp - a.entry.timestamp) || (a.idx - b.idx));
+      setLogs(indexed.map((item) => item.entry));
     } finally {
       setIsRefreshing(false);
     }
