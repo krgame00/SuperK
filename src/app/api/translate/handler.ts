@@ -1,18 +1,15 @@
 import { NextResponse } from "next/server";
 
-import {
-  GeminiRequestError,
-  requestGemini,
-} from "@/lib/server/geminiRequest";
+import { GeminiRequestError } from "@/lib/server/geminiRequest";
 import { GeminiRoutingError } from "@/lib/server/geminiCatalog";
 import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
+import { geminiRoutingHttpStatus } from "@/lib/server/geminiTranslationRouter";
 import {
-  executeGeminiTranslation,
-  geminiRoutingHttpStatus,
-} from "@/lib/server/geminiTranslationRouter";
+  dispatchGeminiImage,
+  resolveEffectiveTranslationContext,
+} from "@/lib/server/geminiDispatch";
 import type { TranslationObservabilityMeta } from "@/lib/translation/requestError";
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
-import { getSyncedExtensionSettings } from "@/src/app/api/extension/settings/handler";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 import { sanitizeTranslationPayloadJson } from "@/lib/translation/sanitizer";
@@ -141,19 +138,11 @@ async function handleTranslationRequest(
       pronounMatrix,
     } = parsedReq.payload;
 
-    const syncedSettings = getSyncedExtensionSettings();
-    const effectiveUserApiKey =
-      userApiKey && userApiKey.trim().length > 0
-        ? userApiKey
-        : syncedSettings.geminiApiKey && syncedSettings.geminiApiKey.trim().length > 0
-          ? syncedSettings.geminiApiKey
-          : userApiKey;
-    const effectiveGlossary =
-      glossary && glossary.length > 0
-        ? glossary
-        : syncedSettings.glossary.length > 0
-          ? syncedSettings.glossary
-          : glossary;
+    const { effectiveUserApiKey, effectiveGlossary } =
+      resolveEffectiveTranslationContext({
+        apiKey: userApiKey,
+        glossary,
+      });
 
     const parsedPreference = parseModelPreference(modelPreferenceWire);
     if (!parsedPreference) {
@@ -308,34 +297,20 @@ async function handleTranslationRequest(
         initialKeyIndex = fixedImageKeyIndex % rotationLength;
         fixedImageKeyIndex = (fixedImageKeyIndex + 1) % rotationLength;
       }
-      const result = useFixedRouter
-        ? await requestGemini<GeminiResponseData>({
-            apiKeys: keyPool,
-            models,
-            payload,
-            initialKeyIndex,
-            attemptTimeoutMs: 28_000,
-            totalBudgetMs: 120_000,
-            signal,
-            onModelSwitch,
-            validateResponse: (resp) => validateTranslationResponse(resp, targetLang),
-            maxValidationHops: 3,
-          })
-        : await executeGeminiTranslation<GeminiResponseData>({
-        workflow: "image",
-        signal,
-        userApiKeyRaw: effectiveUserApiKey,
+      const result = await dispatchGeminiImage<GeminiResponseData>({
+        useFixedRouter,
+        keyPool,
+        models,
+        initialKeyIndex,
+        effectiveUserApiKey,
         serverApiKeyRaw: process.env.GEMINI_API_KEY,
-        modelPreference: modelPreference || (isRetry ? "gemini-3.5-flash-lite" : "auto"),
+        modelPreference,
+        isRetry,
         allowPreview: allowPreview === true,
         payload,
-        attemptTimeoutMs: 25_000,
-        totalBudgetMs: 60_000,
+        signal,
         onModelSwitch,
-        validateSuccess: (response) => {
-          const res = validateTranslationResponse(response, targetLang);
-          return res.valid;
-        },
+        validateFixed: (resp) => validateTranslationResponse(resp, targetLang),
       });
       if (useFixedRouter && rotationLength > 0) {
         fixedImageKeyIndex = (result.keyIndex + 1) % rotationLength;

@@ -7,7 +7,7 @@ Date: 2026-09-08
 
 ## Status
 
-Accepted — amended 2026-09-09; close/tray and idle resource lifecycle further amended by ADR 0013
+Superseded (Desktop shell: Electron → Tauri v2) by ADR 0022 — hybrid local ONNX/DirectML processing and loopback interoperability remain in force
 
 ## Context
 

@@ -5,7 +5,8 @@ import { executeGeminiTranslation, geminiRoutingHttpStatus } from "@/lib/server/
 import { guardQualityReview, buildQualityReviewPrompt, MAX_REVIEW_ITEMS, MAX_REVIEW_TEXT_LENGTH, type QualityReviewItem } from "@/lib/translation/qualityReview";
 import type { GlossaryEntry } from "@/lib/translation/glossary";
 import { requireLocalRequest } from "@/lib/server/localRequest";
-import { getSyncedExtensionSettings } from "@/src/app/api/extension/settings/handler";
+import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
+import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const REVIEW_BUDGET_MS = 45_000;
@@ -115,27 +116,29 @@ export async function POST(req: Request): Promise<Response> {
   if (denial) return denial;
   try {
     throwIfRequestAborted(req.signal);
-    if (Number(req.headers.get("content-length") || "0") > MAX_BODY_BYTES) return NextResponse.json({ error: "Review request is too large", code: "INVALID_REQUEST" }, { status: 413 });
-    let body: unknown;
-    try {
-      const raw = await req.text();
-      if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return NextResponse.json({ error: "Review request is too large", code: "INVALID_REQUEST" }, { status: 413 });
-      body = JSON.parse(raw);
-    } catch { return NextResponse.json({ error: "Invalid review payload", code: "INVALID_REQUEST" }, { status: 400 }); }
+    const parsedBody = await readJsonBodyWithLimit(req, MAX_BODY_BYTES);
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        {
+          error: parsedBody.status === 413 ? "Review request is too large" : "Invalid review payload",
+          code: "INVALID_REQUEST",
+        },
+        { status: parsedBody.status },
+      );
+    }
+    const body = parsedBody.data;
     if (!validRequest(body)) return NextResponse.json({ error: "Invalid review payload", code: "INVALID_REQUEST" }, { status: 400 });
-    const syncedSettings = getSyncedExtensionSettings();
-    const effectiveApiKey =
-      body.apiKey && body.apiKey.trim().length > 0
-        ? body.apiKey
-        : syncedSettings.geminiApiKey && syncedSettings.geminiApiKey.trim().length > 0
-          ? syncedSettings.geminiApiKey
-          : body.apiKey;
-    const effectiveGlossary =
-      body.glossary && body.glossary.length > 0
-        ? body.glossary
-        : syncedSettings.glossary.length > 0
-          ? syncedSettings.glossary
-          : body.glossary;
+    const {
+      effectiveUserApiKey: effectiveApiKey,
+      effectiveGlossary,
+      effectiveModelPreference,
+      effectiveAllowPreview,
+    } = resolveEffectiveTranslationContext({
+      apiKey: body.apiKey,
+      glossary: body.glossary,
+      modelPreference: body.modelPreference,
+      allowPreview: body.allowPreview,
+    });
     const prompt = buildQualityReviewPrompt(body.items, body.targetLang || "Thai", normalizeGlossary(effectiveGlossary), body.mode);
     const reviews = await withGeminiDeadline(async signal => {
       const baseUrl = process.env.SUPERK_TRANSLATE_BASE_URL;
@@ -153,8 +156,8 @@ export async function POST(req: Request): Promise<Response> {
       }
       const result = await executeGeminiTranslation<GeminiData>({
         workflow: "text", userApiKeyRaw: effectiveApiKey, serverApiKeyRaw: process.env.GEMINI_API_KEY,
-        modelPreference: body.modelPreference || syncedSettings.modelPreference || "auto",
-        allowPreview: body.allowPreview ?? syncedSettings.allowPreviewModels === true,
+        modelPreference: effectiveModelPreference,
+        allowPreview: effectiveAllowPreview,
         signal, attemptTimeoutMs: 20_000, totalBudgetMs: REVIEW_BUDGET_MS,
         payload: { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } },
         validateSuccess: data => {

@@ -17,7 +17,7 @@ import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { ALLOWED_RASTER_IMAGE_MIME_TYPES } from "@/lib/server/translationPromptAndValidation";
-import { getSyncedExtensionSettings } from "@/src/app/api/extension/settings/handler";
+import { getSyncedExtensionSettings } from "@/lib/server/extensionSettingsStore";
 import type {
   AiMaskVerdict,
   NormalizedRegionBox,

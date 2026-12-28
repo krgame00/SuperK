@@ -19,7 +19,7 @@ import {
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { clampStorySummary } from "@/lib/storyContextStore";
-import { getSyncedExtensionSettings } from "@/src/app/api/extension/settings/handler";
+import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
 
 interface GeminiResponseData {
   candidates?: Array<{
@@ -288,11 +288,9 @@ export async function POST(req: Request) {
       }
     }
 
-    const syncedSettings = getSyncedExtensionSettings();
-    const userApiKeyRaw =
-      typeof body.apiKey === "string" && body.apiKey.trim()
-        ? body.apiKey
-        : syncedSettings.geminiApiKey;
+    const { effectiveUserApiKey: userApiKeyRaw } = resolveEffectiveTranslationContext({
+      apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
+    });
     const { apiKeys } = buildOrderedGeminiKeyPool(
       userApiKeyRaw,
       process.env.GEMINI_API_KEY,

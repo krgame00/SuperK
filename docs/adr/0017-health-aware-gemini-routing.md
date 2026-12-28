@@ -7,7 +7,7 @@ Date: 2026-09-22
 
 ## Status
 
-Accepted
+Partially Superseded / Opt-in Only (see ADR 0022 & `GEMINI.md` — fixed `requestGemini()` remains the default live image path on `/api/translate`)
 
 ## Context
 

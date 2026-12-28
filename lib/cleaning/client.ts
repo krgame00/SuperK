@@ -36,7 +36,7 @@ export function isCleaningClientError(error: unknown): error is CleaningClientEr
 export async function createCleaningJob(
   file: Blob,
   signal?: AbortSignal,
-  cleaningMode: "safe" | "all-text" = "safe",
+  cleaningMode?: "safe" | "all-text",
 ): Promise<CleaningJob> {
   const form = new FormData();
   let resolvedFile = file;
@@ -71,8 +71,8 @@ export async function createCleaningJob(
   }
 
   form.append("image", resolvedFile, filename);
-  let effectiveCleaningMode: "safe" | "all-text" = cleaningMode;
-  if (cleaningMode === "safe" && typeof localStorage !== "undefined") {
+  let effectiveCleaningMode: "safe" | "all-text" = cleaningMode ?? "safe";
+  if (cleaningMode === undefined && typeof localStorage !== "undefined") {
     try {
       const savedSfx = localStorage.getItem("superk:sfx-policy");
       if (savedSfx === "translate") {

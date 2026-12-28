@@ -6,7 +6,7 @@ import importlib.util
 import logging
 import os
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import time
@@ -26,7 +26,7 @@ from app.api_helpers import (
     _validated_upload,
 )
 from app.api_tools_routes import register_tool_routes
-from app.jobs import JobStore, PipelineFactory
+from app.jobs import JobState, JobStore, PipelineFactory
 from app.ort_utils import is_gpu_available, preferred_providers
 from app.schemas import (
     CleaningMode,
@@ -56,6 +56,8 @@ def create_app(
     *,
     settings: Settings | None = None,
     pipeline_factory: PipelineFactory | None = None,
+    on_persist: Callable[[JobState], None] | None = None,
+    on_shutdown: Callable[[], None] | None = None,
 ) -> FastAPI:
     runtime_settings = settings or Settings()
     factory = pipeline_factory or _default_pipeline_factory(runtime_settings)
@@ -66,6 +68,8 @@ def create_app(
         retention_hours=runtime_settings.job_retention_hours,
         job_timeout_seconds=runtime_settings.job_timeout_minutes * 60.0,
         model_idle_timeout_seconds=runtime_settings.model_idle_timeout_seconds,
+        on_persist=on_persist,
+        on_shutdown=on_shutdown,
     )
 
     @asynccontextmanager

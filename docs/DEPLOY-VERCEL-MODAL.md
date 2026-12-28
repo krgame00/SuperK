@@ -26,8 +26,9 @@ modal deploy ocr-service/modal_app.py
 | Variable | ตัวอย่างค่า | หน้าที่ |
 | :--- | :--- | :--- |
 | `SUPERK_DEPLOY_MODE` | `cloud` | เปิดโหมดคลาวด์ (ปิด shutdown/disk-backup) |
-| `SUPERK_ALLOWED_HOSTS` | `super-k-navy.vercel.app` | โดเมนที่อนุญาตให้เรียก API |
+| `SUPERK_ALLOWED_HOSTS` | `superk-mu.vercel.app` | โดเมนที่อนุญาตให้เรียก API |
 | `SUPERK_ACCESS_PASSWORD` | `รหัสผ่านส่วนตัวของคุณ` | ล็อกหน้าเว็บ + API ด้วย Basic Auth |
+| `SUPERK_PAIRING_TOKEN` | `โทเค็นสุ่มยาว 32+ ตัวอักษร` | *(ถ้าใช้ Chrome Extension ใน Cloud Mode)* ยืนยันตัวตนสำหรับ `/api/extension/*` |
 | `SUPERK_CLEANER_URL` | `https://...modal.run` | URL ของ Modal `ocr-service` |
 | `SUPERK_CLEANER_SECRET` | `รหัสเดียวกับใน Modal Secret` | ยืนยันตัวตนระหว่าง Vercel ↔ Modal |
 | `GEMINI_API_KEY` | *(ไม่บังคับ)* | ใส่ได้ถ้าไม่อยากกรอก key ในมือถือ (หรือใส่ใน Settings เองแบบ BYOK) |
@@ -37,3 +38,5 @@ modal deploy ocr-service/modal_app.py
 ## 3. การใช้งาน Local Desktop เดิม
 
 บนเครื่องที่บ้านไม่ต้องตั้งค่า `SUPERK_DEPLOY_MODE` (หรือปล่อยว่าง) — พฤติกรรมทั้งหมดจะทำงานแบบ local-only เหมือนเดิม 100%
+
+> **หมายเหตุ Multi-Instance State (ADR-0022):** สถานะชั่วคราวของ extension (`settings`, `handoff`, `publish-back`) ใช้ `ServerEphemeralStore` (`lib/server/ephemeralStore.ts`) ซึ่งค่าเริ่มต้นเป็น `InMemoryEphemeralStore` เหมาะสำหรับ Local Desktop และ Personal Cloud แบบผู้ใช้คนเดียว หากขยายเป็นหลายอินสแตนซ์พร้อมกันควรเชื่อมต่อ distributed store ผ่าน `setServerEphemeralStore()`

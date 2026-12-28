@@ -92,28 +92,21 @@ def fastapi_app():
             "SUPERK_CLEANER_SECRET is required for Modal deployment (fail-closed)."
         )
 
-    asgi_app = create_app(
+    def _commit_on_terminal_job(job) -> None:
+        if job.status.value in ("succeeded", "failed"):
+            cache_volume.commit()
+
+    def _commit_on_shutdown() -> None:
+        cache_volume.commit()
+
+    return create_app(
         settings=Settings(
             model_dir=model_dir,
             cache_dir=Path(CACHE_MOUNT),
             max_workers=1,
             model_idle_timeout_seconds=0.0,
             require_cleaner_secret=True,
-        )
+        ),
+        on_persist=_commit_on_terminal_job,
+        on_shutdown=_commit_on_shutdown,
     )
-    store = asgi_app.state.job_store
-    original_persist_job = store._persist_job
-    original_shutdown = store.shutdown
-
-    def _persist_and_commit(job) -> None:
-        original_persist_job(job)
-        if job.status.value in ("succeeded", "failed"):
-            cache_volume.commit()
-
-    def _shutdown_and_commit() -> None:
-        original_shutdown()
-        cache_volume.commit()
-
-    store._persist_job = _persist_and_commit
-    store.shutdown = _shutdown_and_commit
-    return asgi_app

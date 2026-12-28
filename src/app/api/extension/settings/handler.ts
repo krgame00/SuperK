@@ -3,76 +3,23 @@ import {
   buildExtensionCorsHeaders,
   isExtensionOriginAllowed,
 } from "@/lib/server/extensionOrigin";
+import {
+  getSyncedExtensionSettings,
+  updateSyncedExtensionSettings,
+  _resetSettingsForTest,
+  type ExtensionSettingsPayload,
+} from "@/lib/server/extensionSettingsStore";
 import { geminiCatalogManager } from "@/lib/server/geminiCatalog";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { extractPairingToken, verifyPairingToken } from "@/lib/server/pairing";
-import type { FlexibleGlossaryEntry } from "@/lib/translation/glossary";
 
-export const MAX_EXTENSION_SETTINGS_BODY_BYTES = 256 * 1024;
-
-export interface ExtensionSettingsPayload {
-  geminiApiKey: string;
-  modelPreference: string;
-  modelHierarchy: string[];
-  allowPreviewModels: boolean;
-  modelCatalog?: {
-    source: string;
-    stale: boolean;
-    models: Array<{
-      id: string;
-      displayName: string;
-      releaseChannel: "stable" | "preview" | "experimental";
-      availabilityCount: number;
-      totalKeys: number;
-    }>;
-  };
-  glossary: FlexibleGlossaryEntry[];
-  textStyle: {
-    fontFamily: string;
-    fontSizeMultiplier: number;
-    textColor: string;
-    textOutline: string;
-  };
-  ocrServiceUrl: string;
-  targetLang: string;
-  sourceLang: string;
-  cleanMode: "inpainting" | "stroke" | "solid";
-}
-
-const defaultSettings: ExtensionSettingsPayload = {
-  geminiApiKey: "", // Never use server key as default!
-  modelPreference: "auto",
-  // Compatibility field for older extension builds. The dynamic catalog/router is authoritative.
-  modelHierarchy: [],
-  allowPreviewModels: false,
-  glossary: [],
-  textStyle: {
-    fontFamily: "Itim, sans-serif",
-    fontSizeMultiplier: 1.0,
-    textColor: "#000000",
-    textOutline: "#FFFFFF",
-  },
-  ocrServiceUrl:
-    process.env.SUPERK_CLEANER_URL ||
-    process.env.OCR_SERVICE_URL ||
-    "http://127.0.0.1:8765",
-  targetLang: "Thai",
-  sourceLang: "auto",
-  cleanMode: "inpainting",
+export {
+  getSyncedExtensionSettings,
+  _resetSettingsForTest,
+  type ExtensionSettingsPayload,
 };
 
-let currentSettings: ExtensionSettingsPayload = { ...defaultSettings };
-
-export function _resetSettingsForTest() {
-  currentSettings = {
-    ...defaultSettings,
-    geminiApiKey: "",
-  };
-}
-
-export function getSyncedExtensionSettings(): Readonly<ExtensionSettingsPayload> {
-  return currentSettings;
-}
+export const MAX_EXTENSION_SETTINGS_BODY_BYTES = 256 * 1024;
 
 export async function OPTIONS(request: NextRequest) {
   const origin = request.headers.get("origin");
@@ -102,6 +49,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const currentSettings = getSyncedExtensionSettings();
   const userApiKey = currentSettings.geminiApiKey || "";
   const activeApiKeyForCatalog = userApiKey || process.env.GEMINI_API_KEY || "";
   let modelCatalog: ExtensionSettingsPayload["modelCatalog"];
@@ -169,49 +117,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid payload" }, { status: 400, headers: corsHeaders });
     }
 
-    if (typeof body.geminiApiKey === "string") {
-      currentSettings.geminiApiKey = body.geminiApiKey;
-    }
-    if (typeof body.modelPreference === "string") {
-      currentSettings.modelPreference = body.modelPreference;
-    }
-    if (typeof body.allowPreviewModels === "boolean") {
-      currentSettings.allowPreviewModels = body.allowPreviewModels;
-    }
-    if (Array.isArray(body.glossary)) {
-      currentSettings.glossary = body.glossary;
-    }
-    if (body.textStyle && typeof body.textStyle === "object" && !Array.isArray(body.textStyle)) {
-      const rawStyle = body.textStyle as Record<string, unknown>;
-      const nextStyle = { ...currentSettings.textStyle };
-      if (typeof rawStyle.fontFamily === "string") {
-        const trimmed = rawStyle.fontFamily.trim();
-        if (trimmed.length > 0 && trimmed.length <= 160) {
-          nextStyle.fontFamily = trimmed;
-        }
-      }
-      if (
-        typeof rawStyle.fontSizeMultiplier === "number" &&
-        Number.isFinite(rawStyle.fontSizeMultiplier) &&
-        rawStyle.fontSizeMultiplier > 0 &&
-        rawStyle.fontSizeMultiplier <= 5
-      ) {
-        nextStyle.fontSizeMultiplier = rawStyle.fontSizeMultiplier;
-      }
-      if (typeof rawStyle.textColor === "string") {
-        const trimmed = rawStyle.textColor.trim();
-        if (trimmed.length > 0 && trimmed.length <= 64) {
-          nextStyle.textColor = trimmed;
-        }
-      }
-      if (typeof rawStyle.textOutline === "string") {
-        const trimmed = rawStyle.textOutline.trim();
-        if (trimmed.length > 0 && trimmed.length <= 64) {
-          nextStyle.textOutline = trimmed;
-        }
-      }
-      currentSettings.textStyle = nextStyle;
-    }
+    let validatedOcrServiceUrl: string | undefined;
     if (typeof body.ocrServiceUrl === "string") {
       const trimmedUrl = body.ocrServiceUrl.trim();
       if (trimmedUrl.length > 0) {
@@ -236,21 +142,71 @@ export async function POST(request: NextRequest) {
             { status: 400, headers: { ...corsHeaders, "cache-control": "no-store" } },
           );
         }
-        currentSettings.ocrServiceUrl = `${parsedUrl.origin}${parsedUrl.pathname.replace(/\/+$/, "")}`;
+        validatedOcrServiceUrl = `${parsedUrl.origin}${parsedUrl.pathname.replace(/\/+$/, "")}`;
       }
     }
-    if (typeof body.targetLang === "string") {
-      currentSettings.targetLang = body.targetLang;
-    }
-    if (typeof body.sourceLang === "string") {
-      currentSettings.sourceLang = body.sourceLang;
-    }
-    if (["inpainting", "stroke", "solid"].includes(String(body.cleanMode))) {
-      currentSettings.cleanMode = body.cleanMode as ExtensionSettingsPayload["cleanMode"];
-    }
+
+    const updated = updateSyncedExtensionSettings((next) => {
+      if (typeof body.geminiApiKey === "string") {
+        next.geminiApiKey = body.geminiApiKey;
+      }
+      if (typeof body.modelPreference === "string") {
+        next.modelPreference = body.modelPreference;
+      }
+      if (typeof body.allowPreviewModels === "boolean") {
+        next.allowPreviewModels = body.allowPreviewModels;
+      }
+      if (Array.isArray(body.glossary)) {
+        next.glossary = body.glossary;
+      }
+      if (body.textStyle && typeof body.textStyle === "object" && !Array.isArray(body.textStyle)) {
+        const rawStyle = body.textStyle as Record<string, unknown>;
+        const nextStyle = { ...next.textStyle };
+        if (typeof rawStyle.fontFamily === "string") {
+          const trimmed = rawStyle.fontFamily.trim();
+          if (trimmed.length > 0 && trimmed.length <= 160) {
+            nextStyle.fontFamily = trimmed;
+          }
+        }
+        if (
+          typeof rawStyle.fontSizeMultiplier === "number" &&
+          Number.isFinite(rawStyle.fontSizeMultiplier) &&
+          rawStyle.fontSizeMultiplier > 0 &&
+          rawStyle.fontSizeMultiplier <= 5
+        ) {
+          nextStyle.fontSizeMultiplier = rawStyle.fontSizeMultiplier;
+        }
+        if (typeof rawStyle.textColor === "string") {
+          const trimmed = rawStyle.textColor.trim();
+          if (trimmed.length > 0 && trimmed.length <= 64) {
+            nextStyle.textColor = trimmed;
+          }
+        }
+        if (typeof rawStyle.textOutline === "string") {
+          const trimmed = rawStyle.textOutline.trim();
+          if (trimmed.length > 0 && trimmed.length <= 64) {
+            nextStyle.textOutline = trimmed;
+          }
+        }
+        next.textStyle = nextStyle;
+      }
+      if (validatedOcrServiceUrl) {
+        next.ocrServiceUrl = validatedOcrServiceUrl;
+      }
+      if (typeof body.targetLang === "string") {
+        next.targetLang = body.targetLang;
+      }
+      if (typeof body.sourceLang === "string") {
+        next.sourceLang = body.sourceLang;
+      }
+      if (["inpainting", "stroke", "solid"].includes(String(body.cleanMode))) {
+        next.cleanMode = body.cleanMode as ExtensionSettingsPayload["cleanMode"];
+      }
+      return next;
+    });
 
     const safeSettings = {
-      ...currentSettings,
+      ...updated,
       geminiApiKey: "", // Never echo secret keys back!
       hasServerKey: Boolean(process.env.GEMINI_API_KEY),
     };

@@ -97,6 +97,20 @@ describe("SFX Default Profile Cleaning Policy", () => {
     expect(body.get("cleaning_mode")).toBe("all-text");
   });
 
+  it("never overrides an explicit safe cleaningMode argument with localStorage", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json(
+        { job_id: "job-explicit-safe", status: "queued", stage: "queued" },
+        { status: 202 },
+      ),
+    );
+
+    mockLocalStorage.setItem("superk:sfx-policy", "translate");
+    await createCleaningJob(new Blob(["png"], { type: "image/png" }), undefined, "safe");
+    const body = fetchMock.mock.calls[0][1]?.body as FormData;
+    expect(body.get("cleaning_mode")).toBe("safe");
+  });
+
   it("defaults restoreCleaningJob cleaningMode to safe when omitted", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       Response.json(

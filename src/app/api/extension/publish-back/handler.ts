@@ -4,6 +4,7 @@ import {
   buildExtensionCorsHeaders,
   isExtensionOriginAllowed,
 } from "@/lib/server/extensionOrigin";
+import { getServerEphemeralStore } from "@/lib/server/ephemeralStore";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requirePairingAuth } from "@/lib/server/pairing";
 import { cleanAssetMatchesBackgroundProof } from "@/lib/extension/backgroundProof";
@@ -26,26 +27,30 @@ interface StoredPublication extends PublishBackPayload {
 
 const MAX_PUBLISHED_ENTRIES = 50;
 const PUBLISHED_TTL_MS = 30 * 60 * 1000;
+const PUBLISHED_KEY_PREFIX = "ext:pub:";
 
 let globalSequenceId = 0;
 let serverEpoch = "epoch_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
-const publishedMap = new Map<string, StoredPublication>();
 
 function evictStalePublications(now = Date.now()) {
-  for (const [key, entry] of publishedMap.entries()) {
+  const store = getServerEphemeralStore();
+  const entries = store.entries<StoredPublication>(PUBLISHED_KEY_PREFIX, now);
+  const active: Array<[string, StoredPublication]> = [];
+  for (const [key, entry] of entries) {
     if (now - entry.updatedAt > PUBLISHED_TTL_MS) {
-      publishedMap.delete(key);
+      store.delete(key);
+    } else {
+      active.push([key, entry]);
     }
   }
-  while (publishedMap.size >= MAX_PUBLISHED_ENTRIES) {
-    const oldestKey = publishedMap.keys().next().value;
-    if (oldestKey === undefined) break;
-    publishedMap.delete(oldestKey);
+  let overflow = active.length - MAX_PUBLISHED_ENTRIES + 1;
+  for (let i = 0; i < active.length && overflow > 0; i += 1, overflow -= 1) {
+    store.delete(active[i][0]);
   }
 }
 
 export function _resetPublishedForTest() {
-  publishedMap.clear();
+  getServerEphemeralStore().clear(PUBLISHED_KEY_PREFIX);
   globalSequenceId = 0;
 }
 
@@ -107,8 +112,8 @@ export async function POST(request: NextRequest) {
       updatedAt,
     };
     evictStalePublications(updatedAt);
-    publishedMap.delete(body.pageUrl);
-    publishedMap.set(body.pageUrl, publication);
+    const store = getServerEphemeralStore();
+    store.set(`${PUBLISHED_KEY_PREFIX}${body.pageUrl}`, publication, PUBLISHED_TTL_MS, updatedAt);
 
     return NextResponse.json(
       {
@@ -140,8 +145,9 @@ export async function GET(request: NextRequest) {
   const sinceSeqParam = url.searchParams.get("sinceSeq");
   const sinceEpochParam = url.searchParams.get("sinceEpoch");
 
+  const store = getServerEphemeralStore();
   if (pageUrl) {
-    const record = publishedMap.get(pageUrl);
+    const record = store.get<StoredPublication>(`${PUBLISHED_KEY_PREFIX}${pageUrl}`);
     if (!record) {
       return NextResponse.json({ error: "Published update not found" }, { status: 404, headers: corsHeaders });
     }
@@ -152,7 +158,9 @@ export async function GET(request: NextRequest) {
   const epochChanged = Boolean(sinceEpochParam && sinceEpochParam !== serverEpoch);
   const since = epochChanged ? 0 : (sinceParam ? parseInt(sinceParam, 10) : 0);
   const sinceSeq = epochChanged ? 0 : (sinceSeqParam ? parseInt(sinceSeqParam, 10) : 0);
-  const updates = Array.from(publishedMap.values())
+  const updates = store
+    .entries<StoredPublication>(PUBLISHED_KEY_PREFIX)
+    .map(([, record]) => record)
     .filter(record => inspectExtensionOutput(record,true).status === "eligible")
     .filter((record) => {
       if (sinceSeq > 0) return record.seq > sinceSeq;

@@ -1,5 +1,32 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Architecture Audit Remediation (`ARCH-01`–`ARCH-08` & `ADR-0022`) — 2026-12-28
+
+### Status: VERIFIED WORKING (All 8 Architecture Audit findings resolved, 0 cross-route imports, 0 circular deps, all checks & build PASS)
+
+1) **Pluggable Server Ephemeral State & Layering (`ARCH-01`, `ARCH-03`):**
+   - Added `lib/server/ephemeralStore.ts` (`ServerEphemeralStore` + `InMemoryEphemeralStore` + `getServerEphemeralStore` / `setServerEphemeralStore`) and migrated `extension/settings`, `extension/workspace/append`, and `extension/publish-back` off ad-hoc module-local state.
+   - Extracted `lib/server/extensionSettingsStore.ts` so `src/app/api/{translate,translation-review,story-summary,mask-review}` import from `@/lib/server/*` with **0 cross-route imports** (`rg "src/app/api/" src/app/api` = 0 matches).
+
+2) **Unified Gemini Dispatch & Streamed Body Cap (`ARCH-02`, `ARCH-04`):**
+   - Added `lib/server/geminiDispatch.ts` (`resolveEffectiveTranslationContext` + `dispatchGeminiImage`) preserving fixed `requestGemini()` as the verified default live image path on `/api/translate` per `GEMINI.md`.
+   - Switched `POST /api/translation-review` to `readJsonBodyWithLimit(req, MAX_BODY_BYTES)` to enforce true streamed 1 MiB byte limits even without `Content-Length`.
+
+3) **Client Policy Precedence, Modal Lifecycle Hooks & ADR Sync (`ARCH-05`, `ARCH-06`, `ARCH-07`, `ARCH-08`):**
+   - Updated `lib/cleaning/client.ts:createCleaningJob` (`cleaningMode?: "safe" | "all-text"`) so an explicit `"safe"` argument is never overridden by `localStorage["superk:sfx-policy"]`.
+   - Added `on_persist` and `on_shutdown` lifecycle hooks to `ocr-service/app/jobs.py` and `ocr-service/app/api.py`, removing monkey-patching in `ocr-service/modal_app.py`.
+   - Added `docs/adr/0022-pluggable-server-state-and-tauri-desktop-baseline.md` and updated `docs/adr/0003`, `docs/adr/0017`, and `docs/DEPLOY-VERCEL-MODAL.md` (`superk-mu.vercel.app`, `SUPERK_PAIRING_TOKEN`).
+
+4) **Verification Evidence:**
+   - `npm run typecheck`: PASS (`tsc --noEmit` exit 0).
+   - `npx eslint` on all 13 touched/new TS files: PASS (0 errors/warnings).
+   - `node scripts/check-file-size.mjs`: PASS (`428 files checked (< 600 lines)`).
+   - `npx madge --circular --extensions ts,tsx src lib components hooks`: PASS (`382 files`, 0 cycles).
+   - `rg "src/app/api/" src/app/api`: 0 matches.
+   - `npx vitest run tests/server tests/extension tests/translation/routes.test.ts tests/cleaning/sfxDefaultProfile.test.ts tests/api/localRequestProtection.test.ts`: **23/23 files, 166/166 tests PASS**.
+   - `ocr-service/.venv/Scripts/pytest.exe -q -m "not model"`: **382 passed** (`test_job_store_hooks.py` PASS); `uvx --from ruff==0.17.8 ruff check app scripts tests`: `All checks passed!`.
+   - `npm run build`: PASS.
+
 ## Relocate `public/comparison/` Test Fixtures Out of Production Build (`FND-06`) & CI 6/6 Verification — 2026-12-28
 
 ### Status: VERIFIED WORKING (`public/comparison/` moved to `ocr-service/tests/fixtures/comparison/`, Modal `tests` excluded, `455a92d` CI 6/6 PASS)

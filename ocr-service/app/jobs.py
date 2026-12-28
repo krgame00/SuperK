@@ -7,6 +7,7 @@ import shutil
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Protocol
@@ -87,12 +88,16 @@ class JobStore:
         retention_hours: float = 24.0,
         job_timeout_seconds: float = 900.0,
         model_idle_timeout_seconds: float = 15.0,
+        on_persist: Callable[[JobState], None] | None = None,
+        on_shutdown: Callable[[], None] | None = None,
     ) -> None:
         self.pipeline_factory = pipeline_factory
         self.cache_dir = cache_dir / "jobs"
         self.retention_hours = retention_hours
         self.job_timeout_seconds = job_timeout_seconds
         self.model_idle_timeout_seconds = model_idle_timeout_seconds
+        self._on_persist = on_persist
+        self._on_shutdown = on_shutdown
         self.executor = ThreadPoolExecutor(
             max_workers=max_workers,
             thread_name_prefix="superk-cleaner",
@@ -115,6 +120,8 @@ class JobStore:
             self._sqlite.upsert(job)
         except Exception:
             LOGGER.warning("failed to persist job %s to sqlite", job.id, exc_info=True)
+        if self._on_persist is not None:
+            self._on_persist(job)
 
     def _forget_job(self, job_id: str) -> None:
         try:
@@ -306,6 +313,8 @@ class JobStore:
                 self._idle_timer = None
         self.executor.shutdown(wait=True, cancel_futures=False)
         self.unload_models(force=True)
+        if self._on_shutdown is not None:
+            self._on_shutdown()
 
     # -- Retention / cleanup -------------------------------------------------
 

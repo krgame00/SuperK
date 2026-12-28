@@ -4,6 +4,7 @@ import {
   buildExtensionCorsHeaders,
   isExtensionOriginAllowed,
 } from "@/lib/server/extensionOrigin";
+import { getServerEphemeralStore } from "@/lib/server/ephemeralStore";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { getAllowedCloudHosts, isCloudDeployMode } from "@/lib/server/localRequest";
 import { requirePairingAuth } from "@/lib/server/pairing";
@@ -29,7 +30,7 @@ interface StoredHandoff extends WorkspaceHandoffPayload {
   createdAt: number;
 }
 
-const handoffs = new Map<string, StoredHandoff>();
+const HANDOFF_KEY_PREFIX = "ext:handoff:";
 
 // Handoffs are one-shot editor invitations: they expire after a day so long
 // desktop sessions do not accumulate them forever.
@@ -37,7 +38,7 @@ const HANDOFF_TTL_MS = 24 * 60 * 60 * 1000;
 let handoffTtlMs = HANDOFF_TTL_MS;
 
 export function _resetHandoffsForTest() {
-  handoffs.clear();
+  getServerEphemeralStore().clear(HANDOFF_KEY_PREFIX);
   handoffTtlMs = HANDOFF_TTL_MS;
 }
 
@@ -46,10 +47,11 @@ export function _setHandoffTtlForTest(ms: number) {
 }
 
 function sweepExpiredHandoffs() {
+  const store = getServerEphemeralStore();
   const now = Date.now();
-  for (const [id, handoff] of handoffs) {
+  for (const [key, handoff] of store.entries<StoredHandoff>(HANDOFF_KEY_PREFIX, now)) {
     if (now - handoff.createdAt >= handoffTtlMs) {
-      handoffs.delete(id);
+      store.delete(key);
     }
   }
 }
@@ -131,10 +133,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid original source revision" }, { status: 400, headers: corsHeaders });
     }
 
-    while (handoffs.size >= MAX_HANDOFF_ENTRIES) {
-      const oldestKey = handoffs.keys().next().value;
-      if (oldestKey === undefined) break;
-      handoffs.delete(oldestKey);
+    const store = getServerEphemeralStore();
+    const existingEntries = store.entries<StoredHandoff>(HANDOFF_KEY_PREFIX);
+    let overflow = existingEntries.length - MAX_HANDOFF_ENTRIES + 1;
+    for (let i = 0; i < existingEntries.length && overflow > 0; i += 1, overflow -= 1) {
+      store.delete(existingEntries[i][0]);
     }
 
     const handoffId = `hnd_${crypto.randomBytes(16).toString("hex")}`;
@@ -143,7 +146,7 @@ export async function POST(request: NextRequest) {
       handoffId,
       createdAt: Date.now(),
     };
-    handoffs.set(handoffId, stored);
+    store.set(`${HANDOFF_KEY_PREFIX}${handoffId}`, stored, handoffTtlMs);
 
     const originBase = resolveSafeOriginBase(request);
     const editUrl = `${originBase}/?handoff=${handoffId}`;
@@ -180,7 +183,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Handoff ID required" }, { status: 400, headers: corsHeaders });
   }
 
-  const handoff = handoffs.get(id);
+  const store = getServerEphemeralStore();
+  const key = `${HANDOFF_KEY_PREFIX}${id}`;
+  const handoff = store.get<StoredHandoff>(key);
   if (!handoff) {
     return NextResponse.json(
       { error: "Handoff not found or expired" },
@@ -188,7 +193,7 @@ export async function GET(request: NextRequest) {
     );
   }
   // One-shot invitation: consume on successful retrieval.
-  handoffs.delete(id);
+  store.delete(key);
 
   return NextResponse.json(handoff, {
     headers: { ...corsHeaders, "cache-control": "no-store" },
