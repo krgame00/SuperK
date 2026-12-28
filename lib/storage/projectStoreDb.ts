@@ -118,16 +118,67 @@ export function legacyPageId(url: string, index: number): string {
   return `legacy-${index}-${(hash >>> 0).toString(36)}`;
 }
 
+let cachedDbPromise: Promise<IDBDatabase> | null = null;
+let cachedIndexedDbFactory: IDBFactory | null = null;
+
+export const closeDB = (): void => {
+  const pending = cachedDbPromise;
+  cachedDbPromise = null;
+  cachedIndexedDbFactory = null;
+  if (!pending) return;
+  void pending
+    .then((db) => {
+      db.close();
+    })
+    .catch(() => {
+      // Ignore failures when closing an already-errored open request
+    });
+};
+
 export const openDB = (): Promise<IDBDatabase> => {
-  return new Promise((resolve, reject) => {
+  const currentFactory = typeof window !== "undefined" ? window.indexedDB : null;
+  if (cachedDbPromise && currentFactory && cachedIndexedDbFactory === currentFactory) {
+    return cachedDbPromise;
+  }
+  if (cachedDbPromise && cachedIndexedDbFactory !== currentFactory) {
+    cachedDbPromise = null;
+    cachedIndexedDbFactory = null;
+  }
+
+  const promise = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof window === "undefined" || !window.indexedDB) {
       reject(new Error("IndexedDB is not supported in this environment"));
       return;
     }
     const request = window.indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => {
+      if (cachedDbPromise === promise) {
+        cachedDbPromise = null;
+        cachedIndexedDbFactory = null;
+      }
+      reject(request.error);
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      const invalidate = () => {
+        if (cachedDbPromise === promise) {
+          cachedDbPromise = null;
+          cachedIndexedDbFactory = null;
+        }
+      };
+      db.onversionchange = () => {
+        invalidate();
+        db.close();
+      };
+      db.onclose = invalidate;
+      const originalClose = db.close.bind(db);
+      db.close = () => {
+        invalidate();
+        originalClose();
+      };
+      resolve(db);
+    };
 
     request.onupgradeneeded = (event: IDBVersionChangeEvent) => {
       const db = (event.target as IDBOpenDBRequest).result;
@@ -142,6 +193,12 @@ export const openDB = (): Promise<IDBDatabase> => {
       }
     };
   });
+
+  if (currentFactory) {
+    cachedDbPromise = promise;
+    cachedIndexedDbFactory = currentFactory;
+  }
+  return promise;
 };
 
 export const saveAsset = async (
@@ -149,9 +206,8 @@ export const saveAsset = async (
   blob: Blob,
   mimeType = "image/png",
 ): Promise<void> => {
-  let db: IDBDatabase | undefined;
   try {
-    db = await openDB();
+    const db = await openDB();
     const tx = db.transaction(ASSET_STORE_NAME, "readwrite");
     const done = transactionDone(tx);
     const store = tx.objectStore(ASSET_STORE_NAME);
@@ -165,15 +221,12 @@ export const saveAsset = async (
     await done;
   } catch (err) {
     console.warn("Failed to save asset to IndexedDB", err);
-  } finally {
-    db?.close?.();
   }
 };
 
 export const loadAsset = async (id: string): Promise<Blob | null> => {
-  let db: IDBDatabase | undefined;
   try {
-    db = await openDB();
+    const db = await openDB();
     const tx = db.transaction(ASSET_STORE_NAME, "readonly");
     const store = tx.objectStore(ASSET_STORE_NAME);
     const asset = await requestResult<StoredAsset | StoredSourceAsset | undefined>(store.get(id));
@@ -194,23 +247,18 @@ export const loadAsset = async (id: string): Promise<Blob | null> => {
   } catch (err) {
     console.warn("Failed to load asset from IndexedDB", err);
     return null;
-  } finally {
-    db?.close?.();
   }
 };
 
 export const deleteAsset = async (id: string): Promise<void> => {
-  let db: IDBDatabase | undefined;
   try {
-    db = await openDB();
+    const db = await openDB();
     const tx = db.transaction(ASSET_STORE_NAME, "readwrite");
     const done = transactionDone(tx);
     tx.objectStore(ASSET_STORE_NAME).delete(id);
     await done;
   } catch (err) {
     console.warn("Failed to delete asset from IndexedDB", err);
-  } finally {
-    db?.close?.();
   }
 };
 

@@ -217,8 +217,6 @@ export const saveProjectSession = async (
   } catch (err) {
     console.warn("Failed to save project session to IndexedDB", err);
     throw err;
-  } finally {
-    db?.close?.();
   }
 };
 
@@ -255,8 +253,6 @@ export const purgeOrphanAssets = async (): Promise<number> => {
   } catch (err) {
     console.warn("Failed to purge orphan assets from IndexedDB", err);
     return 0;
-  } finally {
-    db?.close?.();
   }
 };
 
@@ -276,7 +272,5 @@ export const clearProjectSession = async (): Promise<void> => {
     await done;
   } catch (err) {
     console.warn("Failed to clear project session from IndexedDB", err);
-  } finally {
-    db?.close?.();
   }
 };

@@ -1,5 +1,3 @@
-import JSZip from "jszip";
-import { jsPDF } from "jspdf";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
 import type { WorkspaceExportPage } from "./types";
 import {
@@ -50,6 +48,7 @@ export async function exportLayeredPack({
   let exportProcessedCount = 0;
   try {
     setTranslationResult("⏳ กำลังสร้างแพ็กเกจแยกเลเยอร์ (Photoshop / Photopea Pack)...");
+    const JSZip = (await import("jszip")).default;
     const layeredZip = new JSZip();
     const failedAssetPages = new Set<number>();
     let layeredCount = 0;
@@ -232,6 +231,7 @@ export async function exportWebtoonStrip({
     let releaseBlob = stagedChunks[0];
     let releaseFilename = generateStripFilename(1, stagedChunks.length, activePages);
     if (stagedChunks.length > 1) {
+      const JSZip = (await import("jszip")).default;
       const archive = new JSZip();
       for (let i = 0; i < stagedChunks.length; i++) {
         const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
@@ -283,6 +283,7 @@ export async function exportPdfBook({
 }: ExportPdfBookContext): Promise<void> {
   let exportProcessedCount = 0;
   try {
+    const { jsPDF } = await import("jspdf");
     const pdf = new jsPDF({ orientation: "portrait", unit: "px" });
     let addedCount = 0;
 
@@ -413,6 +414,7 @@ export async function exportArchiveZipCbz({
   setExportRenderProgress,
 }: ExportArchiveZipCbzContext): Promise<void> {
   let exportProcessedCount = 0;
+  const JSZip = (await import("jszip")).default;
   const zip = new JSZip();
   let zipAddedCount = 0;
 

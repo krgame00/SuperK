@@ -214,12 +214,13 @@ export default function RootLayout({
             __html: `
               if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
                 navigator.serviceWorker.getRegistrations().then(function(regs) {
+                  if (!regs || regs.length === 0) return;
                   for (var r of regs) { r.unregister(); }
-                });
-              }
-              if (typeof window !== 'undefined' && 'caches' in window) {
-                caches.keys().then(function(keys) {
-                  for (var k of keys) { caches.delete(k); }
+                  if ('caches' in window) {
+                    caches.keys().then(function(keys) {
+                      for (var k of keys) { caches.delete(k); }
+                    });
+                  }
                 });
               }
             `,

@@ -477,7 +477,9 @@ test("remnant findings open the comparison mask at the bounded candidate without
  await restoreWorkspaceWith({});
  fireEvent.click(screen.getAllByRole("button",{name:"แก้ Mask ที่จุดนี้"})[0]);
  const {MaskEditor} = await import("@/components/cleaning/MaskEditor");
- expect(vi.mocked(MaskEditor).mock.calls.at(-1)?.[0]).toMatchObject({cleanUrl:cleaningResult.cleanUrl,focusRect:inspection.candidates[0].rect});
+ await waitFor(() => {
+  expect(vi.mocked(MaskEditor).mock.calls.at(-1)?.[0]).toMatchObject({cleanUrl:cleaningResult.cleanUrl,focusRect:inspection.candidates[0].rect});
+ });
  expect(resolve).not.toHaveBeenCalled();
  expect(base.cleanPage).not.toHaveBeenCalled();
  fireEvent.click(screen.getAllByRole("button",{name:"ยืนยันเป็นลายภาพ"})[0]);

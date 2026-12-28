@@ -181,3 +181,52 @@ def test_startup_prunes_succeeded_rows_with_missing_assets(tmp_path: Path) -> No
         assert store2._sqlite.count() == 0
     finally:
         store2.shutdown()
+
+
+def test_sqlite_wal_mode_and_created_at_index_plan(tmp_path: Path) -> None:
+    db = JobSqliteStore(tmp_path / "jobs.db")
+    try:
+        with db._lock:
+            conn = db._get_conn()
+            journal_mode = conn.execute("PRAGMA journal_mode;").fetchone()[0]
+            synchronous = conn.execute("PRAGMA synchronous;").fetchone()[0]
+            indexes = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='jobs'"
+                ).fetchall()
+            }
+            plan_rows = [
+                str(row[3])
+                for row in conn.execute(
+                    "EXPLAIN QUERY PLAN SELECT * FROM jobs ORDER BY created_at ASC"
+                ).fetchall()
+            ]
+        assert str(journal_mode).lower() == "wal"
+        assert int(synchronous) == 1  # NORMAL
+        assert "idx_jobs_created_at" in indexes
+        assert "idx_jobs_project_id" not in indexes
+        assert all("TEMP B-TREE" not in detail.upper() for detail in plan_rows)
+    finally:
+        db.close()
+
+
+def test_sqlite_delete_many_chunks_above_999_bind_limit(tmp_path: Path) -> None:
+    db = JobSqliteStore(tmp_path / "jobs.db")
+    try:
+        ids = [f"{i:032x}" for i in range(1200)]
+        for job_id in ids:
+            db.upsert(
+                JobState(
+                    id=job_id,
+                    filename=f"{job_id}.png",
+                    source_bytes=b"",
+                    status=JobStatus.SUCCEEDED,
+                    stage=JobStage.COMPLETE,
+                )
+            )
+        assert db.count() == 1200
+        db.delete_many(ids)
+        assert db.count() == 0
+    finally:
+        db.close()

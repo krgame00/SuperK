@@ -313,6 +313,7 @@ class JobStore:
                 self._idle_timer = None
         self.executor.shutdown(wait=True, cancel_futures=False)
         self.unload_models(force=True)
+        self._sqlite.close()
         if self._on_shutdown is not None:
             self._on_shutdown()
 

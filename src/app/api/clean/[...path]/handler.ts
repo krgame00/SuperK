@@ -124,9 +124,6 @@ async function forward(
     return tooLarge();
   }
 
-  const body = includeBody ? await request.arrayBuffer() : undefined;
-  if (body && body.byteLength > MAX_PROXY_BODY_BYTES) return tooLarge();
-
   const { path } = await context.params;
   const routePolicy = classifyCleanProxyRoute(request.method, path);
   if (routePolicy === "out_of_scope") {
@@ -187,6 +184,23 @@ async function forward(
     request.headers.get(CLEANER_FALLBACK_HEADER) === "1" &&
     base !== defaultBase;
 
+  const canStreamBody =
+    includeBody &&
+    !allowFallback &&
+    Number.isFinite(declaredLength) &&
+    declaredLength > 0 &&
+    declaredLength <= MAX_PROXY_BODY_BYTES &&
+    request.body !== null;
+
+  const body: BodyInit | undefined = includeBody
+    ? canStreamBody
+      ? request.body!
+      : await request.arrayBuffer()
+    : undefined;
+  if (body instanceof ArrayBuffer && body.byteLength > MAX_PROXY_BODY_BYTES) {
+    return tooLarge();
+  }
+
   const tryDefaultFallback = async (reason: string): Promise<Response | null> => {
     if (!allowFallback) return null;
     const fallbackTarget = new URL(`${defaultBase}/${encodedPath}`);
@@ -221,12 +235,13 @@ async function forward(
   let lastBadGatewayResponse: Response | null = null;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const fetchInit: PinnedRequestInit = {
+      const fetchInit: PinnedRequestInit & { duplex?: "half" } = {
         method: request.method,
         headers,
         body,
         cache: "no-store",
         redirect: "error",
+        ...(canStreamBody ? { duplex: "half" as const } : {}),
         ...(pinnedDispatcher ? { dispatcher: pinnedDispatcher } : {}),
       };
       const upstream = await fetch(target.toString(), fetchInit);

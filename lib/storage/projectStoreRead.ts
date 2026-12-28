@@ -244,7 +244,5 @@ export const loadProjectSession = async (
   } catch (err) {
     console.warn("Failed to load project session from IndexedDB", err);
     return null;
-  } finally {
-    db?.close?.();
   }
 };

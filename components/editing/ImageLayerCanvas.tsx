@@ -32,7 +32,7 @@ export function ImageLayerCanvas({
   useEffect(() => {
     if (typeof document === "undefined") return;
 
-    const findContainer = () => {
+    const findContainer = (): boolean => {
       const el = document.getElementById("pageContainer");
       if (el) {
         setContainer(el);
@@ -40,11 +40,18 @@ export function ImageLayerCanvas({
         const nw = img?.naturalWidth || el.clientWidth || 1000;
         const nh = img?.naturalHeight || el.clientHeight || 1500;
         naturalDimensionsRef.current = { width: nw, height: nh };
+        return true;
       }
+      return false;
     };
 
-    findContainer();
-    const interval = setInterval(findContainer, 400);
+    if (findContainer()) return;
+
+    const interval = setInterval(() => {
+      if (findContainer()) {
+        clearInterval(interval);
+      }
+    }, 400);
     return () => clearInterval(interval);
   }, []);
 

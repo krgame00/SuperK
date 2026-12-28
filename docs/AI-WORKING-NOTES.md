@@ -1,5 +1,39 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Performance Audit Remediation (`PERF-01`–`PERF-07`) — 2026-12-28
+
+### Status: VERIFIED WORKING (All 7 actionable Performance Audit findings resolved, Initial `/` bundle `-28.85% gz`, SQLite 20-upsert latency `~51×` faster, all checks & build PASS)
+
+1) **Frontend Bundle Splitting (`PERF-01`) & Cache Guard (`PERF-02`):**
+   - Converted static `JSZip` and `jsPDF` imports in `lib/export/exportStrategies.ts` and `lib/workspace/workspaceFileImport.ts` to on-demand dynamic `import(...)` calls.
+   - Converted `MaskEditor`, `ExportReportModal`, `TranslationDiagnosticModal`, and `SystemLogsModal` in `components/workspace/WorkspaceModalsHost.tsx` to `next/dynamic(..., { ssr: false })`.
+   - Guarded `pwa-cache-cleaner` in `src/app/layout.tsx` so `window.caches.delete(...)` only runs when legacy Service Worker registrations are actually present (`regs.length > 0`).
+   - **Measured Initial `/` Bundle (`index.html`, Before `18307df` vs. After):**
+     - Raw: `2,683,103 B (~2.56 MiB)` -> **`1,956,872 B (~1.87 MiB)`** (`-726,231 B / -27.1%`).
+     - Gzip: `749,371 B (~731.8 KiB)` -> **`533,172 B (~520.7 KiB)`** (`-216,199 B / -28.85%`).
+     - Largest initial chunk dropped from `421,704 B gz` -> **`248,310 B gz`** (`-41.1%`); `JSZip` (`56.2 KiB gz`), `jsPDF` (`132.8 KiB gz`), and `MaskEditor` (`22.6 KiB gz`) moved to lazy chunks.
+
+2) **SQLite WAL + Persistent Connection + Index & Chunked Delete (`PERF-03`, `PERF-04`):**
+   - Updated `ocr-service/app/job_store_sqlite.py` to use a persistent lock-guarded `sqlite3.Connection` with `PRAGMA journal_mode=WAL`, `PRAGMA synchronous=NORMAL`, `PRAGMA busy_timeout=5000`, `PRAGMA foreign_keys=ON`, `checkpoint()`, `close()` (`PRAGMA wal_checkpoint(TRUNCATE)`), and `__del__()` cleanup.
+   - Replaced unused `idx_jobs_project_id` with `idx_jobs_created_at` (`SCAN jobs USING INDEX idx_jobs_created_at`, eliminating `USE TEMP B-TREE FOR ORDER BY`), and chunked `delete_many()` into 500-ID batches to stay safely below SQLite's 999 bind-parameter limit.
+   - Wired `self._sqlite.close()` in `ocr-service/app/jobs.py:JobStore.shutdown()` and `checkpoint()` before `cache_volume.commit()` in `ocr-service/modal_app.py`.
+   - **Measured SQLite Latency (5 runs, local Windows NVMe):**
+     - 20 upserts: `[101.92, 139.56, 110.57, 122.65, 111.20] ms` (median `111.20 ms`) -> **`[2.38, 2.17, 2.10, 2.22, 2.10] ms` (median `2.17 ms`, ~51.2× faster)**.
+     - `load_all()` on 500 rows: median `3.162 ms` (temp B-tree sort) -> **`2.741 ms`** (index scan).
+
+3) **Proxy Body Streaming (`PERF-05`), IndexedDB Singleton (`PERF-06`), Polling Stop (`PERF-07`):**
+   - Updated `src/app/api/clean/[...path]/handler.ts` to stream `request.body` with `duplex: "half"` when `allowFallback` is false and `content-length` is within `MAX_PROXY_BODY_BYTES`, avoiding up to 80 MiB RAM buffering per upload (preserving `arrayBuffer()` replay when remote fallback is enabled).
+   - Updated `lib/storage/projectStoreDb.ts` (+ `projectStoreWrite.ts`, `projectStoreRead.ts`, `projectStoreCleaning.ts`) to reuse a singleton `IDBDatabase` promise with `onversionchange`, `onclose`, factory-change invalidation, and `closeDB()`.
+   - Updated `components/editing/ImageLayerCanvas.tsx` to stop the 400 ms `setInterval` immediately once `#pageContainer` is mounted.
+
+4) **Verification Evidence:**
+   - `npm run typecheck`: PASS (`tsc --noEmit` exit 0).
+   - `npx eslint` on all 11 touched/new TS/TSX files: PASS (`0 errors, 0 warnings`).
+   - `node scripts/check-file-size.mjs`: PASS (`428 files checked (< 600 lines)`).
+   - `npx vitest run tests/server tests/cleaning tests/extension/workspaceAppend.test.ts tests/workspace/useExportOrchestratorCharacterization.test.tsx tests/workflow/workspaceExportEligibility.test.tsx`: **50/50 files, 597/597 tests PASS** (including new `tests/server/performanceRemediation.test.ts`).
+   - `ocr-service/.venv/Scripts/python.exe -m pytest -q -m "not model"`: **384 passed** (including WAL/index plan & 1,200-ID chunked `delete_many` tests); `uvx --from ruff==0.17.8 ruff check app scripts tests modal_app.py`: `All checks passed!`.
+   - `npm run build`: PASS.
+
 ## Architecture Audit Remediation (`ARCH-01`–`ARCH-08` & `ADR-0022`) — 2026-12-28
 
 ### Status: VERIFIED WORKING (All 8 Architecture Audit findings resolved, 0 cross-route imports, 0 circular deps, all checks & build PASS)

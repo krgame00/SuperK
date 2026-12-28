@@ -2,8 +2,8 @@
 
 Stores lightweight job lifecycle records (`jobs.db` beside `cache_dir/jobs/`)
 using Python's stdlib `sqlite3` while keeping binary PNG assets on disk.
-Every operation opens and closes its connection under a reentrant lock so
-Windows `tmp_path` cleanup and service restarts never hit lingering file locks.
+Uses a persistent WAL-mode connection guarded by a reentrant lock for fast
+writes and clean shutdown/checkpointing on Windows and Modal Volumes.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from app.job_store_io import JobState
+
+_DELETE_CHUNK_SIZE = 500
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -38,8 +40,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_jobs_project_id ON jobs(project_id);
+DROP INDEX IF EXISTS idx_jobs_project_id;
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at);
 """
 
 
@@ -47,6 +50,7 @@ class JobSqliteStore:
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
         self._lock = threading.RLock()
+        self._conn: sqlite3.Connection | None = None
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             self._init_schema()
@@ -54,22 +58,57 @@ class JobSqliteStore:
             # A corrupt jobs.db must never brick service startup: move it
             # aside and start fresh (disk asset restore still covers
             # completed jobs).
-            corrupt_path = self.db_path.with_name(
-                f"{self.db_path.name}.corrupt-{int(time.time())}"
-            )
-            with contextlib.suppress(OSError):
-                self.db_path.rename(corrupt_path)
+            self.close()
+            stamp = int(time.time())
+            for suffix in ("", "-wal", "-shm"):
+                src = self.db_path.with_name(f"{self.db_path.name}{suffix}")
+                dst = self.db_path.with_name(f"{self.db_path.name}{suffix}.corrupt-{stamp}")
+                with contextlib.suppress(OSError):
+                    if src.exists():
+                        src.rename(dst)
             self._init_schema()
 
+    def _get_conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            conn = sqlite3.connect(
+                str(self.db_path),
+                timeout=5.0,
+                check_same_thread=False,
+            )
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
+            conn.execute("PRAGMA busy_timeout=5000;")
+            conn.execute("PRAGMA foreign_keys=ON;")
+            self._conn = conn
+        return self._conn
+
     def _init_schema(self) -> None:
-        with self._lock, contextlib.closing(self._connect()) as conn:
+        with self._lock:
+            conn = self._get_conn()
             conn.executescript(_SCHEMA_SQL)
             conn.commit()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path), timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        return conn
+    def checkpoint(self) -> None:
+        """Flush WAL frames into the main DB file (important before Modal volume commit)."""
+        with self._lock:
+            if self._conn is not None:
+                with contextlib.suppress(sqlite3.Error):
+                    self._conn.execute("PRAGMA wal_checkpoint(PASSIVE);")
+
+    def close(self) -> None:
+        """Checkpoint and close the persistent SQLite connection cleanly."""
+        with self._lock:
+            if self._conn is not None:
+                with contextlib.suppress(sqlite3.Error):
+                    self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+                with contextlib.suppress(sqlite3.Error):
+                    self._conn.close()
+                self._conn = None
+
+    def __del__(self) -> None:
+        with contextlib.suppress(Exception):
+            self.close()
 
     def upsert(self, job: JobState) -> None:
         with job.lock:
@@ -96,7 +135,8 @@ class JobSqliteStore:
                 now,
                 now,
             )
-        with self._lock, contextlib.closing(self._connect()) as conn:
+        with self._lock:
+            conn = self._get_conn()
             conn.execute(
                 """
                 INSERT INTO jobs (
@@ -124,7 +164,8 @@ class JobSqliteStore:
             conn.commit()
 
     def delete(self, job_id: str) -> None:
-        with self._lock, contextlib.closing(self._connect()) as conn:
+        with self._lock:
+            conn = self._get_conn()
             conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
             conn.commit()
 
@@ -132,9 +173,12 @@ class JobSqliteStore:
         ids = [jid for jid in job_ids if jid]
         if not ids:
             return
-        placeholders = ",".join("?" for _ in ids)
-        with self._lock, contextlib.closing(self._connect()) as conn:
-            conn.execute(f"DELETE FROM jobs WHERE id IN ({placeholders})", ids)
+        with self._lock:
+            conn = self._get_conn()
+            for start in range(0, len(ids), _DELETE_CHUNK_SIZE):
+                chunk = ids[start : start + _DELETE_CHUNK_SIZE]
+                placeholders = ",".join("?" for _ in chunk)
+                conn.execute(f"DELETE FROM jobs WHERE id IN ({placeholders})", chunk)
             conn.commit()
 
     def mark_interrupted_active_jobs(
@@ -142,7 +186,8 @@ class JobSqliteStore:
         reason: str = "Interrupted by service restart",
     ) -> int:
         now = time.time()
-        with self._lock, contextlib.closing(self._connect()) as conn:
+        with self._lock:
+            conn = self._get_conn()
             cursor = conn.execute(
                 """
                 UPDATE jobs
@@ -157,13 +202,15 @@ class JobSqliteStore:
             return int(cursor.rowcount)
 
     def load_all(self) -> list[dict[str, Any]]:
-        with self._lock, contextlib.closing(self._connect()) as conn:
+        with self._lock:
+            conn = self._get_conn()
             rows = conn.execute(
                 "SELECT * FROM jobs ORDER BY created_at ASC"
             ).fetchall()
             return [dict(row) for row in rows]
 
     def count(self) -> int:
-        with self._lock, contextlib.closing(self._connect()) as conn:
+        with self._lock:
+            conn = self._get_conn()
             row = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()
             return int(row[0]) if row is not None else 0

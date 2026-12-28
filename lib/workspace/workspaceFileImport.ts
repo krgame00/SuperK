@@ -1,4 +1,3 @@
-import JSZip from "jszip";
 import { blobToDataUrl } from "@/lib/projectStore";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { computeBlobImageHash } from "@/lib/workspace/duplicateImageDetector";
@@ -140,6 +139,7 @@ export async function importWorkspaceFiles({
     } else if (isArchive) {
       try {
         onStatusMessage(`กำลังแตกไฟล์ ZIP/CBZ: ${file.name}...`);
+        const JSZip = (await import("jszip")).default;
         const zip = new JSZip();
         const loadedZip = await zip.loadAsync(file);
 

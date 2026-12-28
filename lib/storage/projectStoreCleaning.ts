@@ -47,8 +47,6 @@ export const saveCleaningResultMetadata = async (
     await writeDone;
   } catch (err) {
     console.warn("Failed to save cleaning result metadata", err);
-  } finally {
-    db?.close?.();
   }
 };
 
@@ -67,8 +65,6 @@ export const loadCleaningResultsMetadata = async (): Promise<
   } catch (err) {
     console.warn("Failed to load cleaning result metadata", err);
     return new Map();
-  } finally {
-    db?.close?.();
   }
 };
 
@@ -154,8 +150,6 @@ export const saveCleaningAssets = async (
     Object.assign(result, pendingResult);
   } catch (err) {
     console.warn("Failed to save cleaning assets to IndexedDB", err);
-  } finally {
-    db?.close?.();
   }
 
   return result;
@@ -273,7 +267,5 @@ export const deleteCleaningResultForPage = async (
     await done;
   } catch (err) {
     console.warn("Failed to delete cleaning result for page", err);
-  } finally {
-    db?.close?.();
   }
 };

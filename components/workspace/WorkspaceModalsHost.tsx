@@ -1,14 +1,32 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import type { ReactNode, ComponentProps } from "react";
 import { useDismissable } from "@/hooks/useDismissable";
-import { MaskEditor } from "@/components/cleaning/MaskEditor";
+import type { MaskEditor as MaskEditorComponent } from "@/components/cleaning/MaskEditor";
 import { SettingsModal } from "@/components/workspace/SettingsModal";
 import { FindReplaceDialog } from "@/components/editing/FindReplaceDialog";
 import { KeyboardShortcutsDialog } from "@/components/editing/KeyboardShortcutsDialog";
-import { ExportReportModal } from "@/components/workspace/ExportReportModal";
-import { TranslationDiagnosticModal } from "@/components/workspace/TranslationDiagnosticModal";
-import { SystemLogsModal } from "@/components/workspace/SystemLogsModal";
+
+const MaskEditor = dynamic(
+  () => import("@/components/cleaning/MaskEditor").then((m) => m.MaskEditor),
+  { ssr: false },
+);
+const ExportReportModal = dynamic(
+  () => import("@/components/workspace/ExportReportModal").then((m) => m.ExportReportModal),
+  { ssr: false },
+);
+const TranslationDiagnosticModal = dynamic(
+  () =>
+    import("@/components/workspace/TranslationDiagnosticModal").then(
+      (m) => m.TranslationDiagnosticModal,
+    ),
+  { ssr: false },
+);
+const SystemLogsModal = dynamic(
+  () => import("@/components/workspace/SystemLogsModal").then((m) => m.SystemLogsModal),
+  { ssr: false },
+);
 import {
   WorkspaceExportReviewModal,
   type WorkspaceExportPageItem,
@@ -34,9 +52,9 @@ export interface WorkspaceModalsHostProps {
   currentPageItem?: WorkspaceExportPageItem | null;
   maskFocusRect?: PixelRect;
   onCloseMaskEditor: () => void;
-  onRetryRegion: ComponentProps<typeof MaskEditor>["onRetry"];
-  onResolveRegion: ComponentProps<typeof MaskEditor>["onResolveRegion"];
-  onRefreshProposal: ComponentProps<typeof MaskEditor>["onRefreshProposal"];
+  onRetryRegion: ComponentProps<typeof MaskEditorComponent>["onRetry"];
+  onResolveRegion: ComponentProps<typeof MaskEditorComponent>["onResolveRegion"];
+  onRefreshProposal: ComponentProps<typeof MaskEditorComponent>["onRefreshProposal"];
 
   // 2. Settings Modal
   isSettingsOpen: boolean;
