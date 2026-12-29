@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from app.detector import RgbImage
 from app.mask_refiner import BinaryMask
@@ -23,28 +24,45 @@ class NeuralCircuitBreaker:
 
     If neural inference fails consecutively or exceeds time budget, the breaker
     trips and forces fallback to deterministic non-neural cleaners (flat/gradient).
+    After `cooldown_seconds` elapses, enters half-open state so a single probe
+    can recover neural execution without restarting the service.
     """
-    def __init__(self, failure_threshold: int = 2) -> None:
+    def __init__(
+        self,
+        failure_threshold: int = 2,
+        cooldown_seconds: float = 60.0,
+    ) -> None:
         self.failure_threshold = failure_threshold
+        self.cooldown_seconds = max(0.0, float(cooldown_seconds))
         self.consecutive_failures = 0
         self.is_open = False
         self.reason: str | None = None
+        self.opened_at: float | None = None
 
     def trip(self, reason: str) -> None:
         self.is_open = True
         self.reason = reason
+        self.opened_at = time.monotonic()
         LOGGER.warning("Neural circuit breaker TRIPPED: %s", reason)
 
     def record_success(self) -> None:
         self.consecutive_failures = 0
+        self.is_open = False
+        self.reason = None
+        self.opened_at = None
 
     def record_failure(self, exc: Exception | None = None) -> None:
         self.consecutive_failures += 1
-        if self.consecutive_failures >= self.failure_threshold:
+        if self.is_open or self.consecutive_failures >= self.failure_threshold:
             self.trip(f"{self.consecutive_failures} consecutive failures ({exc})")
 
     def can_execute(self) -> bool:
-        return not self.is_open
+        if not self.is_open:
+            return True
+        if self.cooldown_seconds > 0 and self.opened_at is not None:
+            if (time.monotonic() - self.opened_at) >= self.cooldown_seconds:
+                return True
+        return False
 
 
 class _ZeroResidualProbe:

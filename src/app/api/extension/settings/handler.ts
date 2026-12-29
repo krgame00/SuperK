@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validateRemoteCleanerUrl } from "@/lib/server/cleanerUrlGuard";
 import {
   buildExtensionCorsHeaders,
   isExtensionOriginAllowed,
@@ -20,6 +21,8 @@ export {
 };
 
 export const MAX_EXTENSION_SETTINGS_BODY_BYTES = 256 * 1024;
+const MAX_EXTENSION_GLOSSARY_ENTRIES = 256;
+const MAX_EXTENSION_LANG_LENGTH = 64;
 
 export async function OPTIONS(request: NextRequest) {
   const origin = request.headers.get("origin");
@@ -121,29 +124,52 @@ export async function POST(request: NextRequest) {
     if (typeof body.ocrServiceUrl === "string") {
       const trimmedUrl = body.ocrServiceUrl.trim();
       if (trimmedUrl.length > 0) {
-        let parsedUrl: URL;
-        try {
-          parsedUrl = new URL(trimmedUrl);
-        } catch {
+        const checkedUrl = await validateRemoteCleanerUrl(trimmedUrl);
+        if (!checkedUrl.ok) {
           return NextResponse.json(
-            { error: "Invalid ocrServiceUrl" },
+            { error: "Invalid ocrServiceUrl", code: checkedUrl.code },
             { status: 400, headers: { ...corsHeaders, "cache-control": "no-store" } },
           );
         }
-        if (
-          (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") ||
-          parsedUrl.username ||
-          parsedUrl.password ||
-          parsedUrl.search ||
-          parsedUrl.hash
-        ) {
-          return NextResponse.json(
-            { error: "Invalid ocrServiceUrl" },
-            { status: 400, headers: { ...corsHeaders, "cache-control": "no-store" } },
-          );
-        }
-        validatedOcrServiceUrl = `${parsedUrl.origin}${parsedUrl.pathname.replace(/\/+$/, "")}`;
+        validatedOcrServiceUrl = checkedUrl.baseUrl;
       }
+    }
+
+    let validatedGlossary: Array<Record<string, string>> | undefined;
+    if (body.glossary !== undefined) {
+      if (!Array.isArray(body.glossary) || body.glossary.length > MAX_EXTENSION_GLOSSARY_ENTRIES) {
+        return NextResponse.json(
+          { error: `Invalid glossary (max ${MAX_EXTENSION_GLOSSARY_ENTRIES} entries)` },
+          { status: 400, headers: { ...corsHeaders, "cache-control": "no-store" } },
+        );
+      }
+      validatedGlossary = [];
+      for (const item of body.glossary) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const entry = item as Record<string, unknown>;
+        const sanitized: Record<string, string> = {};
+        for (const field of ["source", "target", "original", "translation", "note", "gender"] as const) {
+          if (typeof entry[field] === "string") {
+            const trimmed = entry[field].trim().slice(0, 160);
+            if (trimmed) sanitized[field] = trimmed;
+          }
+        }
+        const hasModern = Boolean(sanitized.source && sanitized.target);
+        const hasLegacy = Boolean(sanitized.original && sanitized.translation);
+        if (hasModern || hasLegacy) {
+          validatedGlossary.push(sanitized);
+        }
+      }
+    }
+
+    if (
+      (typeof body.targetLang === "string" && body.targetLang.trim().length > MAX_EXTENSION_LANG_LENGTH) ||
+      (typeof body.sourceLang === "string" && body.sourceLang.trim().length > MAX_EXTENSION_LANG_LENGTH)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid language value" },
+        { status: 400, headers: { ...corsHeaders, "cache-control": "no-store" } },
+      );
     }
 
     const updated = updateSyncedExtensionSettings((next) => {
@@ -151,13 +177,13 @@ export async function POST(request: NextRequest) {
         next.geminiApiKey = body.geminiApiKey;
       }
       if (typeof body.modelPreference === "string") {
-        next.modelPreference = body.modelPreference;
+        next.modelPreference = body.modelPreference.slice(0, 160);
       }
       if (typeof body.allowPreviewModels === "boolean") {
         next.allowPreviewModels = body.allowPreviewModels;
       }
-      if (Array.isArray(body.glossary)) {
-        next.glossary = body.glossary;
+      if (validatedGlossary !== undefined) {
+        next.glossary = validatedGlossary;
       }
       if (body.textStyle && typeof body.textStyle === "object" && !Array.isArray(body.textStyle)) {
         const rawStyle = body.textStyle as Record<string, unknown>;

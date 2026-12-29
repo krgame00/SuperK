@@ -28,8 +28,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     filename TEXT NOT NULL,
     parent_id TEXT,
     project_id TEXT,
-    cleaning_mode TEXT NOT NULL,
-    status TEXT NOT NULL,
+    cleaning_mode TEXT NOT NULL CHECK (cleaning_mode IN ('safe', 'all-text')),
+    status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'succeeded', 'failed')),
     stage TEXT NOT NULL,
     completed_regions INTEGER NOT NULL DEFAULT 0,
     total_regions INTEGER NOT NULL DEFAULT 0,
@@ -41,8 +41,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     updated_at REAL NOT NULL
 );
 DROP INDEX IF EXISTS idx_jobs_project_id;
+DROP INDEX IF EXISTS idx_jobs_created_at;
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
-CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at);
+CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at, id);
 """
 
 

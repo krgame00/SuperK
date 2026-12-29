@@ -6,13 +6,14 @@ import importlib.util
 import logging
 import os
 import secrets
+import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import time
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.api_helpers import (
@@ -39,7 +40,7 @@ from app.api_schemas import (
     StorageReportResponse,
 )
 from app.api_tools_routes import register_tool_routes
-from app.jobs import JobState, JobStore, PipelineFactory
+from app.jobs import JobState, JobStore, PipelineFactory, QueueFullError
 from app.ort_utils import is_gpu_available, preferred_providers
 from app.schemas import (
     CleaningMode,
@@ -79,6 +80,7 @@ def create_app(
         pipeline_factory=factory,
         cache_dir=runtime_settings.cache_dir,
         max_workers=runtime_settings.max_workers,
+        max_queued_jobs=runtime_settings.max_queued_jobs,
         retention_hours=runtime_settings.job_retention_hours,
         job_timeout_seconds=runtime_settings.job_timeout_minutes * 60.0,
         model_idle_timeout_seconds=runtime_settings.model_idle_timeout_seconds,
@@ -147,6 +149,15 @@ def create_app(
                         headers={"cache-control": "no-store"},
                     )
             return await call_next(request)
+    @app.middleware("http")
+    async def attach_request_id(request: Request, call_next):
+        raw_req_id = request.headers.get("x-request-id", "").strip()
+        request_id = raw_req_id[:64] if raw_req_id else uuid.uuid4().hex[:16]
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["x-request-id"] = request_id
+        return response
+
     app.state.job_store = store
 
     @app.get("/health", response_model=HealthResponse)
@@ -295,6 +306,7 @@ def create_app(
         image: Annotated[UploadFile, File()],
         project_id: Annotated[str | None, Form()] = None,
         cleaning_mode: Annotated[CleaningMode, Form()] = CleaningMode.SAFE,
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     ) -> dict[str, object]:
         source_bytes = await _validated_upload(
             image,
@@ -303,9 +315,21 @@ def create_app(
         )
         # submit() may run the (disk-I/O heavy) retention sweep — keep it off
         # the event loop like the upload decode.
-        job_id = await asyncio.to_thread(
-            store.submit, source_bytes, image.filename or "page", project_id, cleaning_mode
-        )
+        try:
+            job_id = await asyncio.to_thread(
+                store.submit,
+                source_bytes,
+                image.filename or "page",
+                project_id,
+                cleaning_mode,
+                idempotency_key,
+            )
+        except QueueFullError as exc:
+            raise HTTPException(
+                status_code=429,
+                detail=str(exc),
+                headers={"Retry-After": "5"},
+            ) from exc
         snap = store.get_snapshot(job_id)
         queue_pos = snap.get("queue_position") if snap else 1
         elapsed = snap.get("elapsed_ms") if snap else 0

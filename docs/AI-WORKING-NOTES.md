@@ -1,5 +1,26 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Backend Audit Remediation (`BE-F01`–`BE-F10`) & `pageViewer.test.tsx` CI Fix — 2026-12-29
+
+### Status: VERIFIED WORKING (`440 passed` pytest, `ruff` PASS, Vitest backend + `pageViewer` PASS, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS)
+
+1) **P1 Resilience, Idempotency & Multi-Instance Fixes (`BE-F01`–`BE-F03`):**
+   - **Idempotent Job Submission (`ocr-service/app/api.py`, `jobs.py`, `src/app/api/clean/[...path]/handler.ts`):** Added optional `Idempotency-Key` header support on `POST /v1/jobs` (propagated by Next.js proxy) returning the existing `job_id` without duplicate SQLite rows or duplicate GPU runs, with bounded key cache cleanup on delete/sweep.
+   - **Proxy Timeout/Abort, Circuit Breaker Recovery & Bounded Shutdown (`clean/[...path]/handler.ts`, `circuit_breaker.py`, `jobs.py`):** Added `createUpstreamSignal` combining `request.signal` and `120s` timeout (`499` on client abort, `504` on timeout); added `cooldown_seconds` + half-open recovery probe to `NeuralCircuitBreaker`; switched `JobStore.shutdown()` to `cancel_futures=True` and formatted sub-minute watchdog timeouts in seconds (`BE-F10`).
+   - **Shared `ServerEphemeralStore` & Trusted Proxy IP (`lib/server/authRateLimit.ts`, `src/app/api/extension/publish-back/handler.ts`):** Moved `authRateLimit` windows (`auth:rl:*`) and `publish-back` `seq`/`epoch` (`ext:pub:meta:*`) into `ServerEphemeralStore`; hardened `extractRateLimitClientKey` to prefer `x-vercel-forwarded-for` / `cf-connecting-ip` / `x-real-ip` / rightmost `x-forwarded-for` hop.
+
+2) **P2/P3 Durability, Queue Caps, Validation, SQLite Index & Observability (`BE-F04`–`BE-F10`):**
+   - **Atomic `result.json` & Isolated Disk Restore (`job_store_io.py`):** Wrote `result.json` inside `temporary/` before atomic `replace(target)` and removed hardcoded repo `.cache/jobs` fallback from `restore_job_from_disk()`.
+   - **Queue Backpressure & Lock Cleanup (`settings.py`, `jobs.py`, `api.py`, `job_store_io.py`):** Added `max_queued_jobs` (default `64`, returning HTTP `429` + `Retry-After: 5`) and evicted `_restore_locks` entries on job deletion/pruning.
+   - **Strict Extension Settings Validation (`src/app/api/extension/settings/handler.ts`):** Validated `ocrServiceUrl` via `validateRemoteCleanerUrl`, bounded `glossary` (`<= 256` entries supporting both `{source,target}` and `{original,translation}`), and bounded `targetLang`/`sourceLang` (`<= 64` chars).
+   - **SQLite Composite Index & Constraints (`job_store_sqlite.py`):** Upgraded `idx_jobs_created_at` to composite `(created_at, id)` eliminating `USE TEMP B-TREE FOR LAST TERM OF ORDER BY`, and added `CHECK` constraints on `status` and `cleaning_mode`.
+   - **Cross-Service Request IDs, `.env.example` & Stray Dir (`api.py`, `clean/[...path]/handler.ts`, `.env.example`):** Added `x-request-id` generation/propagation across Next.js ↔ FastAPI, added secret-free `.env.example`, removed stray empty `ocr-service/tests/test_create_job_returns_2020/`, and updated `tests/unit/pageViewer.test.tsx:108` (`text-[10px]` -> `text-xs`) fixing CI Run `52558781583`.
+
+3) **Verification Evidence:**
+   - Added `ocr-service/tests/test_backend_remediation.py` (5 tests) and `tests/server/backendAuditRemediation.test.ts` (3 tests).
+   - `ocr-service`: `pytest tests -q -m "not model" -p no:cacheprovider` -> **`440 passed, 3 deselected`**; `ruff check --no-cache app scripts tests modal_app.py` -> **`All checks passed!`**.
+   - Frontend/Backend TS: Vitest (`tests/server/`, `tests/extension/`, `tests/chrome-extension/`, `tests/api/localRequestProtection.test.ts`, `tests/translation/geminiRequest.test.ts`, `tests/unit/pageViewer.test.tsx`) -> **PASS**; `tsc --noEmit --incremental false` (`0`), `npm run lint` (`0`), `node scripts/check-file-size.mjs` (`442 files < 600`), `npx madge --circular` (`0` cycles).
+
 ## Frontend Audit Remediation — Full Waves 1 & 2 (`FE-F01`–`FE-F11`) — 2026-12-29
 
 ### Status: VERIFIED WORKING (`npm run build` 22/22 PASS, Playwright E2E `14/14` PASS, Vitest 10 targeted suites PASS, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS, live Chromium verify: `lowContrast=0`, `kRatio=6.98`, `smallTargets=0`, `smallCount=0` at 100% & 200% zoom, `IBM Plex Sans Thai` loaded, `brokenImages=0`, `/robots.txt=200`, `/404` Thai, `@media print` PASS; prior CI Run `52549415833` on `0b42825` passed 6/6 jobs)

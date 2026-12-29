@@ -105,7 +105,7 @@ describe("PageViewer navigation", () => {
     );
 
     const badge = screen.getByText("2 / 3");
-    expect(badge).toHaveClass("top-2", "left-2", "text-[10px]");
+    expect(badge).toHaveClass("top-2", "left-2", "text-xs");
     expect(badge).toHaveAttribute("aria-live", "polite");
   });
 

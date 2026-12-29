@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 import { validateRemoteCleanerUrl } from "@/lib/server/cleanerUrlGuard";
 import {
@@ -12,12 +13,52 @@ import { getPinnedDispatcher, type PinnedRequestInit } from "@/lib/server/pinned
 import { writeServerLog } from "@/lib/logger/serverLogger";
 
 export const MAX_PROXY_BODY_BYTES = 80 * 1024 * 1024;
+export const PROXY_UPSTREAM_TIMEOUT_MS = 120_000;
 export const CLEANER_URL_HEADER = "x-superk-cleaner-url";
 export { CLEANER_SECRET_HEADER };
 export const CLEANER_FALLBACK_HEADER = "x-superk-cleaner-fallback";
 export const CLEANER_FALLBACK_USED_HEADER = "x-superk-cleaner-fallback-used";
+export const REQUEST_ID_HEADER = "x-request-id";
 
 const FALLBACK_TRIGGER_STATUSES = new Set([502, 503, 504, 530]);
+
+function resolveRequestId(request: Request): string {
+  const incoming = request.headers.get(REQUEST_ID_HEADER)?.trim() ?? "";
+  if (incoming && /^[A-Za-z0-9._-]{1,64}$/.test(incoming)) {
+    return incoming;
+  }
+  return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+}
+
+function createUpstreamSignal(
+  clientSignal: AbortSignal | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; didTimeout: () => boolean; cleanup: () => void } {
+  const controller = new AbortController();
+  let timedOut = false;
+  const onClientAbort = () => controller.abort();
+  if (clientSignal) {
+    if (clientSignal.aborted) {
+      controller.abort();
+    } else {
+      clientSignal.addEventListener("abort", onClientAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      clearTimeout(timer);
+      if (clientSignal) {
+        clientSignal.removeEventListener("abort", onClientAbort);
+      }
+    },
+  };
+}
 
 interface CleanRouteContext {
   params: Promise<{ path: string[] }>;
@@ -102,9 +143,14 @@ function classifyCleanProxyRoute(method: string, path: readonly string[]): Clean
   return "out_of_scope";
 }
 
-function buildProxyResponse(upstream: Response, fallbackUsed: boolean): Response {
+function buildProxyResponse(
+  upstream: Response,
+  fallbackUsed: boolean,
+  requestId: string,
+): Response {
   const responseHeaders = new Headers(upstream.headers);
   responseHeaders.set("cache-control", "no-store");
+  responseHeaders.set(REQUEST_ID_HEADER, requestId);
   if (fallbackUsed) {
     responseHeaders.set(CLEANER_FALLBACK_USED_HEADER, "1");
   }
@@ -178,8 +224,12 @@ async function forward(
   }
 
   const contentType = request.headers.get("content-type");
+  const requestId = resolveRequestId(request);
   const headers = new Headers();
   if (contentType) headers.set("content-type", contentType);
+  headers.set(REQUEST_ID_HEADER, requestId);
+  const idempotencyKey = request.headers.get("idempotency-key")?.trim();
+  if (idempotencyKey) headers.set("idempotency-key", idempotencyKey.slice(0, 128));
 
   // Never leak server SUPERK_CLEANER_SECRET (e.g. Modal secret) to a user-supplied URL.
   const clientSecret = request.headers.get(CLEANER_SECRET_HEADER)?.trim();
@@ -223,6 +273,9 @@ async function forward(
     const fallbackHeaders = new Headers();
     if (contentType) fallbackHeaders.set("content-type", contentType);
     if (serverSecret) fallbackHeaders.set(CLEANER_SECRET_HEADER, serverSecret);
+    fallbackHeaders.set(REQUEST_ID_HEADER, requestId);
+    if (idempotencyKey) fallbackHeaders.set("idempotency-key", idempotencyKey.slice(0, 128));
+    const fallbackTimeout = createUpstreamSignal(request.signal, PROXY_UPSTREAM_TIMEOUT_MS);
     try {
       const fallbackUpstream = await fetch(fallbackTarget.toString(), {
         method: request.method,
@@ -230,21 +283,32 @@ async function forward(
         body,
         cache: "no-store",
         redirect: "error",
+        signal: fallbackTimeout.signal,
       });
       writeServerLog({
         level: "warn",
         category: "clean",
-        message: `Remote cleaner unavailable (${reason}); fell back to default cleaner for ${fallbackTarget.pathname}`,
+        message: `[${requestId}] Remote cleaner unavailable (${reason}); fell back to default cleaner for ${fallbackTarget.pathname}`,
       });
-      return buildProxyResponse(fallbackUpstream, true);
+      return buildProxyResponse(fallbackUpstream, true, requestId);
     } catch {
       return null;
+    } finally {
+      fallbackTimeout.cleanup();
     }
   };
 
   const attempts = request.method === "GET" ? 3 : 1;
   let lastBadGatewayResponse: Response | null = null;
+  let lastTimedOut = false;
   for (let attempt = 0; attempt < attempts; attempt++) {
+    if (request.signal?.aborted) {
+      return Response.json(
+        { detail: "Client cancelled cleaning request.", code: "REQUEST_ABORTED" },
+        { status: 499, headers: { "cache-control": "no-store", [REQUEST_ID_HEADER]: requestId } },
+      );
+    }
+    const upstreamGuard = createUpstreamSignal(request.signal, PROXY_UPSTREAM_TIMEOUT_MS);
     try {
       const fetchInit: PinnedRequestInit & { duplex?: "half" } = {
         method: request.method,
@@ -252,6 +316,7 @@ async function forward(
         body,
         cache: "no-store",
         redirect: "error",
+        signal: upstreamGuard.signal,
         ...(canStreamBody ? { duplex: "half" as const } : {}),
         ...(pinnedDispatcher ? { dispatcher: pinnedDispatcher } : {}),
       };
@@ -260,29 +325,55 @@ async function forward(
         lastBadGatewayResponse = upstream;
         break;
       }
-      return buildProxyResponse(upstream, false);
+      return buildProxyResponse(upstream, false, requestId);
     } catch {
-      if (attempt < attempts - 1) {
+      if (request.signal?.aborted) {
+        return Response.json(
+          { detail: "Client cancelled cleaning request.", code: "REQUEST_ABORTED" },
+          { status: 499, headers: { "cache-control": "no-store", [REQUEST_ID_HEADER]: requestId } },
+        );
+      }
+      lastTimedOut = upstreamGuard.didTimeout();
+      if (!lastTimedOut && attempt < attempts - 1) {
         await new Promise((resolve) => setTimeout(resolve, 600));
       }
+    } finally {
+      upstreamGuard.cleanup();
     }
   }
 
   const fallbackResponse = await tryDefaultFallback(
-    lastBadGatewayResponse ? `HTTP ${lastBadGatewayResponse.status}` : "network error",
+    lastBadGatewayResponse
+      ? `HTTP ${lastBadGatewayResponse.status}`
+      : lastTimedOut
+        ? "timeout"
+        : "network error",
   );
   if (fallbackResponse) {
     return fallbackResponse;
   }
   if (lastBadGatewayResponse) {
-    return buildProxyResponse(lastBadGatewayResponse, false);
+    return buildProxyResponse(lastBadGatewayResponse, false, requestId);
   }
 
   writeServerLog({
     level: "warn",
     category: "clean",
-    message: `${isCustomOverride ? "Remote" : "Local"} cleaning service is unavailable (target: ${target.pathname})`,
+    message: `[${requestId}] ${isCustomOverride ? "Remote" : "Local"} cleaning service ${lastTimedOut ? "timed out" : "is unavailable"} (target: ${target.pathname})`,
   });
+
+  if (lastTimedOut) {
+    return Response.json(
+      {
+        detail: "Cleaning service request timed out. Please try again.",
+        code: "CLEANER_TIMEOUT",
+      },
+      {
+        status: 504,
+        headers: { "cache-control": "no-store", [REQUEST_ID_HEADER]: requestId },
+      },
+    );
+  }
 
   return Response.json(
     {
@@ -292,7 +383,7 @@ async function forward(
     },
     {
       status: 503,
-      headers: { "cache-control": "no-store" },
+      headers: { "cache-control": "no-store", [REQUEST_ID_HEADER]: requestId },
     },
   );
 }

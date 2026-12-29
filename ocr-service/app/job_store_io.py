@@ -144,23 +144,10 @@ class JobState:
 
 
 def restore_job_from_disk(self: JobStore, job_id: str) -> JobState | None:
-    candidate_dirs = [self.cache_dir]
-    for fallback in (
-        Path(__file__).resolve().parent.parent / ".cache" / "jobs",
-        Path(__file__).resolve().parent.parent.parent / ".cache" / "jobs",
-    ):
-        if fallback.exists() and fallback not in candidate_dirs:
-            candidate_dirs.append(fallback)
-
-    job_dir = None
-    for candidate in candidate_dirs:
-        target = candidate / job_id
-        if (target / "result.json").is_file():
-            job_dir = target
-            break
-
-    if job_dir is None:
+    target = self.cache_dir / job_id
+    if not (target / "result.json").is_file():
         return None
+    job_dir = target
     result_file = job_dir / "result.json"
     try:
         import json
@@ -274,6 +261,8 @@ def drop_jobs_with_missing_assets(self: JobStore) -> None:
         ]
         for job_id in stale:
             self._jobs.pop(job_id, None)
+            self._restore_locks.pop(job_id, None)
+            self._forget_idempotency_for_job(job_id)
     if stale:
         self._sqlite.delete_many(stale)
 
@@ -302,6 +291,8 @@ def delete_job(self: JobStore, job_id: str) -> bool:
             shutil.rmtree(asset_dir, ignore_errors=True)
     with self._jobs_lock:
         self._jobs.pop(job_id, None)
+        self._restore_locks.pop(job_id, None)
+        self._forget_idempotency_for_job(job_id)
     self._sqlite.delete(job_id)
     return True
 
@@ -364,13 +355,6 @@ def complete_job(
         len(output.regions),
         len(output.regions),
     )
-    asset_dir = self._write_assets(
-        job.id,
-        output,
-        job.project_id,
-        parent_asset_dir=parent_asset_dir,
-        parent_output=parent_output,
-    )
     height, width = image_shape
     with job.lock:
         source_bytes = job.source_bytes
@@ -403,10 +387,14 @@ def complete_job(
         awaiting_review=output.awaiting_review,
         cleaning_mode=job.cleaning_mode,
     )
-    try:
-        (asset_dir / "result.json").write_text(result.model_dump_json(), encoding="utf-8")
-    except Exception:
-        LOGGER.exception("failed to persist result.json for job %s", job.id)
+    asset_dir = self._write_assets(
+        job.id,
+        output,
+        job.project_id,
+        parent_asset_dir=parent_asset_dir,
+        parent_output=parent_output,
+        result_json=result.model_dump_json(),
+    )
 
     with job.lock:
         if job.status is not JobStatus.RUNNING:
@@ -459,6 +447,7 @@ def write_job_assets(
     *,
     parent_asset_dir: Path | None = None,
     parent_output: PipelineOutput | None = None,
+    result_json: str | None = None,
 ) -> Path:
     target = self.cache_dir / job_id
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -494,6 +483,8 @@ def write_job_assets(
                     shutil.copy2(src_asset, dst_asset)
             else:
                 Image.fromarray(arr).save(temporary / filename, compress_level=1)
+        if result_json is not None:
+            (temporary / "result.json").write_text(result_json, encoding="utf-8")
         if target.exists():
             shutil.rmtree(target, ignore_errors=True)
         try:

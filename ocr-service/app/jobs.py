@@ -44,6 +44,7 @@ __all__ = [
     "LOGGER",
     "Pipeline",
     "PipelineFactory",
+    "QueueFullError",
     "RetryablePipeline",
     "_decode_mask",
     "_decode_rgb",
@@ -51,6 +52,11 @@ __all__ = [
 ]
 
 LOGGER = logging.getLogger(__name__)
+_MAX_IDEMPOTENCY_ENTRIES = 512
+
+
+class QueueFullError(RuntimeError):
+    """Raised when the job queue reaches `max_queued_jobs` backpressure cap."""
 
 
 class Pipeline(Protocol):
@@ -84,6 +90,7 @@ class JobStore:
         pipeline_factory: PipelineFactory,
         cache_dir: Path,
         max_workers: int = 1,
+        max_queued_jobs: int = 64,
         retention_hours: float = 24.0,
         job_timeout_seconds: float = 900.0,
         model_idle_timeout_seconds: float = 15.0,
@@ -92,6 +99,7 @@ class JobStore:
     ) -> None:
         self.pipeline_factory = pipeline_factory
         self.cache_dir = cache_dir / "jobs"
+        self.max_queued_jobs = max(1, int(max_queued_jobs))
         self.retention_hours = retention_hours
         self.job_timeout_seconds = job_timeout_seconds
         self.model_idle_timeout_seconds = model_idle_timeout_seconds
@@ -104,6 +112,7 @@ class JobStore:
         self._jobs: dict[str, JobState] = {}
         self._jobs_lock = threading.RLock()
         self._restore_locks: dict[str, threading.Lock] = {}
+        self._idempotency_keys: dict[str, str] = {}
         self._pipeline_instance: Pipeline | None = None
         self._last_completed_output: tuple[str, PipelineOutput] | None = None
         self._active_workers = 0
@@ -136,27 +145,49 @@ class JobStore:
         with self._jobs_lock:
             return self._restore_locks.setdefault(job_id, threading.Lock())
 
+    def _forget_idempotency_for_job(self, job_id: str) -> None:
+        stale_keys = [k for k, v in self._idempotency_keys.items() if v == job_id]
+        for k in stale_keys:
+            self._idempotency_keys.pop(k, None)
+
     def submit(
         self,
         source_bytes: bytes,
         filename: str,
         project_id: str | None = None,
         cleaning_mode: CleaningMode = CleaningMode.SAFE,
+        idempotency_key: str | None = None,
     ) -> str:
         self._maybe_sweep()
-        job_id = uuid.uuid4().hex
-        job = JobState(
-            id=job_id,
-            filename=filename,
-            source_bytes=source_bytes,
-            project_id=project_id,
-            cleaning_mode=CleaningMode(cleaning_mode),
+        norm_key = (
+            idempotency_key.strip()[:128]
+            if isinstance(idempotency_key, str) and idempotency_key.strip()
+            else None
         )
         with self._jobs_lock:
+            if norm_key is not None:
+                existing_id = self._idempotency_keys.get(norm_key)
+                if existing_id is not None and existing_id in self._jobs:
+                    return existing_id
+            if len(self._active_job_ids()) >= self.max_queued_jobs:
+                raise QueueFullError(f"Cleaning queue is full ({self.max_queued_jobs} active jobs).")
+            job_id = uuid.uuid4().hex
+            job = JobState(
+                id=job_id,
+                filename=filename,
+                source_bytes=source_bytes,
+                project_id=project_id,
+                cleaning_mode=CleaningMode(cleaning_mode),
+            )
             if self._idle_timer is not None:
                 self._idle_timer.cancel()
                 self._idle_timer = None
             self._jobs[job_id] = job
+            if norm_key is not None:
+                self._idempotency_keys[norm_key] = job_id
+                while len(self._idempotency_keys) > _MAX_IDEMPOTENCY_ENTRIES:
+                    oldest_key = next(iter(self._idempotency_keys))
+                    self._idempotency_keys.pop(oldest_key, None)
         self._persist_job(job)
         self.executor.submit(self._run, job)
         return job_id
@@ -265,7 +296,7 @@ class JobStore:
             if self._idle_timer is not None:
                 self._idle_timer.cancel()
                 self._idle_timer = None
-        self.executor.shutdown(wait=True, cancel_futures=False)
+        self.executor.shutdown(wait=True, cancel_futures=True)
         self.unload_models(force=True)
         self._sqlite.close()
         if self._on_shutdown is not None:
@@ -446,10 +477,11 @@ class JobStore:
             job.output = None
             job.source_bytes = b""
             job.status = JobStatus.FAILED
-            job.error = (
-                "Image cleaning timed out after "
-                f"{self.job_timeout_seconds / 60:.0f} min."
-            )
+            if self.job_timeout_seconds < 60:
+                budget_label = f"{self.job_timeout_seconds:.1f}s"
+            else:
+                budget_label = f"{self.job_timeout_seconds / 60:.0f} min"
+            job.error = f"Image cleaning timed out after {budget_label}."
             job.elapsed_ms = job._current_elapsed_ms()
             job.started_at = None
         # A timed-out job is discarded entirely (no assets, no result) — a
@@ -545,6 +577,7 @@ class JobStore:
         *,
         parent_asset_dir: Path | None = None,
         parent_output: PipelineOutput | None = None,
+        result_json: str | None = None,
     ) -> Path:
         return write_job_assets(
             self,
@@ -553,4 +586,5 @@ class JobStore:
             project_id=project_id,
             parent_asset_dir=parent_asset_dir,
             parent_output=parent_output,
+            result_json=result_json,
         )

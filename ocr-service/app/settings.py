@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     model_dir: Path = Path("models")
     cache_dir: Path = Path(".cache")
     max_workers: int = Field(default=1, ge=1)
+    max_queued_jobs: int = Field(default=64, ge=1)
     max_upload_mb: int = Field(default=80, gt=0)
     # Completed job asset dirs older than this are swept on startup/submit/periodic
     # (0 disables time-based sweep; assets are retained for the project lifetime).

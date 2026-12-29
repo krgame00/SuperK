@@ -27,10 +27,27 @@ interface StoredPublication extends PublishBackPayload {
 
 const MAX_PUBLISHED_ENTRIES = 50;
 const PUBLISHED_TTL_MS = 30 * 60 * 1000;
-const PUBLISHED_KEY_PREFIX = "ext:pub:";
+const PUBLISHED_KEY_PREFIX = "ext:pub:item:";
+const PUBLISHED_SEQ_KEY = "ext:pub:meta:seq";
+const PUBLISHED_EPOCH_KEY = "ext:pub:meta:epoch";
 
-let globalSequenceId = 0;
-let serverEpoch = "epoch_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+function getOrCreateServerEpoch(): string {
+  const store = getServerEphemeralStore();
+  const existing = store.get<string>(PUBLISHED_EPOCH_KEY);
+  if (existing) return existing;
+  const generated =
+    "epoch_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+  store.set(PUBLISHED_EPOCH_KEY, generated);
+  return generated;
+}
+
+function nextSequenceId(): number {
+  const store = getServerEphemeralStore();
+  const current = store.get<number>(PUBLISHED_SEQ_KEY) ?? 0;
+  const next = current + 1;
+  store.set(PUBLISHED_SEQ_KEY, next);
+  return next;
+}
 
 function evictStalePublications(incomingKey: string, now = Date.now()) {
   const store = getServerEphemeralStore();
@@ -57,16 +74,17 @@ function evictStalePublications(incomingKey: string, now = Date.now()) {
 }
 
 export function _resetPublishedForTest() {
-  getServerEphemeralStore().clear(PUBLISHED_KEY_PREFIX);
-  globalSequenceId = 0;
+  const store = getServerEphemeralStore();
+  store.clear(PUBLISHED_KEY_PREFIX);
+  store.delete(PUBLISHED_SEQ_KEY);
 }
 
 export function _setServerEpochForTest(epoch: string) {
-  serverEpoch = epoch;
+  getServerEphemeralStore().set(PUBLISHED_EPOCH_KEY, epoch);
 }
 
 export function _getServerEpoch() {
-  return serverEpoch;
+  return getOrCreateServerEpoch();
 }
 
 export async function OPTIONS(request: NextRequest) {
@@ -110,8 +128,8 @@ export async function POST(request: NextRequest) {
     const eligibility = inspectExtensionOutput(body, true);
     if (eligibility.status !== "eligible") return NextResponse.json({error:"Publication requires current source, target, contextual and background review",eligibility},{status:409,headers:corsHeaders});
     if (!await cleanAssetMatchesBackgroundProof(body, body.cleanUrl)) return NextResponse.json({error:"Publication clean image does not match its current background inspection"},{status:409,headers:corsHeaders});
-    globalSequenceId += 1;
-    const seq = globalSequenceId;
+    const seq = nextSequenceId();
+    const epoch = getOrCreateServerEpoch();
     const updatedAt = Date.now();
     const publication: StoredPublication = {
       ...body,
@@ -128,7 +146,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        epoch: serverEpoch,
+        epoch,
         seq,
         publishedAt: updatedAt,
       },
@@ -156,16 +174,17 @@ export async function GET(request: NextRequest) {
   const sinceEpochParam = url.searchParams.get("sinceEpoch");
 
   const store = getServerEphemeralStore();
+  const epoch = getOrCreateServerEpoch();
   if (pageUrl) {
     const record = store.get<StoredPublication>(`${PUBLISHED_KEY_PREFIX}${pageUrl}`);
     if (!record) {
       return NextResponse.json({ error: "Published update not found" }, { status: 404, headers: corsHeaders });
     }
     if (inspectExtensionOutput(record,true).status !== "eligible" || !await cleanAssetMatchesBackgroundProof(record, record.cleanUrl)) return NextResponse.json({error:"Publication review is stale"},{status:409,headers:corsHeaders});
-    return NextResponse.json({ ...record, epoch: serverEpoch }, { headers: corsHeaders });
+    return NextResponse.json({ ...record, epoch }, { headers: corsHeaders });
   }
 
-  const epochChanged = Boolean(sinceEpochParam && sinceEpochParam !== serverEpoch);
+  const epochChanged = Boolean(sinceEpochParam && sinceEpochParam !== epoch);
   const since = epochChanged ? 0 : (sinceParam ? parseInt(sinceParam, 10) : 0);
   const sinceSeq = epochChanged ? 0 : (sinceSeqParam ? parseInt(sinceSeqParam, 10) : 0);
   const updates = store
@@ -181,7 +200,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json(
     {
-      epoch: serverEpoch,
+      epoch,
       epochChanged,
       updates,
     },
