@@ -168,6 +168,14 @@ npm run test:e2e
 
 ---
 
+## 🔒 ความเป็นส่วนตัวและการส่งข้อมูลไปยัง AI ภายนอก (Privacy & Data Notice)
+
+- **โหมด Local-First:** การตรวจจับข้อความ (CTD), การคลีนลบตัวหนังสือ (`ocr-service`), การจัดเก็บโปรเจกต์ (`IndexedDB` + `saved_projects/`) และการจัดวางฟอนต์ทั้งหมดทำงานบนเครื่องของคุณ 100%
+- **บริการแปลภาษาภายนอก:** เมื่อกดแปลภาษาหรือตรวจคุณภาพคำแปล ภาพหน้ามังงะและข้อความที่เกี่ยวข้องจะถูกส่งไปยัง **Google Gemini API** (หรือ Local OpenAI-Compatible endpoint / Remote Cleaner บน Modal หรือ Google Colab ตามที่คุณตั้งค่าเอง) ผ่าน API Key ของคุณเอง (BYOK) โดยแอปไม่เก็บหรือส่งต่อคีย์ของคุณไปยังบุคคลที่สาม และปิดการทำดัชนีค้นหา (`robots.txt: Disallow: /`) สำหรับการใช้งานส่วนตัว
+- **เอกสารปฏิบัติการและแผนปล่อยระบบ:** ดูคู่มือกู้คืนและรับมือเหตุขัดข้องที่ [docs/RUNBOOK.md](docs/RUNBOOK.md) และแผนปล่อยระบบที่ [docs/plans/release-plan-v0.2.md](docs/plans/release-plan-v0.2.md)
+
+---
+
 ## 📄 ใบอนุญาต (License)
 
 - Source code ในโปรเจกต์นี้เผยแพร่ภายใต้ **[MIT License](LICENSE)**

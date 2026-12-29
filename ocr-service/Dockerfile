@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
@@ -8,15 +8,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements
-COPY requirements.in ./
+# Install pinned, hash-verified dependencies matching CI (Python 3.12 Linux x86_64)
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
-# Install dependencies directly from requirements.in to resolve platform markers for Linux
-RUN pip install --no-cache-dir -r requirements.in
-
-# Copy application code
+# Copy application code and ensure persistent mount directories exist
 COPY . .
+RUN mkdir -p /app/.cache /app/models
 
 EXPOSE 8765
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2)"
 
 CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8765"]

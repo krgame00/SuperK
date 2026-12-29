@@ -1,0 +1,19 @@
+# Default code owners for SuperK Manga Translator (PR-F03)
+* @krgame00
+
+# Security-critical boundaries
+/src/proxy.ts @krgame00
+/lib/server/ @krgame00
+/src/app/api/ @krgame00
+/ocr-service/app/api.py @krgame00
+/ocr-service/app/api_tools_routes.py @krgame00
+/ocr-service/modal_app.py @krgame00
+/src-tauri/ @krgame00
+/chrome-extension/ @krgame00
+
+# Deployment & CI
+/.github/ @krgame00
+/Dockerfile @krgame00
+/docker-compose.yml @krgame00
+/ocr-service/Dockerfile @krgame00
+/scripts/ @krgame00

@@ -75,11 +75,16 @@ class JobSqliteStore:
                 timeout=5.0,
                 check_same_thread=False,
             )
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA synchronous=NORMAL;")
-            conn.execute("PRAGMA busy_timeout=5000;")
-            conn.execute("PRAGMA foreign_keys=ON;")
+            try:
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA synchronous=NORMAL;")
+                conn.execute("PRAGMA busy_timeout=5000;")
+                conn.execute("PRAGMA foreign_keys=ON;")
+            except Exception:
+                with contextlib.suppress(sqlite3.Error):
+                    conn.close()
+                raise
             self._conn = conn
         return self._conn
 

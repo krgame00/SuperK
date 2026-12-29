@@ -27,7 +27,6 @@ class Settings(BaseSettings):
     max_image_megapixels: int = Field(default=64, gt=0)
     # Model idle timeout in seconds (default 15s; 0 disables auto-unload)
     model_idle_timeout_seconds: float = Field(default=15.0, ge=0.0)
-    ocr_engine: str = Field(default="paddle")
     service_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:8765")
     # Optional shared secret (SUPERK_CLEANER_SECRET) required on /v1/* in cloud mode.
     cleaner_secret: str = Field(default="")

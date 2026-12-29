@@ -74,23 +74,36 @@ export {
 export interface ExportPortableBundleOptions {
   /** Abort before encoding base64 strings if estimated raw payload exceeds this byte cap. */
   maxRawBytes?: number;
+  /**
+   * When true, omits raw source/translated/cleaning binary image payloads so large
+   * multi-hundred-MB chapters still produce a compact `.superk` backup of pages,
+   * translated bubbles, target identities, pronoun matrix, and cleaning metadata.
+   */
+  metadataOnly?: boolean;
 }
 
 export const exportPortableProjectBundle = async (
   options: ExportPortableBundleOptions = {},
 ): Promise<PortableProjectBundle | null> => {
   const maxRawBytes = options.maxRawBytes;
-  if (typeof maxRawBytes === "number" && pageBlobStore.getTotalSizeBytes() > maxRawBytes) {
+  const metadataOnly = options.metadataOnly === true;
+  if (
+    !metadataOnly &&
+    typeof maxRawBytes === "number" &&
+    pageBlobStore.getTotalSizeBytes() > maxRawBytes
+  ) {
     return null;
   }
 
   const session = await loadProjectSession(
-    typeof maxRawBytes === "number"
-      ? {}
-      : {
-          maxEagerTranslatedPages: Number.POSITIVE_INFINITY,
-          maxEagerTranslatedBytes: Number.POSITIVE_INFINITY,
-        },
+    metadataOnly
+      ? { maxEagerTranslatedPages: 0, maxEagerTranslatedBytes: 0 }
+      : typeof maxRawBytes === "number"
+        ? {}
+        : {
+            maxEagerTranslatedPages: Number.POSITIVE_INFINITY,
+            maxEagerTranslatedBytes: Number.POSITIVE_INFINITY,
+          },
   );
   if (!session || session.pages.length === 0) return null;
 
@@ -106,7 +119,11 @@ export const exportPortableProjectBundle = async (
 
   for (const page of session.pages) {
     let durableUrl = page.url;
-    if (durableUrl.startsWith("blob:") && page.id && pageBlobStore.has(page.id)) {
+    if (metadataOnly) {
+      if (durableUrl.startsWith("blob:") || durableUrl.startsWith("data:")) {
+        durableUrl = page.id ? `asset:source_${page.id}` : page.name;
+      }
+    } else if (durableUrl.startsWith("blob:") && page.id && pageBlobStore.has(page.id)) {
       const blob = pageBlobStore.get(page.id);
       if (blob) {
         if (exceedsBudget(blob.size)) return null;
@@ -148,10 +165,12 @@ export const exportPortableProjectBundle = async (
   }
 
   const translatedImageCache: [string, string][] = [];
-  for (const [pageUrl, dataUrl] of session.translatedImageCache.entries()) {
-    if (typeof dataUrl === "string" && dataUrl.startsWith("data:")) {
-      if (exceedsBudget(Math.round(dataUrl.length * 0.75))) return null;
-      translatedImageCache.push([urlRemap.get(pageUrl) ?? pageUrl, dataUrl]);
+  if (!metadataOnly) {
+    for (const [pageUrl, dataUrl] of session.translatedImageCache.entries()) {
+      if (typeof dataUrl === "string" && dataUrl.startsWith("data:")) {
+        if (exceedsBudget(Math.round(dataUrl.length * 0.75))) return null;
+        translatedImageCache.push([urlRemap.get(pageUrl) ?? pageUrl, dataUrl]);
+      }
     }
   }
 
@@ -171,31 +190,33 @@ export const exportPortableProjectBundle = async (
         urlRemap.get(pageUrl) ??
         (metadata.pageId ? durableUrlByPageId.get(metadata.pageId) : undefined) ??
         pageUrl;
-      const assets = await loadCleaningResultAssets(metadata);
       const entry: PortableCleaningResultEntry = {
         metadata: { ...metadata, pageUrl: mappedUrl },
       };
-      if (assets.cleanBlob && assets.cleanBlob.size > 0) {
-        if (exceedsBudget(assets.cleanBlob.size)) return null;
-        entry.cleanDataUrl = await blobToDataUrl(assets.cleanBlob, assets.cleanBlob.type || "image/png");
-      }
-      if (assets.maskBlob && assets.maskBlob.size > 0) {
-        if (exceedsBudget(assets.maskBlob.size)) return null;
-        entry.maskDataUrl = await blobToDataUrl(assets.maskBlob, assets.maskBlob.type || "image/png");
-      }
-      if (assets.reviewMaskBlob && assets.reviewMaskBlob.size > 0) {
-        if (exceedsBudget(assets.reviewMaskBlob.size)) return null;
-        entry.reviewMaskDataUrl = await blobToDataUrl(
-          assets.reviewMaskBlob,
-          assets.reviewMaskBlob.type || "image/png",
-        );
-      }
-      if (assets.protectedMaskBlob && assets.protectedMaskBlob.size > 0) {
-        if (exceedsBudget(assets.protectedMaskBlob.size)) return null;
-        entry.protectedMaskDataUrl = await blobToDataUrl(
-          assets.protectedMaskBlob,
-          assets.protectedMaskBlob.type || "image/png",
-        );
+      if (!metadataOnly) {
+        const assets = await loadCleaningResultAssets(metadata);
+        if (assets.cleanBlob && assets.cleanBlob.size > 0) {
+          if (exceedsBudget(assets.cleanBlob.size)) return null;
+          entry.cleanDataUrl = await blobToDataUrl(assets.cleanBlob, assets.cleanBlob.type || "image/png");
+        }
+        if (assets.maskBlob && assets.maskBlob.size > 0) {
+          if (exceedsBudget(assets.maskBlob.size)) return null;
+          entry.maskDataUrl = await blobToDataUrl(assets.maskBlob, assets.maskBlob.type || "image/png");
+        }
+        if (assets.reviewMaskBlob && assets.reviewMaskBlob.size > 0) {
+          if (exceedsBudget(assets.reviewMaskBlob.size)) return null;
+          entry.reviewMaskDataUrl = await blobToDataUrl(
+            assets.reviewMaskBlob,
+            assets.reviewMaskBlob.type || "image/png",
+          );
+        }
+        if (assets.protectedMaskBlob && assets.protectedMaskBlob.size > 0) {
+          if (exceedsBudget(assets.protectedMaskBlob.size)) return null;
+          entry.protectedMaskDataUrl = await blobToDataUrl(
+            assets.protectedMaskBlob,
+            assets.protectedMaskBlob.type || "image/png",
+          );
+        }
       }
       cleaningResults.push([mappedUrl, entry]);
     }
@@ -203,10 +224,11 @@ export const exportPortableProjectBundle = async (
     console.warn("Failed to export cleaning results into portable bundle", err);
   }
 
-  return {
+  const bundle: PortableProjectBundle = {
     format: "superk-project-v1",
     projectId: session.projectId ?? getActiveProjectId(),
     schemaVersion: CURRENT_BUNDLE_SCHEMA_VERSION,
+    ...(metadataOnly ? { backupKind: "metadata-only" as const } : {}),
     exportedAt: Date.now(),
     currentPage: session.currentPage,
     pages: portablePages,
@@ -216,6 +238,12 @@ export const exportPortableProjectBundle = async (
     pronounMatrix,
     ...(cleaningResults.length > 0 ? { cleaningResults } : {}),
   };
+
+  if (metadataOnly && typeof maxRawBytes === "number") {
+    if (JSON.stringify(bundle).length > maxRawBytes) return null;
+  }
+
+  return bundle;
 };
 
 export const importPortableProjectBundle = async (

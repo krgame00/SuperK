@@ -1,5 +1,25 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Production Readiness Remediation (`PR-F01`–`PR-F08`, Restore Drills & Delta Security Review) — 2026-12-29
+
+### Status: VERIFIED WORKING (`434 passed` pytest, `ruff` PASS, `10/10` cargo test, `8/8` Vitest / `52 passed`, `typecheck`/`lint`/`madge 0 cycles`/`441 files < 600 lines` PASS)
+
+1) **P0 Delivery & Durability Fixes (`PR-F01`, `PR-F02`):**
+   - **Reproducible Containers & Volumes (`docker-compose.yml`, `ocr-service/Dockerfile`, `ocr-service/modal_app.py`):** Added named volumes (`superk_saved_projects`, `superk_ocr_cache`, `superk_ocr_models`) + backend `/health` healthcheck; switched `ocr-service/Dockerfile` to `python:3.12-slim` + `pip install --require-hashes -r requirements.lock`; pinned exact package versions in `ocr-service/modal_app.py` matching `requirements.lock`.
+   - **Large-Chapter & Cloud Backup Continuity (`lib/storage/projectStoreMigrations.ts`, `lib/projectStore.ts`, `lib/storage/projectBackupClient.ts`, `hooks/useTranslationSessionPersistence.ts`):** Added `metadataOnly` `.superk` export (`backupKind: "metadata-only"`) as automatic fallback when raw blobs exceed `6 MB`, distinguished `cloud-disabled` (`403`) skip reason, and surfaced one-time toast guidance for both modes.
+   - **Automated Restore Drills & Real SQLite Bug Fix (`tests/storage/restoreDrill.test.ts`, `ocr-service/tests/test_restore_drill.py`, `ocr-service/app/job_store_sqlite.py`):** The Windows SQLite corruption restore drill uncovered a real connection leak in `JobSqliteStore._get_conn()` (when `PRAGMA journal_mode=WAL` raised `DatabaseError` on a corrupt DB, the unclosed `sqlite3.Connection` held a Windows file lock preventing `jobs.db` -> `jobs.db.corrupt-*` rename). Wrapped `_get_conn()` initialization in `try/except` with `conn.close()` so corruption quarantine and `POST /v1/jobs/restore` recovery now succeed cleanly on Windows.
+
+2) **P1/P2 Operations, Contracts, Rollback, Privacy/SEO & Governance (`PR-F03`–`PR-F08`):**
+   - Added `.github/CODEOWNERS`, `docs/RUNBOOK.md`, `docs/plans/release-plan-v0.2.md` (with Feature Flag Registry), and `ocr-service/tests/test_openapi_contract.py` (17 endpoints + response schema guard).
+   - Replaced hardcoded `F:\manga-cache` auto-detection in `scripts/service-start.ps1` and `ocr-service/run.ps1` with opt-in `SUPERK_CACHE_ROOT`; added `.next\standalone.prev` snapshot retention in `scripts/start-production.ps1` and fast rollback script `scripts/rollback-production.ps1`.
+   - Archived stale `docs/plans/release-plan.md` (Electron) and `docs/PADDLEOCR_INTEGRATION*.md` under `docs/archive/`; added `src/app/robots.ts` (`Disallow: /`), Privacy & External AI Notice in `README.md`, and removed dead `ocr_engine` setting from `ocr-service/app/settings.py`.
+   - Recorded Delta Security Code Review (`455a92d..4d36cb6` + Tauri ACL/CSP) in `SECURITY-CODE-AUDIT.md` Section 11 and updated `PRODUCTION-READINESS.md` Section 9.
+
+3) **Verification Evidence:**
+   - `ocr-service`: `pytest tests -q -m "not model" -p no:cacheprovider` -> **`434 passed, 3 deselected`**; `ruff check app scripts tests modal_app.py` -> **`All checks passed!`**.
+   - Frontend: `vitest run` (`restoreDrill`, `projectMemoryGuard`, `projectBackupStore`, `productionLauncher`, `productionWatchdog`, `workspaceAccessibility`, `securityHardening`, `cloudModeSecurity`) -> **`8/8` files, `52/52` tests passed**; `tsc --noEmit` (`0`), `npm run lint` (`0`), `node scripts/check-file-size.mjs` (`441 files < 600 lines`), `npx madge --circular` (`387 files`, `0` cycles).
+   - Desktop: `cargo test --manifest-path src-tauri/Cargo.toml` -> **`10 passed, 0 failed`**.
+
 ## Tauri Desktop Folder Picker & Direct Export Fix (Release IPC ACL, CSP, Path Normalization, Error Surfacing) — 2026-12-29
 
 ### Status: VERIFIED WORKING (`10/10` cargo test, `48/48` Vitest, `typecheck`/`lint`/`npm run build`/`cargo build --release` PASS, `440 files < 600 lines`, live `:3000` CSP & `:8765` health HTTP 200)

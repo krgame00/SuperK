@@ -22,6 +22,7 @@ export interface PortableProjectBundle {
   format: "superk-project-v1";
   projectId?: string;
   schemaVersion?: number;
+  backupKind?: "full" | "metadata-only";
   exportedAt: number;
   currentPage: number;
   pages: Array<{
@@ -126,6 +127,9 @@ export function migratePortableBundle(raw: unknown): PortableProjectBundle {
     format: "superk-project-v1",
     ...(projectId ? { projectId } : {}),
     schemaVersion: CURRENT_BUNDLE_SCHEMA_VERSION,
+    ...(parsed.backupKind === "full" || parsed.backupKind === "metadata-only"
+      ? { backupKind: parsed.backupKind }
+      : {}),
     exportedAt:
       typeof parsed.exportedAt === "number" && Number.isFinite(parsed.exportedAt)
         ? parsed.exportedAt

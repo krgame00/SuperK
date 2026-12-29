@@ -6,17 +6,25 @@ const AUTO_BACKUP_FAILURE_BACKOFF_MS = 5 * 60_000;
 // and prevents WebView2 V8 heap OOM on multi-hundred-MB / 1 GB+ manga volumes.
 export const MAX_AUTO_BACKUP_RAW_BYTES = 6 * 1024 * 1024;
 
-export type AutoBackupSkipReason = "too-large" | "http-error" | "network-error" | null;
+export type AutoBackupSkipReason =
+  | "too-large"
+  | "cloud-disabled"
+  | "http-error"
+  | "network-error"
+  | null;
+export type AutoBackupKind = "full" | "metadata-only" | null;
 
 let backupInFlight = false;
 let nextAllowedBackupAt = 0;
 let lastAutoBackupSkipReason: AutoBackupSkipReason = null;
+let lastAutoBackupKind: AutoBackupKind = null;
 
 /** Test helper to reset module-level throttle/backoff state. */
 export function resetRollingProjectBackupState(): void {
   backupInFlight = false;
   nextAllowedBackupAt = 0;
   lastAutoBackupSkipReason = null;
+  lastAutoBackupKind = null;
 }
 
 /** Returns the reason the most recent rolling auto-backup was skipped or failed. */
@@ -24,10 +32,16 @@ export function getLastAutoBackupSkipReason(): AutoBackupSkipReason {
   return lastAutoBackupSkipReason;
 }
 
+/** Returns whether the last succeeded rolling backup was full or metadata-only. */
+export function getLastAutoBackupKind(): AutoBackupKind {
+  return lastAutoBackupKind;
+}
+
 /**
  * Triggers a best-effort, non-blocking rolling backup to `/api/system/project-backup`.
- * Bounded by `MAX_AUTO_BACKUP_RAW_BYTES` and backed off on failure so large books
- * never loop base64 JSON serialization and OOM-crash the browser tab.
+ * Bounded by `MAX_AUTO_BACKUP_RAW_BYTES` and falls back to a compact metadata-only
+ * `.superk` backup (preserving pages, bubbles, targets, pronouns, and cleaning metadata)
+ * when raw images exceed 6 MB so large volumes are still protected without OOM-crashing.
  */
 export async function pushRollingProjectBackup(force = false): Promise<boolean> {
   if (typeof window === "undefined" || typeof fetch !== "function") return false;
@@ -38,11 +52,22 @@ export async function pushRollingProjectBackup(force = false): Promise<boolean> 
 
   backupInFlight = true;
   try {
-    const bundle = await exportPortableProjectBundle({
+    let kind: AutoBackupKind = "full";
+    let bundle = await exportPortableProjectBundle({
       maxRawBytes: MAX_AUTO_BACKUP_RAW_BYTES,
     });
     if (!bundle) {
+      bundle = await exportPortableProjectBundle({
+        metadataOnly: true,
+        maxRawBytes: MAX_AUTO_BACKUP_RAW_BYTES,
+      });
+      if (bundle) {
+        kind = "metadata-only";
+      }
+    }
+    if (!bundle) {
       lastAutoBackupSkipReason = "too-large";
+      lastAutoBackupKind = null;
       nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
       return false;
     }
@@ -52,15 +77,18 @@ export async function pushRollingProjectBackup(force = false): Promise<boolean> 
       body: JSON.stringify(bundle),
     });
     if (!response.ok) {
-      lastAutoBackupSkipReason = "http-error";
+      lastAutoBackupSkipReason = response.status === 403 ? "cloud-disabled" : "http-error";
+      lastAutoBackupKind = null;
       nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
       return false;
     }
     lastAutoBackupSkipReason = null;
+    lastAutoBackupKind = kind;
     nextAllowedBackupAt = Date.now() + AUTO_BACKUP_MIN_INTERVAL_MS;
     return true;
   } catch {
     lastAutoBackupSkipReason = "network-error";
+    lastAutoBackupKind = null;
     nextAllowedBackupAt = Date.now() + AUTO_BACKUP_FAILURE_BACKOFF_MS;
     return false;
   } finally {

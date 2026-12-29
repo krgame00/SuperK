@@ -88,6 +88,14 @@ function Start-SuperKProduction {
 
         if (-not $webOwner) {
             if ($needsBuild) {
+                $standaloneDir = Join-Path $rootPath '.next\standalone'
+                $prevStandaloneDir = Join-Path $rootPath '.next\standalone.prev'
+                if (Test-Path -LiteralPath (Join-Path $standaloneDir 'server.js')) {
+                    if (Test-Path -LiteralPath $prevStandaloneDir) {
+                        Remove-Item -LiteralPath $prevStandaloneDir -Recurse -Force -ErrorAction SilentlyContinue
+                    }
+                    Copy-Item -LiteralPath $standaloneDir -Destination $prevStandaloneDir -Recurse -Force -ErrorAction SilentlyContinue
+                }
                 $nextCli = Join-Path $rootPath 'node_modules\next\dist\bin\next'
                 $build = Start-Process -FilePath $nodeExe -ArgumentList @("`"$nextCli`"", 'build') -WorkingDirectory $rootPath -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'build' -RunStamp $runStamp) -RedirectStandardError (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'build-error' -RunStamp $runStamp)
                 if ($build.ExitCode -ne 0) { throw 'Production build failed. See build-error.log.' }

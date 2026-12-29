@@ -15,6 +15,7 @@ import { sampleBubbleRegion } from "@/lib/colorMatching/canvasSampler";
 import { needsSourceOutlineRefresh, refreshSourceOutline } from "@/lib/colorMatching/outlineMigration";
 import { waitForImageReady } from "@/lib/translation/runtimeHelpers";
 import {
+  getLastAutoBackupKind,
   getLastAutoBackupSkipReason,
   pushRollingProjectBackup,
 } from "@/lib/storage/projectBackupClient";
@@ -213,18 +214,25 @@ export function useTranslationSessionPersistence({
         setSaveError(null);
         if (!positionOnly) {
           void pushRollingProjectBackup().then((ok) => {
-            if (
-              !ok &&
-              !hasNotifiedLargeBackupRef.current &&
-              getLastAutoBackupSkipReason() === "too-large"
-            ) {
+            if (hasNotifiedLargeBackupRef.current) return;
+            const skipReason = getLastAutoBackupSkipReason();
+            const backupKind = getLastAutoBackupKind();
+            let notice: string | null = null;
+            if (ok && backupKind === "metadata-only") {
+              notice =
+                "ไฟล์ภาพใหญ่เกิน 6 MB ระบบสำรองคำแปลและโครงสร้างลงดิสก์ให้อัตโนมัติแล้ว (แนะนำส่งออก .superk ด้วยตนเองหากต้องการเก็บภาพดิบ)";
+            } else if (!ok && skipReason === "too-large") {
+              notice =
+                "โปรเจกต์ใหญ่เกิน 6 MB ระบบข้ามการสำรองลงดิสก์อัตโนมัติ (สามารถส่งออกไฟล์ .superk ด้วยตนเองได้)";
+            } else if (!ok && skipReason === "cloud-disabled") {
+              notice =
+                "โหมด Cloud ไม่มีระบบสำรองลงดิสก์ฝั่งเซิร์ฟเวอร์ แนะนำส่งออกไฟล์ .superk เก็บไว้เป็นระยะ";
+            }
+            if (notice) {
               hasNotifiedLargeBackupRef.current = true;
               void import("react-hot-toast")
                 .then((m) =>
-                  m.default(
-                    "โปรเจกต์ใหญ่เกิน 6 MB ระบบข้ามการสำรองลงดิสก์อัตโนมัติ (สามารถส่งออกไฟล์ .superk ด้วยตนเองได้)",
-                    { id: "large-auto-backup-skip", duration: 5000 },
-                  ),
+                  m.default(notice!, { id: "large-auto-backup-skip", duration: 5500 }),
                 )
                 .catch(() => {});
             }

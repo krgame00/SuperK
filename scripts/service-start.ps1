@@ -10,8 +10,9 @@ function Get-SuperKRunLog {
 }
 
 function Initialize-SuperKRuntimeEnvironment {
-    if (Test-Path -LiteralPath 'F:\') {
-        $cacheDirectory = 'F:\manga-cache'
+    # Opt-in external cache root (never auto-detect arbitrary F:\ drives on other hosts).
+    $cacheDirectory = if ($env:SUPERK_CACHE_ROOT) { $env:SUPERK_CACHE_ROOT.Trim() } else { '' }
+    if ($cacheDirectory) {
         foreach ($name in @('ocr-jobs', 'paddle', 'torch', 'huggingface', 'temp')) {
             New-Item -Path (Join-Path $cacheDirectory $name) -ItemType Directory -Force | Out-Null
         }
