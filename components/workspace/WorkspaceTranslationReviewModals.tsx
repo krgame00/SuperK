@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Loader2, Sparkles } from "lucide-react";
+import { Globe, Loader2, Sparkles } from "lucide-react";
 
 export interface ReviewIssuePoint {
   index: number;
@@ -46,9 +46,11 @@ export function LegacyTargetConfirmModal({
         className="bg-surface border border-border shadow-2xl rounded-2xl max-w-lg w-full p-5 flex flex-col gap-4"
       >
         <div className="flex items-start gap-3">
-          <div className="p-2.5 rounded-xl bg-primary/15 text-primary text-xl flex-shrink-0">🌐</div>
+          <div className="p-2.5 rounded-xl bg-primary/15 text-primary flex-shrink-0">
+            <Globe className="h-5 w-5" aria-hidden="true" />
+          </div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-base font-bold text-foreground">ยืนยันภาษาปลายทางของงานเก่า</h3>
+            <h2 className="text-base font-bold text-foreground">ยืนยันภาษาปลายทางของงานเก่า</h2>
             <p className="text-xs text-muted mt-1 leading-relaxed">
               งานเก่าต้องยืนยันภาษาครั้งแรกก่อนตรวจสอบ — ระบบแนะนำภาษาไทย (Thai) หน้าที่เคยบันทึกภาษาไว้แล้วจะคงภาษาของตัวเอง และการเปลี่ยนภาษาในงานถัดไปจะไม่มีผลกับงานที่บันทึกไว้
             </p>
@@ -120,7 +122,7 @@ export function ActionableReviewListModal({
         className="bg-surface border border-border shadow-2xl rounded-2xl max-w-xl w-full p-5 flex flex-col gap-4"
       >
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-foreground">รายการตรวจคำแปลที่ต้องดำเนินการ</h3>
+          <h2 className="text-base font-bold text-foreground">รายการตรวจคำแปลที่ต้องดำเนินการ</h2>
           <div className="flex items-center gap-2">
             {isRepairingBook && onCancelWholeBookRepair && (
               <button
@@ -140,7 +142,8 @@ export function ActionableReviewListModal({
                 aria-label="ใช้คำแปลที่เกลาทั้งหมด"
                 className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
               >
-                ✨ ใช้คำแปลที่เกลาทั้งหมด
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>ใช้คำแปลที่เกลาทั้งหมด</span>
               </button>
             )}
             {onRepairWholeBook && (
@@ -217,9 +220,10 @@ export function ActionableReviewListModal({
                       type="button"
                       onClick={() => onConfirmPointReview(page.pageUrl, point.index, true)}
                       aria-label={`ใช้คำแปลที่เกลาจุดที่ ${point.pointId}`}
-                      className="px-2 py-1 rounded bg-indigo-600/15 text-indigo-400 border border-indigo-500/30 text-[11px] font-medium hover:bg-indigo-600/25 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-600/15 text-indigo-400 border border-indigo-500/30 text-xs font-medium hover:bg-indigo-600/25 transition-colors cursor-pointer"
                     >
-                      ✨ ใช้คำแปลที่เกลา
+                      <Sparkles className="w-3 h-3" aria-hidden="true" />
+                      <span>ใช้คำแปลที่เกลา</span>
                     </button>
                   )}
                   {point.humanConfirmable && onConfirmPointReview && (

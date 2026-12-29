@@ -57,7 +57,7 @@ export function CanvasFocusAndStatusBar({
               <Eye className="w-3.5 h-3.5 text-muted" />
             )}
             <span>{isFocusToolbarVisible ? "ซ่อนแถบบน" : "แสดงแถบบน"}</span>
-            <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-background/80 rounded border border-border/60 text-muted">
+            <kbd className="px-1.5 py-0.5 text-xs font-semibold bg-background/80 rounded border border-border/60 text-muted">
               B
             </kbd>
           </button>
@@ -69,7 +69,7 @@ export function CanvasFocusAndStatusBar({
             title="Exit Focus Mode (Esc / F)"
           >
             <span>ออกจากโหมดโฟกัส</span>
-            <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-background/80 rounded border border-border/60 text-muted">
+            <kbd className="px-1.5 py-0.5 text-xs font-semibold bg-background/80 rounded border border-border/60 text-muted">
               Esc
             </kbd>
           </button>

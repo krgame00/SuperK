@@ -187,7 +187,7 @@ export function PageFilmstripItem({
         {translationFailure && (
           <span
             data-testid={`page-failure-badge-${index}`}
-            className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-white font-bold text-[10px]"
+            className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-white font-bold text-xs"
             title={`แปลหน้านี้ไม่สำเร็จ (${translationFailure.code || "ERROR"}): ${translationFailure.message}`}
             aria-label={`การแปลหน้า ${index + 1} ล้มเหลว`}
           >
@@ -198,7 +198,7 @@ export function PageFilmstripItem({
         {duplicateInfo && (
           <span
             data-testid={`page-duplicate-badge-${index}`}
-            className={`absolute bottom-5 left-0.5 flex items-center gap-0.5 rounded px-1 py-0.25 text-[9px] font-bold ${duplicateInfo.hasTranslationDrift ? "bg-red-600 text-white" : "bg-amber-500 text-black"}`}
+            className={`absolute bottom-5 left-0.5 flex items-center gap-0.5 rounded px-1 py-0.25 text-xs font-bold ${duplicateInfo.hasTranslationDrift ? "bg-red-600 text-white" : "bg-amber-500 text-black"}`}
             title={
               duplicateInfo.hasTranslationDrift
                 ? `ภาพซ้ำกับหน้า ${duplicateInfo.peerPageNumbers.join(", ")} (คำแปลเริ่มต่างกัน)`
@@ -222,7 +222,7 @@ export function PageFilmstripItem({
         </span>
       </button>
 
-      <div className="flex h-4 w-full items-center justify-center">
+      <div className="flex min-h-6 w-full items-center justify-center">
         <button
           type="button"
           data-testid={`page-delete-btn-${index}`}
@@ -231,7 +231,7 @@ export function PageFilmstripItem({
             e.stopPropagation();
             onDelete(index);
           }}
-          className="inline-flex h-4 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium text-muted opacity-0 transition-opacity duration-150 hover:bg-red-600/20 hover:text-red-400 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400 motion-reduce:transition-none cursor-pointer"
+          className="inline-flex min-h-6 min-w-6 items-center justify-center gap-0.5 rounded px-1.5 text-xs font-medium text-muted opacity-0 [@media(hover:none)]:opacity-100 transition-opacity duration-150 hover:bg-red-600/20 hover:text-red-400 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400 motion-reduce:transition-none cursor-pointer"
           title={`ลบหน้า ${index + 1}`}
         >
           <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />

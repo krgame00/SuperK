@@ -87,7 +87,7 @@ export function PageZoomToolbar({
           }}
           aria-label="พอดีความกว้าง"
           aria-pressed={scrollZoomMode === "fit-width"}
-          className={`px-2.5 py-1 text-[11px] font-medium rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+          className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
             scrollZoomMode === "fit-width"
               ? "bg-primary text-white shadow-xs"
               : "text-muted hover:text-foreground hover:bg-white/5"
@@ -103,7 +103,7 @@ export function PageZoomToolbar({
           }}
           aria-label="ขนาดจริง (100%)"
           aria-pressed={scrollZoomMode === "actual-size"}
-          className={`px-2.5 py-1 text-[11px] font-medium rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+          className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
             scrollZoomMode === "actual-size"
               ? "bg-primary text-white shadow-xs"
               : "text-muted hover:text-foreground hover:bg-white/5"
@@ -167,7 +167,7 @@ export function PageZoomToolbar({
           aria-haspopup="true"
           aria-expanded={isOpen}
           title="เลือกระดับการซูม"
-          className="flex h-7 items-center gap-1 px-2 rounded-lg text-[11px] font-medium text-foreground hover:bg-white/10 active:scale-95 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-[color,background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex h-7 items-center gap-1 px-2 rounded-lg text-xs font-medium text-foreground hover:bg-white/10 active:scale-95 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-[color,background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span>{displayPercentage}%</span>
           <ChevronUp
@@ -204,7 +204,7 @@ export function PageZoomToolbar({
                     }
                     setIsOpen(false);
                   }}
-                  className={`flex items-center justify-between px-2.5 py-1 text-[11px] rounded-lg transition-colors cursor-pointer text-left ${
+                  className={`flex items-center justify-between px-2.5 py-1 text-xs rounded-lg transition-colors cursor-pointer text-left ${
                     isSelected
                       ? "bg-primary/20 text-primary font-semibold"
                       : "text-foreground hover:bg-white/10"

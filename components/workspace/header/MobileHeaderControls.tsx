@@ -74,7 +74,7 @@ export function MobileHeaderControls({
   return (
       <div
         data-workspace-header-mobile
-        className="flex lg:hidden min-w-0 items-center gap-1.5 sm:gap-2"
+        className="flex lg:hidden min-w-0 items-center gap-1 sm:gap-2"
       >
         {pages[currentPage]?.originUrl && (
           <button
@@ -82,7 +82,7 @@ export function MobileHeaderControls({
             onClick={() => void onPublishBackToReadingView()}
             disabled={isPublishingBack}
             aria-label="ส่งคำแปลกลับไปยังหน้าอ่านบนเว็บ"
-            className="h-9 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors bg-surface hover:bg-surface-hover text-foreground border border-border disabled:opacity-50 cursor-pointer"
+            className="h-9 px-2 sm:px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors bg-surface hover:bg-surface-hover text-foreground border border-border disabled:opacity-50 cursor-pointer shrink-0"
             title="ส่งกลับหน้าอ่าน"
           >
             {isPublishingBack ? (
@@ -90,7 +90,7 @@ export function MobileHeaderControls({
             ) : (
               <>
                 <Send className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                <span>ส่งกลับ</span>
+                <span className="max-[389px]:sr-only">ส่งกลับ</span>
               </>
             )}
           </button>

@@ -271,9 +271,10 @@ export function TranscriptModal({
           <button
             type="button"
             onClick={handleApply}
-            className="px-4 py-1.5 rounded-xl bg-primary hover:brightness-110 text-primary-content text-xs font-semibold shadow-md transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-primary hover:brightness-110 text-primary-content text-xs font-semibold shadow-md transition-all cursor-pointer"
           >
-            ✅ บันทึกคำแปลกลับเข้าบอลลูน
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>บันทึกคำแปลกลับเข้าบอลลูน</span>
           </button>
         </footer>
       </div>

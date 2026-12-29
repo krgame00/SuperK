@@ -140,7 +140,7 @@ export function TextBlocksPanel({
       <div className="flex flex-col items-center justify-center gap-2 py-10 px-4 text-center text-xs text-muted">
         <ListOrdered className="h-6 w-6 text-muted/70" aria-hidden="true" />
         <p className="font-medium text-foreground">ยังไม่มีข้อความแปลในหน้านี้</p>
-        <p className="text-[11px] leading-relaxed">กดแปลหน้านี้หรือเพิ่มกล่องข้อความ เพื่อไล่ตรวจแก้คำแปลทั้งหมดที่นี่</p>
+        <p className="text-xs leading-relaxed">กดแปลหน้านี้หรือเพิ่มกล่องข้อความ เพื่อไล่ตรวจแก้คำแปลทั้งหมดที่นี่</p>
       </div>
     );
   }

@@ -114,8 +114,16 @@ export default function WorkspacePage() {
       onDragLeave={rootProps.onDragLeave}
       onDrop={rootProps.onDrop}
     >
+      <a
+        href="#workspace-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-content focus:outline-none focus:ring-2 focus:ring-white"
+      >
+        ข้ามไปยังพื้นที่ทำงาน
+      </a>
+
       <Toaster
         position="top-center"
+        containerStyle={{ top: isFocusMode ? 52 : 56 }}
         toastOptions={{
           style: {
             background: "var(--surface)",

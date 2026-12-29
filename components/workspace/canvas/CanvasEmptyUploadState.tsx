@@ -58,11 +58,11 @@ export function CanvasEmptyUploadState({
               )}
             </div>
             <div>
-              <h4 className="text-sm font-semibold text-foreground">
+              <h2 className="text-sm font-semibold text-foreground">
                 {savedSessionData.hasUnrecoverableSources
                   ? `พบข้อมูลคำแปลค้างไว้ (${savedSessionData.pages.length} หน้า) แต่รูปต้นฉบับหมดอายุ`
                   : `พบงานแปลค้างไว้ล่าสุด (${savedSessionData.pages.length} หน้า)`}
-              </h4>
+              </h2>
               <p className="text-xs text-muted">
                 {savedSessionData.hasUnrecoverableSources
                   ? "ระบบจำข้อมูลคำแปลและตำแหน่งบอลลูนไว้ แต่รูปต้นฉบับ session เดิมหมดอายุแล้ว กรุณานำเข้ารูปภาพใหม่เพื่อทำต่อ"
@@ -98,9 +98,9 @@ export function CanvasEmptyUploadState({
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface border border-border"><ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" /></div>
             <div>
-              <h4 className="text-sm font-semibold text-foreground">
+              <h2 className="text-sm font-semibold text-foreground">
                 พบไฟล์สำรองอัตโนมัติบนดิสก์ ({formatBackupSize(diskBackupSummary.bytes)})
-              </h4>
+              </h2>
               <p className="text-xs text-muted">
                 อัปเดตล่าสุด {new Date(diskBackupSummary.updatedAt).toLocaleString("th-TH")} · กู้คืนงานแปลและภาพคลีนได้ทันทีแม้ล้างข้อมูลเบราว์เซอร์แล้ว
               </p>
@@ -155,17 +155,17 @@ export function CanvasEmptyUploadState({
               }`}
             />
             <p className="text-foreground text-lg mb-1 font-medium">
-              Drag & Drop manga pages
+              ลากและวางหน้ามังงะที่นี่
             </p>
             <p className="text-muted text-sm mb-6">
-              Support for Images, ZIP, CBZ, and PDF
+              รองรับไฟล์ภาพ, ZIP, CBZ และ PDF
             </p>
 
             <label
               htmlFor="file-upload-input"
               className="bg-surface hover:bg-surface-hover text-foreground px-6 py-2 rounded-md text-sm font-medium cursor-pointer transition-colors duration-150 border border-surface-hover focus-within:ring-2 focus-within:ring-primary focus-within:outline-none inline-flex items-center gap-2"
             >
-              <span>เลือกไฟล์มังงะ (Browse Files)</span>
+              <span>เลือกไฟล์มังงะ</span>
               <input
                 id="file-upload-input"
                 type="file"

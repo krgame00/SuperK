@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { AlertTriangle } from "lucide-react";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
 import type { PageReviewInfo } from "@/lib/export/reviewGate";
 import { normalizePageExportSource, type PageExportSource } from "@/lib/export/pageSource";
@@ -62,13 +63,13 @@ export function WorkspaceExportReviewModal({
         className="bg-surface border border-border shadow-2xl rounded-2xl max-w-2xl w-full p-5 flex flex-col gap-4"
       >
         <div className="flex items-start gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-500 text-xl flex-shrink-0">
-            ⚠️
+          <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-400 flex-shrink-0">
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-base font-bold text-foreground">
+            <h2 className="text-base font-bold text-foreground">
               มีหน้าที่ต้องได้รับการยืนยันก่อน Export
-            </h3>
+            </h2>
             <p className="text-xs text-muted mt-1 leading-relaxed">
               ตรวจหน้าที่ระบุหรือกลับไปแก้ก่อนก็ได้ หากต้องการไฟล์ทันที เลือกส่งออกภาพและคำแปลปัจจุบันทั้งที่มีจุดค้างได้
             </p>

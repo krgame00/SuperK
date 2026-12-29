@@ -128,7 +128,12 @@ export function MobileMenuDrawer({
             className="fixed inset-x-0 top-12 bottom-0 bg-black/70 z-[59] lg:hidden"
             onClick={onCloseMobileMenu}
           />
-          <div className="fixed top-[56px] right-3 left-3 sm:right-6 sm:w-80 sm:left-auto bg-background border border-border shadow-lg rounded-lg p-3.5 pb-6 z-[61] lg:hidden flex flex-col gap-3 max-h-[calc(100dvh-72px)] overflow-y-auto overscroll-contain">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="เมนูหลัก SuperK"
+            className="fixed top-[56px] right-3 left-3 sm:right-6 sm:w-80 sm:left-auto bg-background border border-border shadow-lg rounded-lg p-3.5 pb-10 z-[61] lg:hidden flex flex-col gap-3 max-h-[calc(100dvh-64px)] overflow-y-auto overscroll-contain"
+          >
             {/* Section: Translation */}
             <div>
               <div className="text-[11px] font-semibold text-muted uppercase tracking-wider px-1 mb-1.5">

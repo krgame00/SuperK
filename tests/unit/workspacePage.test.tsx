@@ -108,7 +108,7 @@ describe("WorkspacePage smoke test", () => {
       },
     });
 
-    const dropzone = screen.getByText(/Drag & Drop manga pages/i).parentElement;
+    const dropzone = screen.getByText(/ลากและวางหน้ามังงะที่นี่/i).parentElement;
     expect(dropzone).toHaveClass("border-primary");
   });
 });

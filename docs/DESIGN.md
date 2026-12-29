@@ -8,23 +8,29 @@
 ```css
 :root {
   /* Architectural */
-  --bg: oklch(0.10 0 0); /* Pure near-black */
+  --bg: oklch(0.11 0 0); /* Pure near-black */
   --surface: oklch(0.15 0 0); /* Slightly lighter for panels */
   --surface-hover: oklch(0.20 0 0);
-  
+  --surface-active: oklch(0.25 0 0);
+  --border: oklch(0.24 0 0);
+  --border-subtle: oklch(0.19 0 0);
+
   /* Text */
-  --ink: oklch(0.98 0 0); /* Crisp white */
-  --muted: oklch(0.65 0 0); /* Secondary text */
-  
+  --ink: oklch(0.96 0 0); /* Crisp white */
+  --muted: oklch(0.70 0 0); /* Secondary text (AA >= 7:1 on bg/surface) */
+  --muted-dark: oklch(0.58 0 0);
+
   /* Brand (SuperK Crimson-Magenta — WCAG AA >= 5.0:1 with --primary-content) */
   --primary: oklch(0.55 0.22 352);
   --primary-hover: oklch(0.60 0.22 352);
+  --primary-text: oklch(0.70 0.19 352); /* Foreground text on dark bg/surface (>= 6.5:1) */
+  --primary-rgb: 224, 36, 108;
   --primary-content: oklch(0.99 0 0); /* Pure crisp white */
-  
+
   /* Accent */
   --accent: oklch(0.85 0.05 200); /* Desaturated cool blue for subtle contrast */
   --accent-hover: oklch(0.90 0.05 200);
-  
+
   /* Status */
   --success: oklch(0.65 0.15 150);
   --error: oklch(0.60 0.18 25);
@@ -32,23 +38,21 @@
 ```
 
 ## Typography
-- **Font**: Inter (or system sans-serif). Clean, geometric, legible.
-- **Hierarchy**:
-  - H1: 24px, medium weight, tracking -0.02em (no shouting).
-  - Body: 14px, regular, leading 1.5.
-  - Micro: 12px, medium, uppercase only for specific tiny labels.
+- **UI Font Pairing**: `Inter` (Latin/numerals) paired with `IBM Plex Sans Thai` (Thai UI chrome, preloaded), falling back to system sans-serif. Manga bubble overlay fonts load lazily on demand.
+- **Hierarchy & Rem Floor**:
+  - Page/Modal Heading: `16px–24px` (`1rem–1.5rem`), medium/semibold weight, tracking `-0.02em`.
+  - Body: `14px` (`0.875rem`), regular, leading `1.5`.
+  - Micro / Controls: `12px` (`0.75rem`, `text-xs`) minimum in workspace chrome so 200% text resize (`WCAG 2.2 SC 1.4.4`) scales every label proportionally.
 
 ## Layout & Components
 - **Canvas-first**: The main area is an edge-to-edge or softly padded canvas for the image.
-- **Floating Controls**: Actions float cleanly over or below the image rather than sitting inside heavy card blocks.
-- **Borders & Radii**: Very restrained. 8px (0.5rem) max border radius for buttons/panels. 1px solid borders using `--surface-hover` for subtle separation.
-- **Motion**: Instant or very snappy transitions (150ms ease-out) for hover states. No bouncy or elastic animations.
+- **Toolbars vs. Modal Dialogs**: Fixed toolbars, rails, and docked panes stay flat and restrained (`rounded-lg`, crisp `1px` `--border`, no `backdrop-blur` or heavy drop shadows). Modal dialogs and floating overlays may use `rounded-xl` / `rounded-2xl`, subtle scrim `backdrop-blur`, and elevation shadows to separate clearly from the manga canvas underneath.
+- **Motion**: Instant or very snappy transitions (`150ms ease-out`) for hover states, honoring `prefers-reduced-motion: reduce`. No bouncy or elastic animations.
 
 ## Anti-patterns Avoided
-- No glassmorphism (`backdrop-blur`) as a default on toolbars or floating panels.
-- No heavy drop shadows (`shadow-xl` / `shadow-2xl`) on cards or panels.
+- No glassmorphism (`backdrop-blur`) or heavy drop shadows (`shadow-xl` / `shadow-2xl`) on docked toolbars, rails, or status panels.
 - No "cream/warm" or cool-slate tint on dark surfaces (keep chroma `0`).
-- No multi-color gradients, `Sparkles` + emoji combos, or raw emojis in UI chrome (use `lucide-react` icons exclusively).
+- No multi-color gradients, `Sparkles` + emoji combos, or raw emojis in UI buttons/headers (use `lucide-react` icons exclusively).
 - Single Primary CTA per viewport bar: never place two competing high-saturation primary buttons side by side.
 - No persistent `animate-ping` dots competing with the manga canvas.
 

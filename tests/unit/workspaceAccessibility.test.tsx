@@ -241,7 +241,7 @@ describe("WorkspacePage Accessibility & P1 Controls", () => {
     expect(fileInput).toHaveClass("sr-only"); // Visually hidden but accessible in focus tree
 
     // The label pointing to it should be present
-    const label = screen.getByText(/Browse Files/i);
+    const label = screen.getByText(/เลือกไฟล์มังงะ/i);
     expect(label).toBeInTheDocument();
   });
 
@@ -254,5 +254,35 @@ describe("WorkspacePage Accessibility & P1 Controls", () => {
     const mobileHeader = document.querySelector<HTMLElement>("[data-workspace-header-mobile]");
     expect(desktopHeader).toHaveClass("hidden", "lg:flex");
     expect(mobileHeader).toHaveClass("flex", "lg:hidden");
+  });
+
+  it("renders skip-to-main link targeting #workspace-main and keeps Settings heading at h2", () => {
+    render(<WorkspacePage />);
+    const skipLink = screen.getByRole("link", { name: "ข้ามไปยังพื้นที่ทำงาน" });
+    expect(skipLink).toHaveAttribute("href", "#workspace-main");
+    expect(document.getElementById("workspace-main")).toBeInTheDocument();
+
+    const { unmount } = render(
+      <SettingsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        sourceLang="auto"
+        onSourceLangChange={vi.fn()}
+        textStyle={{
+          fontFamily: "Itim, sans-serif",
+          fontSizeMultiplier: 1.0,
+          textColor: "#000000",
+          textOutline: "#ffffff",
+        }}
+        onTextStyleChange={vi.fn()}
+        modelPreference={AUTO_MODEL_PREFERENCE}
+        onModelPreferenceChange={vi.fn()}
+        userApiKey=""
+        onUserApiKeyChange={vi.fn()}
+      />,
+    );
+    const settingsHeading = screen.getByRole("heading", { level: 2, name: "ตั้งค่า" });
+    expect(settingsHeading.tagName).toBe("H2");
+    unmount();
   });
 });

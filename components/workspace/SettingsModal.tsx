@@ -97,9 +97,9 @@ export function SettingsModal({
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h3 id="settings-title" className="text-base font-semibold text-foreground">
+            <h2 id="settings-title" className="text-base font-semibold text-foreground">
               ตั้งค่า
-            </h3>
+            </h2>
             <p className="mt-0.5 text-[11px] text-muted">
               ภาษา รูปแบบข้อความ AI และการจัดเก็บ
             </p>

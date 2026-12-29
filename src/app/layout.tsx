@@ -30,6 +30,7 @@ const itim = Itim({
   variable: "--font-itim",
   subsets: ["thai", "latin"],
   display: "swap",
+  preload: false,
 });
 
 const maliFont = Mali({
@@ -101,7 +102,6 @@ const ibmPlexSansThaiFont = IBM_Plex_Sans_Thai({
   variable: "--font-ibm-plex-sans-thai",
   subsets: ["thai", "latin"],
   display: "swap",
-  preload: false,
 });
 
 const sarabunFont = Sarabun({

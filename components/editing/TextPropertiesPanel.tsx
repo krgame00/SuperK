@@ -7,6 +7,7 @@ import {
   Type,
   User,
   X,
+  Zap,
 } from "lucide-react";
 import type { TextLayer } from "@/lib/editing/commands";
 import {
@@ -295,7 +296,8 @@ export function TextPropertiesPanel({
               className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-primary/20 hover:bg-primary/30 active:scale-98 text-primary border border-primary/40 font-semibold text-xs transition-all cursor-pointer shadow-xs"
               title="กระจายแบบอักษรและสไตล์ตัวหนา/เอียงของกล่องนี้ไปยังทุกบับเบิลในทุกหน้าทั้งเล่ม"
             >
-              <span>⚡ กระจายฟอนต์นี้ไปยังทุกหน้าทั้งเล่ม</span>
+              <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>กระจายฟอนต์นี้ไปยังทุกหน้าทั้งเล่ม</span>
             </button>
           )}
         </div>

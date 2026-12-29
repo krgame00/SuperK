@@ -1,5 +1,25 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Frontend Audit Remediation — Full Waves 1 & 2 (`FE-F01`–`FE-F11`) — 2026-12-29
+
+### Status: VERIFIED WORKING (`npm run build` 22/22 PASS, Playwright E2E `14/14` PASS, Vitest 10 targeted suites PASS, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS, live Chromium verify: `lowContrast=0`, `kRatio=6.98`, `smallTargets=0`, `smallCount=0` at 100% & 200% zoom, `IBM Plex Sans Thai` loaded, `brokenImages=0`, `/robots.txt=200`, `/404` Thai, `@media print` PASS; prior CI Run `52549415833` on `0b42825` passed 6/6 jobs)
+
+1) **Wave 1 — P1 & Core Fixes (`FE-F07`, `FE-F02`, `FE-F05`, `FE-F01`, `FE-F08`, `FE-F09`, `FE-F11`):**
+   - **Accessibility & WCAG 2.2 Touch Targets (`PageFilmstrip.tsx`, `PageFilmstripItem.tsx`, `MobileMenuDrawer.tsx`, `CanvasEmptyUploadState.tsx`, `SettingsModal.tsx`, `src/app/page.tsx`, `WorkspaceCanvasHost.tsx`):** Raised `filmstrip-readiness-summary` and `filmstrip-duplicate-summary` to `min-h-6` (`>= 24px`); enlarged page delete buttons to `min-h-6 min-w-6` with `[@media(hover:none)]:opacity-100`; added `role="dialog" aria-modal="true" aria-label="เมนูหลัก SuperK"` + `pb-10` to `MobileMenuDrawer`; normalized modal/banner headings to `h2`; added skip-to-main link targeting `#workspace-main`.
+   - **Contrast & Dark-Only Tokens (`src/app/globals.css`, `WorkspaceHeaderHost.tsx`, `HeaderSaveStatus.tsx`):** Added `--primary-text: oklch(0.70 0.19 352)` raising brand `K` contrast from `3.74:1` to **`6.98:1`** on `--bg`; removed light-mode fallback `dark:` classes in `HeaderSaveStatus.tsx`; defined missing `--primary-rgb: 224, 36, 108` and semantic tokens (`--accent-hover`, `--success`, `--error`) plus `@media print` rules.
+   - **Mobile Header, Offscreen Image & Thai 404 (`src/app/page.tsx`, `MobileHeaderControls.tsx`, `WorkspaceCanvasHost.tsx`, `src/app/not-found.tsx`):** Offset `<Toaster containerStyle={{ top: isFocusMode ? 52 : 56 }} />`, tightened mobile header gaps so `"SuperK"` never clips at `375px`/`320px`, initialized `#offscreen-image` with a 1×1 transparent GIF + `alt=""` + `aria-hidden="true"`, and added Thai `src/app/not-found.tsx`.
+
+2) **Wave 2 — Typography, Microcopy, Iconography & E2E Depth (`FE-F04`, `FE-F06`, `FE-F03`, `FE-F10`):**
+   - **Thai UI Font & `rem` Micro Floor (`src/app/layout.tsx`, `src/app/globals.css`, `HeaderSaveStatus`, `PageFilmstrip`, `PageFilmstripItem`, `PageViewer`, `PageZoomToolbar`, `RightStudioPane`, `TextBlocksPanel`, `CanvasFocusAndStatusBar`):** Preloaded `IBM_Plex_Sans_Thai` (moved `Itim` to `preload: false`), added `var(--font-ibm-plex-sans-thai)` to `--font-sans`, and upgraded fixed `text-[9px]`/`[10px]`/`[11px]` chrome labels to `text-xs` (`0.75rem`) so 200% zoom scales cleanly (`smallCount: 0`).
+   - **Thai Empty State, Deduplicated Error Banner & `lucide-react` Icons (`CanvasEmptyUploadState.tsx`, `useTranslationSinglePageAction.ts`, `WorkspaceCanvasHost.tsx`, `PageViewerOverlays.tsx`, `WorkspaceExportReviewModal.tsx`, `WorkspaceTranslationReviewModals.tsx`, `TranscriptModal.tsx`, `TextPropertiesPanel.tsx`, `docs/DESIGN.md`):** Unified empty-state copy to Thai, changed `❌ Error:` to `แปลไม่สำเร็จ:` and suppressed duplicate lower status banner when `cleaningError` is already active, replaced raw emojis in buttons/headers with `lucide-react` icons, and synced `docs/DESIGN.md`.
+   - **Test Hygiene & Mobile/Reload E2E (`e2e/workspace.spec.mjs`, `logs/`):** Removed `82` stale `logs/server.test-*.log` files and added Playwright E2E #6 (mobile `375×812` overflow + brand + accessible drawer) and E2E #7 (upload → reload → restore session).
+
+3) **Verification Evidence:**
+   - Playwright E2E (`SUPERK_E2E_URL=http://127.0.0.1:4198 npm run test:e2e`): **`14 passed (14)`** in `7.3s` (`E2E_EXIT=0`).
+   - Vitest (10 suites: `workspaceAccessibility`, `workspacePage`, `WorkspaceCanvasHost`, `TextPropertiesPanel`, `PageFilmstrip`, `WorkspacePage`, `workspaceExportEligibility`, `CleaningToolbar`, `nonBlockingReviewUx`, `useTranslation`): **PASS**.
+   - Static & Build: `tsc --noEmit --incremental false` (`0`), `npm run lint` (`0`), `node scripts/check-file-size.mjs` (`442 files < 600`), `npx madge --circular` (`388 files, 0 cycles`), `npm run build` (`22/22` routes, `0`).
+   - Live Chromium verification: `lowContrast=[]` (`kRatio=6.98`), `smallTargets=[]`, `smallCount=0` (100% & 200% zoom), `IBM Plex Sans Thai:400` loaded, `brokenImages=[]`, `robots=200 (Disallow: /)`, `notFound=404 (Thai)`, `print` PASS, `mobile 375x812 overflowX=0 h1Text="SuperK" drawerRole="dialog" ariaModal="true"`.
+
 ## Re-Audit Follow-Up Remediation (`RE-F01`–`RE-F05` + CI Mock Fix) — 2026-12-29
 
 ### Status: VERIFIED WORKING (`435 passed` pytest, `ruff` PASS, Vitest `4/4` targeted + `9/9` suites PASS, `typecheck`/`lint`/`madge 0 cycles`/`441 files < 600 lines` PASS)

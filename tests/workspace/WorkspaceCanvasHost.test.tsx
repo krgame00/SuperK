@@ -96,9 +96,9 @@ describe("WorkspaceCanvasHost", () => {
     const props = createDefaultProps();
     render(<WorkspaceCanvasHost {...props} />);
 
-    expect(screen.getByText("Drag & Drop manga pages")).toBeInTheDocument();
-    expect(screen.getByText("Support for Images, ZIP, CBZ, and PDF")).toBeInTheDocument();
-    expect(screen.getByLabelText("เลือกไฟล์มังงะ (Browse Files)")).toBeInTheDocument();
+    expect(screen.getByText("ลากและวางหน้ามังงะที่นี่")).toBeInTheDocument();
+    expect(screen.getByText("รองรับไฟล์ภาพ, ZIP, CBZ และ PDF")).toBeInTheDocument();
+    expect(screen.getByLabelText("เลือกไฟล์มังงะ")).toBeInTheDocument();
   });
 
   it("renders import loading state when isImporting is true", () => {

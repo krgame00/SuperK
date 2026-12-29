@@ -558,7 +558,7 @@ export function PageViewer({
 
           {/* Floating Page Badge — small, pinned top-left so it never covers the artwork */}
           <div
-            className="absolute top-2 left-2 bg-black/60 text-white/90 text-[10px] font-medium px-2 py-0.5 rounded-md pointer-events-none z-30 tabular-nums"
+            className="absolute top-2 left-2 bg-black/60 text-white/90 text-xs font-medium px-2 py-0.5 rounded-md pointer-events-none z-30 tabular-nums"
             aria-live="polite"
           >
             <span className="sr-only">หน้าปัจจุบัน: </span>

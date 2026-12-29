@@ -108,7 +108,7 @@ describe("TextPropertiesPanel", () => {
     );
 
     const broadcastBtn = screen.getByRole("button", {
-      name: "⚡ กระจายฟอนต์นี้ไปยังทุกหน้าทั้งเล่ม",
+      name: "กระจายฟอนต์นี้ไปยังทุกหน้าทั้งเล่ม",
     });
     expect(broadcastBtn).toBeInTheDocument();
 

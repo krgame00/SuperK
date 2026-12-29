@@ -148,7 +148,7 @@ export function RightStudioPane({
             role="tab"
             aria-selected={activeTab === "text"}
             onClick={() => onTabChange("text")}
-            className={`flex-1 inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === "text"
                 ? "bg-primary text-primary-content shadow-xs"
                 : "text-muted hover:text-foreground hover:bg-surface-hover/80"
@@ -174,7 +174,7 @@ export function RightStudioPane({
             role="tab"
             aria-selected={activeTab === "inspector"}
             onClick={() => onTabChange("inspector")}
-            className={`flex-1 inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === "inspector"
                 ? "bg-primary text-primary-content shadow-xs"
                 : "text-muted hover:text-foreground hover:bg-surface-hover/80"
@@ -192,7 +192,7 @@ export function RightStudioPane({
             role="tab"
             aria-selected={activeTab === "remnants"}
             onClick={() => onTabChange("remnants")}
-            className={`flex-1 inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === "remnants"
                 ? "bg-primary text-primary-content shadow-xs"
                 : "text-muted hover:text-foreground hover:bg-surface-hover/80"

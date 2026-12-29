@@ -263,7 +263,7 @@ export function PageFilmstrip({
     >
       <div className={headerClass}>
         <span
-          className={`text-[11px] font-medium text-muted tabular-nums whitespace-nowrap ${
+          className={`text-xs font-medium text-muted tabular-nums whitespace-nowrap ${
             isLeftRail
               ? isCollapsed
                 ? "order-2 [writing-mode:vertical-rl]"
@@ -286,7 +286,7 @@ export function PageFilmstrip({
             type="button"
             data-testid="filmstrip-readiness-summary"
             onClick={onOpenReadinessModal}
-            className={`inline-flex items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex min-h-6 items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               readinessSummary.counts.ready === readinessSummary.totalPages
                 ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
                 : "border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25"
@@ -325,7 +325,7 @@ export function PageFilmstrip({
             type="button"
             data-testid="filmstrip-duplicate-summary"
             onClick={onOpenDuplicateModal}
-            className={`inline-flex items-center justify-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 transition-colors hover:bg-amber-500/25 cursor-pointer ${
+            className={`inline-flex min-h-6 items-center justify-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-300 transition-colors hover:bg-amber-500/25 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isLeftRail
                 ? isCollapsed
                   ? "order-4 h-7 w-7 rounded-md p-0"
@@ -502,7 +502,7 @@ export function PageFilmstrip({
               className={`h-3.5 w-3.5 text-muted ${isLeftRail ? "" : isResponsive ? "mb-0.5 lg:mb-0" : "mb-0.5"}`}
               aria-hidden="true"
             />
-            <span className="text-[11px] font-medium">เพิ่ม</span>
+            <span className="text-xs font-medium">เพิ่ม</span>
             <input
               type="file"
               multiple
@@ -535,7 +535,7 @@ export function PageFilmstrip({
                 className={`h-3.5 w-3.5 ${isLeftRail ? "" : isResponsive ? "mb-0.5 lg:mb-0" : "mb-0.5"}`}
                 aria-hidden="true"
               />
-              <span className="text-[11px] font-medium">ล้าง</span>
+              <span className="text-xs font-medium">ล้าง</span>
             </button>
           )}
         </div>

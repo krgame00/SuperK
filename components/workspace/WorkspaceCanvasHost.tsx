@@ -254,8 +254,14 @@ export function WorkspaceCanvasHost({
     handleAutoFitSelectedBubble, imageLayersByPage, handleUpdatePageImageLayers,
   };
 
+  const duplicateCleanerErrorInBanner =
+    !isTranslating &&
+    Boolean(cleaningError) &&
+    Boolean(translationResult?.startsWith("แปลไม่สำเร็จ:"));
+
   return (
     <main
+      id="workspace-main"
       className={`w-full flex flex-col items-center overflow-hidden transition-opacity duration-150 ${
         isFocusMode
           ? "h-[100dvh] mt-0"
@@ -270,8 +276,8 @@ export function WorkspaceCanvasHost({
         onToggleFocusToolbar={onToggleFocusToolbar}
         onExitFocusMode={onExitFocusMode}
         isThumbnailsCollapsed={isThumbnailsCollapsed}
-        workflowMessage={workflowMessage}
-        translationResult={translationResult}
+        workflowMessage={duplicateCleanerErrorInBanner ? null : workflowMessage}
+        translationResult={duplicateCleanerErrorInBanner ? null : translationResult}
         onDismissTranslationResult={onDismissTranslationResult}
         isTranslating={isTranslating}
         onCancelTranslation={onCancelTranslation}
@@ -537,13 +543,16 @@ export function WorkspaceCanvasHost({
           {/* Hidden container for offscreen rendering */}
           <div
             id="offscreen-container"
+            aria-hidden="true"
             className="fixed top-0 left-0 w-full max-w-4xl opacity-0 pointer-events-none -z-50"
             style={{ visibility: "hidden" }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               id="offscreen-image"
-              alt="offscreen"
+              src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+              alt=""
+              aria-hidden="true"
               className="max-w-full h-auto"
             />
           </div>

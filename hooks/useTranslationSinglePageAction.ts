@@ -155,7 +155,7 @@ export function useTranslationSinglePageAction({
       );
     } catch (error) {
       if (isExplicitUserCancelError(error, signal)) {
-        setTranslationResult("⏹ ยกเลิกการแปลแล้ว");
+        setTranslationResult("ยกเลิกการแปลแล้ว");
         return false;
       }
       if (isSilentAbortError(error, signal)) {
@@ -169,7 +169,7 @@ export function useTranslationSinglePageAction({
         error instanceof Error ? { message: error.message, stack: error.stack } : error,
         error instanceof Error ? error.stack : undefined,
       );
-      setTranslationResult(`❌ Error: ${message}`);
+      setTranslationResult(`แปลไม่สำเร็จ: ${message}`);
       return false;
     } finally {
       suppressedOverlayPagesRef.current.delete(pageUrl);
@@ -177,7 +177,9 @@ export function useTranslationSinglePageAction({
       setWorkflowPhase(null);
       setIsTranslating(false);
       setTimeout(() => {
-        setTranslationResult((prev) => (prev?.startsWith("❌ Error:") ? prev : null));
+        setTranslationResult((prev) =>
+          prev?.startsWith("แปลไม่สำเร็จ:") ? prev : null,
+        );
       }, 4000);
       setTimeout(() => {
         setTranslationResult(null);

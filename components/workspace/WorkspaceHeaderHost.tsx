@@ -115,20 +115,20 @@ export function WorkspaceHeaderHost({
 
   return (
     <header
-      className={`w-full bg-background border-b border-border h-12 flex justify-between items-center gap-3 px-3 sm:px-4 z-[60] fixed top-0 select-none transition-transform duration-150 ${
+      className={`w-full bg-background border-b border-border h-12 flex justify-between items-center gap-2 sm:gap-3 px-2.5 sm:px-4 z-[60] fixed top-0 select-none transition-transform duration-150 ${
         isFocusMode ? "-translate-y-full pointer-events-none" : "translate-y-0"
       }`}
     >
-      <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/icon-512.png"
           alt="SuperK Logo"
           className="w-7 h-7 rounded-md border border-border object-cover flex-shrink-0"
         />
-        <h1 className="text-base font-semibold tracking-tight text-foreground flex items-center">
+        <h1 className="text-base font-semibold tracking-tight text-foreground flex items-center whitespace-nowrap">
           <span className="flex items-center gap-0.5">
-            Super<span className="text-primary font-bold">K</span>
+            Super<span className="text-primary-text font-bold">K</span>
           </span>
           <span
             className={`text-muted text-xs font-normal hidden ${

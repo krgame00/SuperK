@@ -155,4 +155,58 @@ test.describe("SuperK Workspace Real-Browser UI & Layout Invariants", () => {
     expect(shiftedToolbarBox.x).toBeLessThan(toolbarBox.x - 40);
     expect(rectsOverlap(collapsedRailBox, shiftedToolbarBox)).toBe(false);
   });
+
+  test("6. mobile 375x812 keeps zero horizontal overflow, unclipped brand heading, and accessible menu dialog", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    const fileInput = page.locator('input[type="file"]').first();
+    await fileInput.setInputFiles([
+      { name: "e2e-mobile-01.png", mimeType: "image/png", buffer: TINY_PNG_BUFFER },
+      { name: "e2e-mobile-02.png", mimeType: "image/png", buffer: TINY_BLACK_PNG_BUFFER },
+    ]);
+
+    await expect(page.locator("#pageContainer img")).toBeVisible();
+
+    const layoutCheck = await page.evaluate(() => {
+      const h1 = document.querySelector("header h1");
+      const header = document.querySelector("header");
+      return {
+        overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        brandText: h1?.innerText.replace(/\s+/g, "") ?? "",
+        h1FitsHeader: Boolean(h1 && header && h1.getBoundingClientRect().right <= header.getBoundingClientRect().right),
+      };
+    });
+    expect(layoutCheck.overflowX).toBeLessThanOrEqual(0);
+    expect(layoutCheck.brandText).toContain("SuperK");
+    expect(layoutCheck.h1FitsHeader).toBe(true);
+
+    await page.getByRole("button", { name: "เปิดเมนู" }).click();
+    const drawer = page.getByRole("dialog", { name: "เมนูหลัก SuperK" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveAttribute("aria-modal", "true");
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  });
+
+  test("7. reloading after upload offers saved session recovery and restores the workspace", async ({ page }) => {
+    await page.goto("/");
+    const fileInput = page.locator('input[type="file"]').first();
+    await fileInput.setInputFiles({
+      name: "e2e-reload-01.png",
+      mimeType: "image/png",
+      buffer: TINY_PNG_BUFFER,
+    });
+
+    await expect(page.locator("#pageContainer img")).toBeVisible();
+    // Allow debounced IndexedDB autosave to commit before reloading
+    await page.waitForTimeout(1200);
+
+    await page.reload();
+    const restoreBtn = page.getByRole("button", { name: /คืนค่างานเดิม/i });
+    await expect(restoreBtn).toBeVisible();
+
+    await restoreBtn.click();
+    await expect(page.locator("#pageContainer img")).toBeVisible();
+  });
 });
