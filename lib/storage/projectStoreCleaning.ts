@@ -17,34 +17,24 @@ export const saveCleaningResultMetadata = async (
   let db: IDBDatabase | undefined;
   try {
     db = await openDB();
-    let shouldWrite = true;
-    try {
-      const readTx = db.transaction(CLEANING_STORE_NAME, "readonly");
-      const readDone = transactionDone(readTx);
-      const existing = await requestResult<StoredCleaningResult | undefined>(
-        readTx.objectStore(CLEANING_STORE_NAME).get(result.pageUrl),
-      );
-      await readDone;
-
-      const existingRevision = existing?.revision ?? 0;
-      const incomingRevision = result.revision ?? 0;
-      if (
-        existing &&
-        (existingRevision > incomingRevision ||
-          (existingRevision === incomingRevision && existing.updatedAt > result.updatedAt))
-      ) {
-        shouldWrite = false;
-      }
-    } catch {
-      // If reading fails, proceed to write
+    // Atomic single readwrite transaction prevents two-transaction TOCTOU races
+    // where a stale revision overwrites a newer cleaning result.
+    const tx = db.transaction(CLEANING_STORE_NAME, "readwrite");
+    const done = transactionDone(tx);
+    const store = tx.objectStore(CLEANING_STORE_NAME);
+    const existing = await requestResult<StoredCleaningResult | undefined>(
+      store.get(result.pageUrl),
+    );
+    const existingRevision = existing?.revision ?? 0;
+    const incomingRevision = result.revision ?? 0;
+    const isStale =
+      Boolean(existing) &&
+      (existingRevision > incomingRevision ||
+        (existingRevision === incomingRevision && existing!.updatedAt > result.updatedAt));
+    if (!isStale) {
+      store.put(result);
     }
-
-    if (!shouldWrite) return;
-
-    const writeTx = db.transaction(CLEANING_STORE_NAME, "readwrite");
-    const writeDone = transactionDone(writeTx);
-    writeTx.objectStore(CLEANING_STORE_NAME).put(result);
-    await writeDone;
+    await done;
   } catch (err) {
     console.warn("Failed to save cleaning result metadata", err);
   }

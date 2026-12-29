@@ -21,29 +21,89 @@ if TYPE_CHECKING:
     from app.job_store_io import JobState
 
 _DELETE_CHUNK_SIZE = 500
+SCHEMA_VERSION = 2
 
-_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS jobs (
+_JOBS_TABLE_COLUMNS_SQL = """(
     id TEXT PRIMARY KEY,
     filename TEXT NOT NULL,
-    parent_id TEXT,
+    parent_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
     project_id TEXT,
     cleaning_mode TEXT NOT NULL CHECK (cleaning_mode IN ('safe', 'all-text')),
     status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'succeeded', 'failed')),
-    stage TEXT NOT NULL,
+    stage TEXT NOT NULL CHECK (
+        stage IN ('queued', 'detecting', 'refining', 'cleaning', 'verifying', 'encoding', 'complete')
+    ),
     completed_regions INTEGER NOT NULL DEFAULT 0,
     total_regions INTEGER NOT NULL DEFAULT 0,
     elapsed_ms INTEGER NOT NULL DEFAULT 0,
     error TEXT,
     asset_dir TEXT,
     result_json TEXT,
-    created_at REAL NOT NULL,
-    updated_at REAL NOT NULL
-);
-DROP INDEX IF EXISTS idx_jobs_project_id;
-DROP INDEX IF EXISTS idx_jobs_created_at;
-CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
-CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at, id);
+    created_at REAL NOT NULL, -- Unix UTC seconds
+    updated_at REAL NOT NULL  -- Unix UTC seconds
+)"""
+
+_FRESH_SCHEMA_SQL = f"""
+CREATE TABLE IF NOT EXISTS jobs {_JOBS_TABLE_COLUMNS_SQL};
+CREATE INDEX IF NOT EXISTS idx_jobs_active_status
+    ON jobs(status) WHERE status IN ('queued', 'running');
+CREATE INDEX IF NOT EXISTS idx_jobs_created_at
+    ON jobs(created_at, id);
+CREATE INDEX IF NOT EXISTS idx_jobs_parent_id
+    ON jobs(parent_id) WHERE parent_id IS NOT NULL;
+"""
+
+_ENSURE_INDEXES_SQL = """
+CREATE INDEX IF NOT EXISTS idx_jobs_active_status
+    ON jobs(status) WHERE status IN ('queued', 'running');
+CREATE INDEX IF NOT EXISTS idx_jobs_created_at
+    ON jobs(created_at, id);
+CREATE INDEX IF NOT EXISTS idx_jobs_parent_id
+    ON jobs(parent_id) WHERE parent_id IS NOT NULL;
+"""
+
+_MIGRATE_V1_TO_V2_SQL = f"""
+CREATE TABLE jobs_v2 {_JOBS_TABLE_COLUMNS_SQL};
+INSERT INTO jobs_v2 (
+    id, filename, parent_id, project_id, cleaning_mode,
+    status, stage, completed_regions, total_regions, elapsed_ms,
+    error, asset_dir, result_json, created_at, updated_at
+)
+SELECT
+    id,
+    filename,
+    CASE
+        WHEN parent_id IS NOT NULL
+             AND parent_id != id
+             AND parent_id IN (SELECT id FROM jobs)
+        THEN parent_id
+        ELSE NULL
+    END,
+    project_id,
+    CASE WHEN cleaning_mode IN ('safe', 'all-text') THEN cleaning_mode ELSE 'safe' END,
+    CASE WHEN status IN ('queued', 'running', 'succeeded', 'failed') THEN status ELSE 'failed' END,
+    CASE
+        WHEN stage IN ('queued', 'detecting', 'refining', 'cleaning', 'verifying', 'encoding', 'complete')
+        THEN stage
+        ELSE 'queued'
+    END,
+    completed_regions,
+    total_regions,
+    elapsed_ms,
+    error,
+    asset_dir,
+    result_json,
+    created_at,
+    updated_at
+FROM jobs;
+DROP TABLE jobs;
+ALTER TABLE jobs_v2 RENAME TO jobs;
+CREATE INDEX IF NOT EXISTS idx_jobs_active_status
+    ON jobs(status) WHERE status IN ('queued', 'running');
+CREATE INDEX IF NOT EXISTS idx_jobs_created_at
+    ON jobs(created_at, id);
+CREATE INDEX IF NOT EXISTS idx_jobs_parent_id
+    ON jobs(parent_id) WHERE parent_id IS NOT NULL;
 """
 
 
@@ -92,9 +152,39 @@ class JobSqliteStore:
     def _init_schema(self) -> None:
         with self._lock:
             conn = self._get_conn()
-            conn.executescript(_SCHEMA_SQL)
-            conn.execute("PRAGMA user_version = 1;")
-            conn.commit()
+            current_version = int(conn.execute("PRAGMA user_version;").fetchone()[0])
+            table_exists = (
+                conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'"
+                ).fetchone()
+                is not None
+            )
+            if not table_exists:
+                conn.executescript(_FRESH_SCHEMA_SQL)
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
+                conn.commit()
+            elif current_version < SCHEMA_VERSION:
+                # 12-step SQLite table rebuild: disable foreign keys outside tx,
+                # rebuild atomically, then re-enable foreign keys.
+                conn.commit()
+                conn.execute("PRAGMA foreign_keys=OFF;")
+                try:
+                    conn.execute("BEGIN IMMEDIATE;")
+                    for stmt in _MIGRATE_V1_TO_V2_SQL.strip().split(";"):
+                        s = stmt.strip()
+                        if s:
+                            conn.execute(s)
+                    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
+                    conn.commit()
+                except Exception:
+                    with contextlib.suppress(sqlite3.Error):
+                        conn.rollback()
+                    raise
+                finally:
+                    conn.execute("PRAGMA foreign_keys=ON;")
+            else:
+                conn.executescript(_ENSURE_INDEXES_SQL)
+                conn.commit()
 
     def checkpoint(self) -> None:
         """Flush WAL frames into the main DB file (important before Modal volume commit)."""

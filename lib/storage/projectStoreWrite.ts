@@ -16,6 +16,7 @@ import {
   transactionDone,
   type SessionData,
   type StoredAsset,
+  type StoredCleaningResult,
   type StoredSourceAsset,
 } from "./projectStoreDb";
 import { CURRENT_SESSION_SCHEMA_VERSION } from "./projectStoreMigrations";
@@ -220,26 +221,62 @@ export const saveProjectSession = async (
   }
 };
 
+const MANAGED_ASSET_PREFIXES = [
+  "translated_",
+  "source_",
+  "clean_",
+  "mask_",
+  "review_mask_",
+  "protected_mask_",
+] as const;
+
+function isManagedAssetId(id: string): boolean {
+  return MANAGED_ASSET_PREFIXES.some((prefix) => id.startsWith(prefix));
+}
+
 export const purgeOrphanAssets = async (): Promise<number> => {
   let db: IDBDatabase | undefined;
   try {
     db = await openDB();
-    const readTx = db.transaction([STORE_NAME, ASSET_STORE_NAME], "readonly");
+    const readTx = db.transaction([STORE_NAME, CLEANING_STORE_NAME, ASSET_STORE_NAME], "readonly");
     const readDone = transactionDone(readTx);
-    const data = await requestResult<SessionData | undefined>(
-      readTx.objectStore(STORE_NAME).get("latest_session"),
-    );
-    const keys = await requestResult<IDBValidKey[]>(
-      readTx.objectStore(ASSET_STORE_NAME).getAllKeys(),
-    );
+    const [data, cleaningRows, keys] = await Promise.all([
+      requestResult<SessionData | undefined>(readTx.objectStore(STORE_NAME).get("latest_session")),
+      requestResult<StoredCleaningResult[]>(
+        readTx.objectStore(CLEANING_STORE_NAME).getAll() as IDBRequest<StoredCleaningResult[]>,
+      ),
+      requestResult<IDBValidKey[]>(readTx.objectStore(ASSET_STORE_NAME).getAllKeys()),
+    ]);
     await readDone;
 
-    const referenced = new Set(
-      (data?.translatedAssetIds ?? []).map(([, assetId]) => assetId),
-    );
+    const referenced = new Set<string>();
+    for (const [, assetId] of data?.translatedAssetIds ?? []) {
+      if (assetId) referenced.add(assetId);
+    }
+    for (const page of data?.pages ?? []) {
+      if (page.sourceAssetId) referenced.add(page.sourceAssetId);
+      if (page.id) referenced.add(`source_${page.id}`);
+      if (typeof page.url === "string" && page.url.startsWith("asset:")) {
+        referenced.add(page.url.slice("asset:".length));
+      }
+    }
+    for (const row of cleaningRows ?? []) {
+      if (row.cleanAssetId) referenced.add(row.cleanAssetId);
+      if (row.maskAssetId) referenced.add(row.maskAssetId);
+      if (row.reviewMaskAssetId) referenced.add(row.reviewMaskAssetId);
+      if (row.protectedMaskAssetId) referenced.add(row.protectedMaskAssetId);
+      const keysForRow = [row.pageId, encodeURIComponent(row.pageUrl)].filter(Boolean) as string[];
+      for (const k of keysForRow) {
+        referenced.add(`clean_${k}`);
+        referenced.add(`mask_${k}`);
+        referenced.add(`review_mask_${k}`);
+        referenced.add(`protected_mask_${k}`);
+      }
+    }
+
     const orphans = keys
       .map(String)
-      .filter((id) => id.startsWith("translated_") && !referenced.has(id));
+      .filter((id) => isManagedAssetId(id) && !referenced.has(id));
     if (orphans.length === 0) return 0;
 
     const writeTx = db.transaction(ASSET_STORE_NAME, "readwrite");

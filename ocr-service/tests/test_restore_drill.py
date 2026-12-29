@@ -109,7 +109,7 @@ def test_sqlite_corruption_quarantine_and_client_restore_drill(tmp_path: Path) -
         journal_mode = conn.execute("PRAGMA journal_mode;").fetchone()[0]
     finally:
         conn.close()
-    assert user_version == 1
+    assert user_version == 2
     assert str(journal_mode).lower() == "wal"
 
     with TestClient(app2) as client2:

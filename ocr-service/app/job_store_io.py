@@ -293,6 +293,9 @@ def delete_job(self: JobStore, job_id: str) -> bool:
         self._jobs.pop(job_id, None)
         self._restore_locks.pop(job_id, None)
         self._forget_idempotency_for_job(job_id)
+        for other in self._jobs.values():
+            if other.parent_id == job_id:
+                other.parent_id = None
     self._sqlite.delete(job_id)
     return True
 

@@ -377,6 +377,10 @@ export async function registerCustomFontFromFile(file: File): Promise<CustomUplo
           db.close();
           resolve();
         };
+        tx.onabort = () => {
+          db.close();
+          resolve();
+        };
       } catch {
         db.close();
         resolve();
@@ -471,6 +475,10 @@ export async function removeCustomFont(id: string): Promise<void> {
           resolve();
         };
         tx.onerror = () => {
+          db.close();
+          resolve();
+        };
+        tx.onabort = () => {
           db.close();
           resolve();
         };

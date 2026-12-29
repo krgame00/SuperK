@@ -1,5 +1,26 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Database Audit Remediation (`DB-F01`–`DB-F09`: SQLite Migration v2, Atomic IndexedDB & ADR-0002 `project_id`) — 2026-12-30
+
+### Status: VERIFIED WORKING (`443 passed` pytest, `ruff` PASS, `51/51` Vitest / `570 passed`, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS; prior CI Run `52565707255` on `a1ea5bb` passed 6/6 jobs)
+
+1) **SQLite Migration `user_version = 1 -> 2` (`ocr-service/app/job_store_sqlite.py`, `job_store_io.py`):**
+   - Added atomic 12-step table-rebuild migration (`PRAGMA user_version = 1 -> 2`) so upgraded databases match fresh databases identically (`CHECK` constraints on `status`, `cleaning_mode`, and `stage`, plus `FOREIGN KEY (parent_id) REFERENCES jobs(id) ON DELETE SET NULL` and `idx_jobs_parent_id`).
+   - Replaced `idx_jobs_status` with partial index `idx_jobs_active_status ON jobs(status) WHERE status IN ('queued', 'running')` (preserving index `SEARCH` even after `ANALYZE`) and stopped dropping/recreating `idx_jobs_created_at(created_at, id)` on every startup when already at `user_version >= 2`.
+   - Cleared in-memory `other.parent_id = None` on `delete_job()` in `job_store_io.py` to stay consistent with SQLite `ON DELETE SET NULL`.
+
+2) **IndexedDB Atomicity, Orphan GC, Singleton & ADR-0002 (`projectStoreCleaning.ts`, `projectStoreWrite.ts`, `projectStoreAppend.ts`, `customFonts.ts`, `imageLayerStore.ts`, `lib/cleaning/client.ts`, `docs/adr/0002`):**
+   - Merged `saveCleaningResultMetadata()` read-check-write into a single `readwrite` transaction eliminating the two-transaction TOCTOU race (`DB-F04`).
+   - Expanded `purgeOrphanAssets()` to inspect both `project_session` and `cleaning_results` and purge unreferenced `clean_*`, `mask_*`, `review_mask_*`, `protected_mask_*`, `source_*`, and `translated_*` blobs while preserving active and foreign-prefix keys (`DB-F04`).
+   - Preserved `projectId` and removed `db?.close?.()` in `appendPageToProjectSession()` so the shared `openDB()` singleton stays open (`DB-F05`).
+   - Added `tx.onabort` close guard in `lib/customFonts.ts` and cross-tab `storage` listener + factory invalidation in `lib/editing/imageLayerStore.ts` (`DB-F08`).
+   - Wired `getActiveProjectId()` as `project_id` in `lib/cleaning/client.ts:createCleaningJob()` and updated `docs/adr/0002-local-project-recovery-and-review.md` (`DB-F09`).
+
+3) **Verification Evidence:**
+   - Added `ocr-service/tests/test_database_remediation.py` (3 tests) and `tests/storage/databaseRemediation.test.ts` (5 tests); updated `user_version == 2` assertions in `test_api_contracts.py`, `test_restore_drill.py`, and `test_job_store_sqlite.py`.
+   - `ocr-service`: `pytest tests -q -m "not model" -p no:cacheprovider` -> **`443 passed, 3 deselected`**; `ruff check --no-cache app scripts tests modal_app.py` -> **`All checks passed!`**.
+   - Frontend/Storage TS: Vitest (`tests/storage/`, `tests/cleaning/`, `tests/editing/`, `tests/server/projectBackupStore.test.ts`) -> **`51/51` files, `570/570` tests passed**; `tsc --noEmit --incremental false` (`0`), `npm run lint` (`0`), `node scripts/check-file-size.mjs` (`442 files < 600`), `npx madge --circular` (`388 files, 0 cycles`).
+
 ## Backend Audit Remediation (`BE-F01`–`BE-F10`) & `pageViewer.test.tsx` CI Fix — 2026-12-29
 
 ### Status: VERIFIED WORKING (`440 passed` pytest, `ruff` PASS, Vitest backend + `pageViewer` PASS, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS)

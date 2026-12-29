@@ -205,6 +205,8 @@ def test_sqlite_wal_mode_and_created_at_index_plan(tmp_path: Path) -> None:
         assert str(journal_mode).lower() == "wal"
         assert int(synchronous) == 1  # NORMAL
         assert "idx_jobs_created_at" in indexes
+        assert "idx_jobs_active_status" in indexes
+        assert "idx_jobs_parent_id" in indexes
         assert "idx_jobs_project_id" not in indexes
         assert all("TEMP B-TREE" not in detail.upper() for detail in plan_rows)
     finally:

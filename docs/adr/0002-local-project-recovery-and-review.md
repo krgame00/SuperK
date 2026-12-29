@@ -1,5 +1,5 @@
 > [!NOTE]
-> **Status Update (2026-12-27):** In addition to local installations, the repository now includes an opt-in Personal Cloud Mode (`SUPERK_DEPLOY_MODE=cloud`, see `docs/DEPLOY-VERCEL-MODAL.md`). The web client currently does not send `project_id` to `ocr-service`, so server-side cleaning job caches still follow the 24-hour retention cleanup.
+> **Status Update (2026-12-30):** In addition to local installations, the repository includes an opt-in Personal Cloud Mode (`SUPERK_DEPLOY_MODE=cloud`, see `docs/DEPLOY-VERCEL-MODAL.md`). As of `DB-F09` remediation, `createCleaningJob()` in `lib/cleaning/client.ts` now attaches `project_id` (`getActiveProjectId()`) to `POST /v1/jobs`, enabling project-lifetime retention in `ocr-service` (`sweep_completed()` skips `project_id.txt`-tagged jobs while sweeping non-project ephemeral caches after 24 hours).
 
 # Preserve editable local projects and confirm reviewed revisions
 

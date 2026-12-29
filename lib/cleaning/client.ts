@@ -17,6 +17,7 @@ import {
   formatApiErrorDetail,
   readSafeJsonBody,
 } from "../http/extractErrorMessage";
+import { getActiveProjectId } from "../storage/activeProjectScope";
 
 const PROXY_BASE = "/api/clean";
 
@@ -91,6 +92,10 @@ export async function createCleaningJob(
     }
   }
   form.append("cleaning_mode", effectiveCleaningMode);
+  const activeProjectId = getActiveProjectId();
+  if (activeProjectId) {
+    form.append("project_id", activeProjectId);
+  }
   return decodeJob(
     await requestJson(`${PROXY_BASE}/v1/jobs`, {
       method: "POST",

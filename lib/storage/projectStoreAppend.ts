@@ -13,6 +13,7 @@ import {
   type SessionData,
 } from "./projectStoreDb";
 import { CURRENT_SESSION_SCHEMA_VERSION } from "./projectStoreMigrations";
+import { getActiveProjectId } from "./activeProjectScope";
 
 export interface AppendPagePayload {
   targetIdentity?: PageTargetIdentity;
@@ -29,7 +30,6 @@ export const appendPageToProjectSession = async (
   payload: AppendPagePayload,
 ): Promise<{ pageIndex: number; totalPages: number }> => {
   const db = await openDB();
-  try {
   const tx = db.transaction([STORE_NAME, ASSET_STORE_NAME], "readwrite");
   const done = transactionDone(tx);
   const sessionStore = tx.objectStore(STORE_NAME);
@@ -115,6 +115,7 @@ export const appendPageToProjectSession = async (
   }
   const updatedSession: SessionData = {
     id: "latest_session",
+    projectId: rawSession?.projectId ?? getActiveProjectId(),
     schemaVersion: CURRENT_SESSION_SCHEMA_VERSION,
     pages,
     currentPage: pageIndex,
@@ -134,7 +135,4 @@ export const appendPageToProjectSession = async (
     pageIndex,
     totalPages: pages.length,
   };
-  } finally {
-    db?.close?.();
-  }
 };

@@ -20,6 +20,18 @@ let memoryCache: Record<string, ImageLayer[]> | null = null;
 let memoryCacheKey: string | null = null;
 let debounceTimeout: ReturnType<typeof setTimeout> | null = null;
 let cachedDb: IDBDatabase | null = null;
+let cachedIndexedDbFactory: IDBFactory | null = null;
+let storageListenerAttached = false;
+
+function ensureCrossTabStorageListener(): void {
+  if (storageListenerAttached || typeof window === "undefined") return;
+  storageListenerAttached = true;
+  window.addEventListener("storage", (event) => {
+    if (!event.key || event.key === IMAGE_LAYERS_KEY || event.key.startsWith(`${IMAGE_LAYERS_KEY}:`)) {
+      memoryCache = null;
+    }
+  });
+}
 
 function revokeBlobUrl(url?: string): void {
   if (url && url.startsWith("blob:") && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
@@ -43,7 +55,14 @@ export function normalizePageKey(key: string): string {
 }
 
 function openDB(): Promise<IDBDatabase> {
-  if (cachedDb) return Promise.resolve(cachedDb);
+  const currentFactory = typeof window !== "undefined" ? window.indexedDB : null;
+  if (cachedDb && currentFactory && cachedIndexedDbFactory === currentFactory) {
+    return Promise.resolve(cachedDb);
+  }
+  if (cachedDb && cachedIndexedDbFactory !== currentFactory) {
+    cachedDb = null;
+    cachedIndexedDbFactory = null;
+  }
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined" || !window.indexedDB) {
       reject(new Error("IndexedDB unavailable"));
@@ -58,12 +77,15 @@ function openDB(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => {
       cachedDb = req.result;
+      cachedIndexedDbFactory = currentFactory;
       cachedDb.onclose = () => {
         cachedDb = null;
+        cachedIndexedDbFactory = null;
       };
       cachedDb.onversionchange = () => {
         cachedDb?.close();
         cachedDb = null;
+        cachedIndexedDbFactory = null;
       };
       resolve(cachedDb);
     };
@@ -138,6 +160,7 @@ export async function loadImageLayersFromIndexedDB(
 }
 
 export function readAllImageLayers(projectId?: string): Record<string, ImageLayer[]> {
+  ensureCrossTabStorageListener();
   const storageKey = getImageLayersStorageKey(projectId);
   if (memoryCache && memoryCacheKey === storageKey) return memoryCache;
   if (memoryCacheKey !== storageKey) {
