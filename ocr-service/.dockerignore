@@ -7,7 +7,8 @@ __pycache__
 **/__pycache__
 
 # Model weights are downloaded/verified at runtime via models/manifest.json
-models
+models/*
+!models/manifest.json
 
 # Local debug/test artifacts
 test_*.png

@@ -15,10 +15,11 @@ out
 coverage
 *.tsbuildinfo
 
-# Docs / scratch / tests not needed at runtime
+# Docs / scratch / tests / local user backups not needed at runtime
 docs
 scratch
 tests
+saved_projects
 *.md
 !README.md
 

@@ -599,4 +599,13 @@ describe("personal cloud deploy mode (Vercel + Modal)", () => {
     });
     expect(getPinnedDispatcher("manga-gpu.trycloudflare.com", ["104.21.10.20"])).toBeDefined();
   });
+
+  it("exempts /robots.txt from cloud auth proxy matcher while protecting / and /api/*", () => {
+    const matcherPattern = proxyConfig.matcher[0];
+    const re = new RegExp(`^${matcherPattern}$`);
+    expect(re.test("/robots.txt")).toBe(false);
+    expect(re.test("/manifest.webmanifest")).toBe(false);
+    expect(re.test("/")).toBe(true);
+    expect(re.test("/api/translate")).toBe(true);
+  });
 });

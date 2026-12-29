@@ -163,6 +163,17 @@ def _load_lama_cleaner(model_store: ModelStore):
     return _try_onnx() or _try_torch()
 
 
+def _resolve_manifest_path(service_root: Path) -> Path:
+    """Resolve models manifest, falling back to image-level copy when /app/models is an empty volume."""
+    primary = service_root / "models" / "manifest.json"
+    if primary.is_file():
+        return primary
+    fallback = service_root / "models_manifest.json"
+    if fallback.is_file():
+        return fallback
+    return primary
+
+
 def _default_pipeline_factory(settings: Settings) -> Callable[[], Pipeline]:
     def build() -> Pipeline:
         service_root = Path(__file__).resolve().parents[1]
@@ -173,7 +184,7 @@ def _default_pipeline_factory(settings: Settings) -> Callable[[], Pipeline]:
         )
         model_store = ModelStore.from_manifest(
             model_dir,
-            service_root / "models" / "manifest.json",
+            _resolve_manifest_path(service_root),
         )
         detector = HybridTextDetector.from_model_store(model_store)
         lama_large = _load_lama_cleaner(model_store)

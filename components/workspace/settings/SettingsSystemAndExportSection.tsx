@@ -359,6 +359,15 @@ export function SettingsSystemAndExportSection({
         </select>
       </div>
 
+      <div className="rounded-xl border border-border/70 bg-background/45 p-3">
+        <span className="mb-1 block text-xs font-medium text-foreground">
+          ความเป็นส่วนตัวและการส่งข้อมูล (Privacy Notice)
+        </span>
+        <p className="text-[10px] leading-relaxed text-muted">
+          การคลีนภาพและการเก็บโปรเจกต์ทำงานแบบ Local-First บนเครื่องของคุณ เมื่อกดแปลภาษาหรือตรวจคำแปล ภาพหน้ามังงะจะถูกส่งไปยังผู้ให้บริการ AI ภายนอก (Google Gemini API หรือ Remote Cleaner ที่คุณตั้งค่า) ผ่านคีย์ของคุณเอง (BYOK)
+        </p>
+      </div>
+
       <SettingsShutdownCard
         onClose={onClose}
         onOpenLogs={onOpenLogs}

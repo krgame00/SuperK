@@ -18,6 +18,7 @@ vi.mock("@/lib/projectStore", () => ({
 vi.mock("@/lib/storage/projectBackupClient", () => ({
   pushRollingProjectBackup: vi.fn().mockResolvedValue(false),
   getLastAutoBackupSkipReason: vi.fn().mockReturnValue(null),
+  getLastAutoBackupKind: vi.fn().mockReturnValue(null),
 }));
 
 const mockRegion: CleaningRegion = {

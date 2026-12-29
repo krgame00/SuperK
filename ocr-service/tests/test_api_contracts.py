@@ -309,3 +309,18 @@ def test_storage_deterministic_tie_breaker_and_sqlite_user_version(tmp_path) -> 
     with sqlite3.connect(str(tmp_path / "jobs.db")) as conn:
         user_version = conn.execute("PRAGMA user_version;").fetchone()[0]
     assert user_version == 1
+
+
+def test_resolve_manifest_path_falls_back_when_models_volume_is_empty(tmp_path) -> None:
+    from app.api_helpers import _resolve_manifest_path
+
+    # Empty mounted /app/models dir + image-level fallback /app/models_manifest.json
+    (tmp_path / "models").mkdir()
+    fallback = tmp_path / "models_manifest.json"
+    fallback.write_text("{}", encoding="utf-8")
+    assert _resolve_manifest_path(tmp_path) == fallback
+
+    # When models/manifest.json exists, prefer it
+    primary = tmp_path / "models" / "manifest.json"
+    primary.write_text("{}", encoding="utf-8")
+    assert _resolve_manifest_path(tmp_path) == primary

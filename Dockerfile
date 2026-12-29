@@ -12,9 +12,9 @@ COPY scripts/ ./scripts/
 COPY public/ ./public/
 RUN npm ci
 
-# Copy source code and build
+# Copy source code, build, and pre-create persistent mount dir with node ownership
 COPY . .
-RUN npm run build && chown -R node:node /app
+RUN npm run build && mkdir -p /app/saved_projects && chown -R node:node /app
 
 USER node
 

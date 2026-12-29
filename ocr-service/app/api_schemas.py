@@ -15,6 +15,10 @@ class ModelStatusResponse(BaseModel):
     gpu_available: bool
     ort_providers: list[str]
     torch_cuda: bool
+    inpainting_backend: str = "aot"
+    big_lama_available: bool = False
+    ocr_gate_available: bool = False
+    artwork_classifier_available: bool = False
 
 
 class StorageLargestJob(BaseModel):

@@ -133,3 +133,42 @@ test.skipIf(process.platform !== "win32")("VBScript constructs a quoted hidden s
     fs.rmSync(probeDirectory, { recursive: true, force: true });
   }
 });
+
+test.skipIf(process.platform !== "win32")("SkipBuild preserves rolled-back standalone artifact even when source files are newer", () => {
+  const command = `
+    $ErrorActionPreference = 'Stop'
+    . '${supervisor.replaceAll("'", "''")}'
+    $script:events = @(); $script:healthCalls = 0
+    function Test-Path { param($LiteralPath, $Path) return $true }
+    function Get-Command { param($Name) [pscustomobject]@{ Source='C:\\Node\\node.exe' } }
+    function New-Item { param($Path, $ItemType, [switch]$Force) }
+    function Get-Item { param($LiteralPath, $Path) return [pscustomobject]@{ LastWriteTime = [datetime]'2020-01-01T00:00:00' } }
+    function Get-ChildItem { param($Path, [switch]$Recurse, [switch]$File, $ErrorAction)
+      return @([pscustomobject]@{ FullName='C:\\SuperK Test\\src\\app\\page.tsx'; LastWriteTime=[datetime]'2026-12-29T12:00:00' })
+    }
+    function Get-SuperKPortOwner { param($Port) return $null }
+    function Start-Process {
+      param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle, $RedirectStandardOutput, $RedirectStandardError, [switch]$PassThru, [switch]$Wait)
+      $script:events += [pscustomobject]@{ kind='process'; exe=$FilePath; args=$ArgumentList }
+      return [pscustomobject]@{ Id=456; HasExited=$false; ExitCode=0 }
+    }
+    function Test-SuperKHealth { param($Url) $script:healthCalls++; return $script:healthCalls -gt 2 }
+    function Start-Sleep { param($Milliseconds) }
+    function Open-SuperKBrowser { param($Url) }
+    Start-SuperKProduction -ProjectRoot 'C:\\SuperK Test' -SkipBuild
+    $script:events | ConvertTo-Json -Depth 5 -Compress
+  `;
+  const events = JSON.parse(
+    execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15000,
+    }).trim(),
+  ) as Array<{ kind: string; args: string | string[] }>;
+
+  expect(events.some((e) => String(e.args).includes("build"))).toBe(false);
+  expect(events.some((e) => String(e.args).includes("sync-standalone-assets"))).toBe(false);
+  expect(events).toHaveLength(2);
+  expect(String(events[0].args)).toContain("app.api:app");
+  expect(String(events[1].args)).toContain("standalone\\server.js");
+});

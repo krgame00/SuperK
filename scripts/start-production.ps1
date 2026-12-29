@@ -1,4 +1,7 @@
-param([string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot))
+param(
+    [string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
+    [switch]$SkipBuild
+)
 
 . (Join-Path $PSScriptRoot 'service-ownership.ps1')
 . (Join-Path $PSScriptRoot 'service-start.ps1')
@@ -17,7 +20,10 @@ function Open-SuperKBrowser {
 }
 
 function Start-SuperKProduction {
-    param([string]$ProjectRoot)
+    param(
+        [string]$ProjectRoot,
+        [switch]$SkipBuild
+    )
     $ErrorActionPreference = 'Stop'
     $rootPath = [IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\')
     $logDirectory = Join-Path $rootPath '.superk-runtime'
@@ -50,7 +56,12 @@ function Start-SuperKProduction {
         Initialize-SuperKRuntimeEnvironment
 
         $needsBuild = -not (Test-Path -LiteralPath $serverPath)
-        if (-not $needsBuild) {
+        if ($SkipBuild) {
+            if ($needsBuild) {
+                throw 'Cannot skip build: .next\standalone\server.js is missing.'
+            }
+            $needsBuild = $false
+        } elseif (-not $needsBuild) {
             $serverTime = (Get-Item -LiteralPath $serverPath).LastWriteTime
             $sourceDirs = @(
                 (Join-Path $rootPath 'src'),
@@ -87,22 +98,24 @@ function Start-SuperKProduction {
         }
 
         if (-not $webOwner) {
-            if ($needsBuild) {
-                $standaloneDir = Join-Path $rootPath '.next\standalone'
-                $prevStandaloneDir = Join-Path $rootPath '.next\standalone.prev'
-                if (Test-Path -LiteralPath (Join-Path $standaloneDir 'server.js')) {
-                    if (Test-Path -LiteralPath $prevStandaloneDir) {
-                        Remove-Item -LiteralPath $prevStandaloneDir -Recurse -Force -ErrorAction SilentlyContinue
+            if (-not $SkipBuild) {
+                if ($needsBuild) {
+                    $standaloneDir = Join-Path $rootPath '.next\standalone'
+                    $prevStandaloneDir = Join-Path $rootPath '.next\standalone.prev'
+                    if (Test-Path -LiteralPath (Join-Path $standaloneDir 'server.js')) {
+                        if (Test-Path -LiteralPath $prevStandaloneDir) {
+                            Remove-Item -LiteralPath $prevStandaloneDir -Recurse -Force -ErrorAction SilentlyContinue
+                        }
+                        Copy-Item -LiteralPath $standaloneDir -Destination $prevStandaloneDir -Recurse -Force -ErrorAction SilentlyContinue
                     }
-                    Copy-Item -LiteralPath $standaloneDir -Destination $prevStandaloneDir -Recurse -Force -ErrorAction SilentlyContinue
+                    $nextCli = Join-Path $rootPath 'node_modules\next\dist\bin\next'
+                    $build = Start-Process -FilePath $nodeExe -ArgumentList @("`"$nextCli`"", 'build') -WorkingDirectory $rootPath -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'build' -RunStamp $runStamp) -RedirectStandardError (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'build-error' -RunStamp $runStamp)
+                    if ($build.ExitCode -ne 0) { throw 'Production build failed. See build-error.log.' }
                 }
-                $nextCli = Join-Path $rootPath 'node_modules\next\dist\bin\next'
-                $build = Start-Process -FilePath $nodeExe -ArgumentList @("`"$nextCli`"", 'build') -WorkingDirectory $rootPath -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'build' -RunStamp $runStamp) -RedirectStandardError (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'build-error' -RunStamp $runStamp)
-                if ($build.ExitCode -ne 0) { throw 'Production build failed. See build-error.log.' }
+                $syncPath = Join-Path $rootPath 'scripts\sync-standalone-assets.mjs'
+                $sync = Start-Process -FilePath $nodeExe -ArgumentList "`"$syncPath`"" -WorkingDirectory $rootPath -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'assets' -RunStamp $runStamp) -RedirectStandardError (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'assets-error' -RunStamp $runStamp)
+                if ($sync.ExitCode -ne 0) { throw 'Standalone asset setup failed. See assets-error.log.' }
             }
-            $syncPath = Join-Path $rootPath 'scripts\sync-standalone-assets.mjs'
-            $sync = Start-Process -FilePath $nodeExe -ArgumentList "`"$syncPath`"" -WorkingDirectory $rootPath -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'assets' -RunStamp $runStamp) -RedirectStandardError (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'assets-error' -RunStamp $runStamp)
-            if ($sync.ExitCode -ne 0) { throw 'Standalone asset setup failed. See assets-error.log.' }
         }
 
         $ocrProcess = $null
@@ -137,7 +150,7 @@ function Start-SuperKProduction {
 
 if ($MyInvocation.InvocationName -ne '.') {
     try {
-        Start-SuperKProduction -ProjectRoot $ProjectRoot
+        Start-SuperKProduction -ProjectRoot $ProjectRoot -SkipBuild:$SkipBuild
     } catch {
         $message = "Could not start SuperK: $($_.Exception.Message)`nLogs: $(Join-Path $ProjectRoot '.superk-runtime')"
         $shell = New-Object -ComObject WScript.Shell

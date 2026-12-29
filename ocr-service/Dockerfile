@@ -12,9 +12,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.lock ./
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
-# Copy application code and ensure persistent mount directories exist
+# Copy application code, keep a mount-safe manifest copy, and run as non-root user
 COPY . .
-RUN mkdir -p /app/.cache /app/models
+RUN cp /app/models/manifest.json /app/models_manifest.json \
+    && mkdir -p /app/.cache /app/models \
+    && useradd --create-home --shell /usr/sbin/nologin appuser \
+    && chown -R appuser:appuser /app
+
+USER appuser
 
 EXPOSE 8765
 

@@ -171,7 +171,7 @@ export const loadProjectSession = async (
       sourceById.delete(id);
       const unrecoverableSource = page.sourceAssetId
         ? !sourceBlob
-        : typeof url === "string" && url.startsWith("blob:");
+        : typeof url === "string" && (url.startsWith("blob:") || url.startsWith("asset:"));
       processedPages.push({
         id,
         url,

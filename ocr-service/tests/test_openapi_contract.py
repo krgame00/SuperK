@@ -39,6 +39,10 @@ REQUIRED_SCHEMAS: dict[str, set[str]] = {
         "gpu_available",
         "ort_providers",
         "torch_cuda",
+        "inpainting_backend",
+        "big_lama_available",
+        "ocr_gate_available",
+        "artwork_classifier_available",
     },
     "StorageReportResponse": {
         "cache_dir",

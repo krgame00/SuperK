@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Re-Audit Follow-Up Remediation (`RE-F01`–`RE-F05` + CI Mock Fix) — 2026-12-29
+
+### Status: VERIFIED WORKING (`435 passed` pytest, `ruff` PASS, Vitest `4/4` targeted + `9/9` suites PASS, `typecheck`/`lint`/`madge 0 cycles`/`441 files < 600 lines` PASS)
+
+1) **Re-Audit Fixes (`RE-F01`–`RE-F05`):**
+   - **`RE-F04` (Docker Build Context, Manifest & Volume Permissions):** Excluded `saved_projects` in root `.dockerignore`, pre-created `/app/saved_projects` before `chown -R node:node /app` in `Dockerfile`, updated `ocr-service/.dockerignore` (`models/*` + `!models/manifest.json`), copied `/app/models/manifest.json` to `/app/models_manifest.json` in `ocr-service/Dockerfile`, and added `_resolve_manifest_path()` fallback in `ocr-service/app/api_helpers.py` (tested in `ocr-service/tests/test_api_contracts.py`).
+   - **`RE-F05` (Non-Root OCR Container & Runtime Parity Status):** Added non-root `appuser` in `ocr-service/Dockerfile` and additive capability fields (`inpainting_backend`, `big_lama_available`, `ocr_gate_available`, `artwork_classifier_available`) on `GET /v1/models/status` (`ocr-service/app/api.py`, `api_schemas.py`, `tests/test_api.py`, `tests/test_openapi_contract.py`).
+   - **`RE-F03` (True Fast Rollback Without Rebuild):** Added `[switch]$SkipBuild` in `scripts/start-production.ps1` (skipping both `next build` and `sync-standalone-assets.mjs`), wired `scripts/rollback-production.ps1` to pass `-SkipBuild`, and added regression test in `tests/scripts/productionLauncher.test.ts`.
+   - **`RE-F01` (`metadata-only` Unrecoverable Source Flag):** Updated `lib/storage/projectStoreRead.ts` so `asset:` URLs without a hydrated `sourceBlob` set `unrecoverableSource = true` (`hasUnrecoverableSources = true`), and added explicit assertions in `tests/storage/restoreDrill.test.ts`.
+   - **`RE-F02` (Cloud `/robots.txt` Exemption & Privacy Notice):** Added `robots\.txt$` to `src/proxy.ts` `config.matcher` (tested in `tests/server/cloudModeSecurity.test.ts`) and added an inline Privacy Notice card in `components/workspace/settings/SettingsSystemAndExportSection.tsx`.
+   - **CI `nonBlockingReviewUx.test.tsx` Mock Fix:** Added `getLastAutoBackupKind: vi.fn().mockReturnValue(null)` to the `@/lib/storage/projectBackupClient` mock in `tests/workspace/nonBlockingReviewUx.test.tsx` (resolving the sole failure in CI Run `52546369549`).
+
+2) **Verification Evidence:**
+   - `ocr-service`: `pytest tests -q -m "not model" -p no:cacheprovider` -> **`435 passed, 3 deselected`**; `ruff check --no-cache app scripts tests modal_app.py` -> **`All checks passed!`**.
+   - Frontend: `vitest run` (`nonBlockingReviewUx`, `restoreDrill`, `cloudModeSecurity`, `productionLauncher` + `projectMemoryGuard`, `projectBackupStore`, `productionWatchdog`, `workspaceAccessibility`, `securityHardening`, `SettingsModalExport`) -> **PASS**; `tsc --noEmit --incremental false` (`0`), `npm run lint` (`0`), `node scripts/check-file-size.mjs` (`441 files < 600 lines`), `npx madge --circular` (`387 files`, `0` cycles).
+
 ## Production Readiness Remediation (`PR-F01`–`PR-F08`, Restore Drills & Delta Security Review) — 2026-12-29
 
 ### Status: VERIFIED WORKING (`434 passed` pytest, `ruff` PASS, `10/10` cargo test, `8/8` Vitest / `52 passed`, `typecheck`/`lint`/`madge 0 cycles`/`441 files < 600 lines` PASS)

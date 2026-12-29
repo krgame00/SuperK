@@ -140,6 +140,8 @@ describe("Restore Drill & Large-Chapter Backup Continuity (PR-F02 / PR-C19)", ()
     expect(snapshot).not.toBeNull();
     const restored = await importPortableProjectBundle(snapshot!.rawJson);
     expect(restored).not.toBeNull();
+    expect(restored!.hasUnrecoverableSources).toBe(true);
+    expect(restored!.pages[0].unrecoverableSource).toBe(true);
     expect(restored!.pages[0].name).toBe("vol01_p01.png");
     expect(restored!.pages[0].duplicatePolicy).toBe("independent");
     const restoredUrl = restored!.pages[0].url;

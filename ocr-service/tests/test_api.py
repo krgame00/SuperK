@@ -671,6 +671,10 @@ def test_model_status_and_unload_endpoints(client: TestClient) -> None:
     assert isinstance(status_body["torch_cuda"], bool)
     assert isinstance(status_body["ort_providers"], list)
     assert len(status_body["ort_providers"]) >= 1
+    assert status_body["inpainting_backend"] in {"aot", "lama-large"}
+    assert isinstance(status_body["big_lama_available"], bool)
+    assert isinstance(status_body["ocr_gate_available"], bool)
+    assert isinstance(status_body["artwork_classifier_available"], bool)
 
     # 2. Unload when already idle
     unload_resp = client.post("/v1/models/unload")

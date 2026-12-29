@@ -169,15 +169,33 @@ def create_app(
 
     @app.get("/v1/models/status", response_model=ModelStatusResponse)
     def model_status() -> dict[str, object]:
-        """Return model loading, idle timeout, and GPU runtime capability status."""
+        """Return model loading, idle timeout, and GPU/cleaner runtime capability status."""
         ort_providers = preferred_providers()
         torch_cuda = _is_torch_cuda_available()
+        service_root = Path(__file__).resolve().parents[1]
+        model_dir = (
+            runtime_settings.model_dir
+            if runtime_settings.model_dir.is_absolute()
+            else (service_root / runtime_settings.model_dir)
+        )
+        has_lama_onnx = (model_dir / "anime-manga-big-lama.onnx").is_file()
+        has_lama_pt = (
+            (model_dir / "anime-manga-big-lama.pt").is_file()
+            and importlib.util.find_spec("torch") is not None
+        )
+        big_lama_available = bool(has_lama_onnx or has_lama_pt)
+        ocr_gate_available = importlib.util.find_spec("paddleocr") is not None
+        artwork_classifier_available = (model_dir / "text_vs_artwork.onnx").is_file()
         return {
             "loaded": store.is_model_loaded(),
             "idle_timeout_seconds": store.model_idle_timeout_seconds,
             "gpu_available": bool(is_gpu_available() or torch_cuda),
             "ort_providers": ort_providers,
             "torch_cuda": torch_cuda,
+            "inpainting_backend": "lama-large" if big_lama_available else "aot",
+            "big_lama_available": big_lama_available,
+            "ocr_gate_available": ocr_gate_available,
+            "artwork_classifier_available": artwork_classifier_available,
         }
 
     @app.get("/v1/system/storage", response_model=StorageReportResponse)
