@@ -11,6 +11,7 @@ from app.artwork_silhouette import is_non_text_artwork_region
 from app.detector_hybrid_stages import (
     _apply_corroborated_skin_tattoos,
     _apply_paddle_evidence,
+    _precompute_paddle_page_det,
     _recover_uncovered_blocks,
     _stamp_ctd_block_evidence,
 )
@@ -336,6 +337,16 @@ class HybridTextDetector:
         if recovered_blocks:
             merged_blocks = _merge_adjacent_blocks(merged_blocks + recovered_blocks, max_gap=30)
 
+        # Precompute page-level Paddle det once so TextVerificationGate can reuse it
+        # without duplicating full-page DBNet work in `_apply_paddle_evidence`.
+        precomputed_det_res: object | None = None
+        page_det_boxes: list[PixelRect] = []
+        if self.paddle_engine is not None and self.verification_gate is not None:
+            precomputed_det_res, page_det_boxes = _precompute_paddle_page_det(
+                self.paddle_engine,
+                image_rgb,
+            )
+
         # Filter blocks with almost zero text seed, solid dark artwork silhouettes,
         # or at-risk candidates that fail OCR text verification.
         filtered_blocks: list[DetectedBlock] = []
@@ -358,6 +369,7 @@ class HybridTextDetector:
                     ctd_res.mask_probability,
                     b,
                     from_ctd_yolo=from_ctd_yolo,
+                    page_det_boxes=page_det_boxes,
                 ):
                     continue
             filtered_blocks.append(b)
@@ -386,6 +398,7 @@ class HybridTextDetector:
                 combined_prob,
                 evidence_regions,
                 combined_blocks,
+                precomputed_det_res=precomputed_det_res,
             )
 
         combined_prob = _apply_corroborated_skin_tattoos(image_rgb, combined_prob, combined_blocks)

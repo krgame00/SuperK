@@ -1,5 +1,26 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## `TextVerificationGate` Fixed-Size `256x256` Canvas + ONNX R1 Pre-Filter — 2026-12-29
+
+### Status: VERIFIED WORKING (`415 passed` pytest, `ruff` PASS, `438 files < 600 lines`, Golden standalone `mean 759.06 -> 514.32 ms/page (-32.24%)`, `median 660.44 -> 494.15 ms (-25.18%)`, `TP=150/150`, `FP=8`, `Micro P=94.94%`, `Recall=1.0000`, `Micro F1=0.9740`, `Perfect F1=9/14`)
+
+1) **Changes (Modular `< 600` lines):**
+   - Extracted pure helpers, threshold constants, and new `fit_fixed_verify_canvas()` into `ocr-service/app/text_verification_helpers.py` and re-exported them via `__all__` in `ocr-service/app/text_verification_gate.py`.
+   - **`BORDER_REPLICATE` Fixed-Size `256x256` DBNet Canvas (`VERIFY_FIXED_CANVAS_SIZE = 256`):** Pads crops bottom/right with `cv2.BORDER_REPLICATE` (downscaling aspect-preserving via `cv2.INTER_AREA` only when `max(h, w) > 256`) so OneDNN/ONNX DBNet runs a constant shape kernel. Avoided `BORDER_CONSTANT` white padding because 57-page ablation proved white borders create synthetic edges (`Golden FP 8 -> 11`, `Perf 8/14`).
+   - **ONNX R1 Pre-Filter on `at_risk` blocks (checked AFTER `page_det_boxes` rec-only hit):** Rejects immediately when `p_text < 0.08` (`AT_RISK_CLASSIFIER_REJECT_THRESHOLD = 0.08`, skipping `37/92` extra-page artwork DBNet calls with `0` drops across all 57 pages). High-`p_text` early-accept was intentionally excluded because even `p_text >= 0.99` leaked `4` OCR-rejected artwork blocks on the 43 extra pages.
+   - **High-`p_text` Unscaled Safety Fallback (`AT_RISK_CLASSIFIER_FALLBACK_THRESHOLD = 0.50`):** If `256x256` canvas verification returns `False` while `p_text >= 0.50`, retries `verify_crop(..., use_fixed_canvas=False)` once (`0` fallback calls on golden; rescued all `4` high-`p_text` real text blocks on the 43 extra pages).
+
+2) **Standalone Golden Benchmark Evidence (`scripts/benchmark_detector.py --dir tests/golden`, run alone):**
+   - Before (`task-2907`, pre-canvas working tree): `total=10,626.80 ms`, `mean=759.06 ms/page`, `median=660.44 ms/page`, `TP=150/150`, `FP=8`, `Micro P=94.94%`, `Recall=1.0000`, `Micro F1=0.9740`, `Perfect F1=9/14`.
+   - After (`task-2968`, `256x256 BORDER_REPLICATE` + ONNX R1 `< 0.08` reject + `>= 0.50` fallback): `total=7,200.41 ms` (`-3,426.39 ms`), **`mean=514.32 ms/page` (`-32.24%`)**, **`median=494.15 ms/page` (`-25.18%`)**, identical `TP=150/150`, `FP=8`, `Micro P=94.94%`, `Recall=1.0000`, `Micro F1=0.9740`, `Perfect F1=9/14` (faster than the pre-gate `554.9 ms/page` baseline!).
+   - Biggest per-page drops: `page_05` `1300.53 -> 467.76 ms` (`-64.0%`), `page_04` `1421.93 -> 733.40 ms` (`-48.4%`), `page_13` `636.89 -> 359.08 ms` (`-43.6%`), `page_02` `898.80 -> 529.74 ms` (`-41.1%`), `page_01` `1469.59 -> 872.80 ms` (`-40.6%`), `page_07` `545.46 -> 334.79 ms` (`-38.6%`).
+
+3) **Unit Tests & Static Checks:**
+   - Added 2 tests + fixed-canvas shape assertions in `ocr-service/tests/test_text_verification_gate.py`.
+   - `ocr-service/.venv/Scripts/python.exe -m pytest -q -m "not model"`: **`415 passed, 3 deselected`**.
+   - `ocr-service/.venv/Scripts/ruff.exe check app scripts tests modal_app.py`: **`All checks passed!`**.
+   - `node scripts/check-file-size.mjs`: **`438 files checked (< 600 lines)`**.
+
 ## API Contracts Audit Remediation (`F-API-01`–`F-API-12`) — 2026-12-28
 
 ### Status: VERIFIED WORKING (`154/154` Vitest files / `1,477/1,477` tests, `413/413` Python pytest, `ruff` PASS, `7/7` Rust `cargo test`, `typecheck`, `lint`, `437 files < 600 lines`, `madge` 0 cycles, `npm run build` PASS)

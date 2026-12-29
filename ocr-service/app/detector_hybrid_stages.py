@@ -295,6 +295,38 @@ def _stamp_uncovered_paddle_box(
     )
 
 
+def _precompute_paddle_page_det(
+    paddle_engine: object | None,
+    image_rgb: RgbImage,
+) -> tuple[object | None, list[PixelRect]]:
+    """Run PaddleOCR page-level detection once when split det/rec is supported."""
+    if paddle_engine is None:
+        return None, []
+    if not (hasattr(paddle_engine, "text_detector") and hasattr(paddle_engine, "text_recognizer")):
+        return None, []
+    try:
+        det_res = paddle_engine.ocr(image_rgb, det=True, rec=False, cls=False)  # type: ignore[attr-defined]
+    except Exception:
+        LOGGER.debug("PaddleOCR page-level pre-detection failed", exc_info=True)
+        return None, []
+    rects: list[PixelRect] = []
+    if det_res and isinstance(det_res, list) and det_res[0]:
+        h, w = image_rgb.shape[:2]
+        for box in det_res[0]:
+            try:
+                pts = np.array(box, dtype=np.int32)
+                bx, by, bw, bh = cv2.boundingRect(pts)
+            except Exception:
+                continue
+            x1 = max(0, bx)
+            y1 = max(0, by)
+            x2 = min(w, bx + bw)
+            y2 = min(h, by + bh)
+            if x2 > x1 and y2 > y1:
+                rects.append(PixelRect(x=x1, y=y1, width=x2 - x1, height=y2 - y1))
+    return det_res, rects
+
+
 def _apply_paddle_evidence(
     paddle_engine: object,
     image_rgb: RgbImage,
@@ -302,6 +334,8 @@ def _apply_paddle_evidence(
     combined_prob: FloatMask,
     evidence_regions: list[TextEvidenceRegion],
     combined_blocks: list[DetectedBlock],
+    *,
+    precomputed_det_res: object | None = None,
 ) -> None:
     """Apply conservative PaddleOCR multi-angle text line corroboration and stamping."""
     h, w = image_rgb.shape[:2]
@@ -310,7 +344,11 @@ def _apply_paddle_evidence(
             paddle_engine, "text_recognizer"
         )
         if use_split_det_rec:
-            det_res = paddle_engine.ocr(image_rgb, det=True, rec=False, cls=False)  # type: ignore[attr-defined]
+            det_res = (
+                precomputed_det_res
+                if precomputed_det_res is not None
+                else paddle_engine.ocr(image_rgb, det=True, rec=False, cls=False)  # type: ignore[attr-defined]
+            )
             if not (det_res and det_res[0]):
                 return
             for box in det_res[0]:

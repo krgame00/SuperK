@@ -180,3 +180,223 @@ def test_hybrid_detector_drops_paddle_chin_hallucination_and_gate_rejected_seg_f
     assert len(res.blocks) == 1
     assert res.blocks[0].rect.y >= 110
     assert res.blocks[0].confidence == 0.94
+
+
+class _SplitStubOCR:
+    def __init__(
+        self,
+        *,
+        det_polys: list[list[list[float]]] | None = None,
+        rec_result: tuple[str, float] = ("", 0.0),
+    ) -> None:
+        self.text_detector = object()
+        self.text_recognizer = object()
+        self._det_polys = det_polys if det_polys is not None else []
+        self._rec_result = rec_result
+        self.det_calls = 0
+        self.rec_calls = 0
+        self.det_shapes: list[tuple[int, int]] = []
+
+    def ocr(self, img: np.ndarray, det: bool = True, rec: bool = True, cls: bool = False):
+        assert cls is False
+        if det and not rec:
+            self.det_calls += 1
+            self.det_shapes.append((int(img.shape[0]), int(img.shape[1])))
+            return [self._det_polys]
+        if rec and not det:
+            self.rec_calls += 1
+            return [[self._rec_result]]
+        raise AssertionError(f"Expected split det/rec call, got det={det}, rec={rec}")
+
+
+def test_verify_crop_reuses_page_det_boxes_with_rec_only_skipping_dbnet() -> None:
+    image = np.full((200, 200, 3), 245, dtype=np.uint8)
+    rect = PixelRect(x=40, y=40, width=80, height=50)
+
+    jp_engine = _SplitStubOCR(rec_result=("", 0.0))
+    en_engine = _SplitStubOCR(rec_result=("bad!", 0.98))
+    gate = TextVerificationGate(primary_engine=jp_engine, secondary_engine=en_engine)
+
+    # Overlapping page_det_box (>= 35% of pb area inside rect) -> rec-only hit, 0 DBNet calls
+    page_boxes = [
+        PixelRect(x=150, y=150, width=30, height=20),  # far away, ignored
+        PixelRect(x=50, y=50, width=40, height=20),  # inside rect
+    ]
+    ok, text, conf = gate.verify_crop(image, rect, page_det_boxes=page_boxes)
+    assert ok is True
+    assert text == "bad!"
+    assert conf == 0.98
+    assert en_engine.rec_calls == 1
+    assert en_engine.det_calls == 0
+    assert jp_engine.det_calls == 0
+
+
+def test_verify_crop_uses_fast_split_detrec_single_det_with_jp_rec_and_width_rot_cap() -> None:
+    image = np.full((300, 300, 3), 245, dtype=np.uint8)
+
+    # 1. Narrow tall box (width=30 <= 72, aspect > 1.25): runs secondary det once per variant
+    #    and uses primary (jp) rec-only to rescue Japanese text without calling primary det.
+    jp_rec_only = _SplitStubOCR(rec_result=("りません", 0.97))
+    en_det_hit = _SplitStubOCR(
+        det_polys=[[[10.0, 10.0], [50.0, 10.0], [50.0, 30.0], [10.0, 30.0]]],
+        rec_result=("", 0.0),
+    )
+    gate = TextVerificationGate(primary_engine=jp_rec_only, secondary_engine=en_det_hit)
+    ok, text, conf = gate.verify_crop(image, PixelRect(x=40, y=40, width=30, height=80))
+    assert ok is True
+    assert text == "りません"
+    assert conf == 0.97
+    assert en_det_hit.det_calls == 1
+    assert en_det_hit.det_shapes == [(256, 256)]
+    assert jp_rec_only.det_calls == 0
+    assert jp_rec_only.rec_calls == 1
+
+    # 2. Width rotation cap: narrow tall box (w=30 <= 72) tries 2 variants (upright + rot90ccw);
+    #    wide tall box (w=90 > 72) tries only 1 variant (upright only) to avoid wasted DBNet.
+    en_empty_narrow = _SplitStubOCR(det_polys=[])
+    gate_narrow = TextVerificationGate(primary_engine=_SplitStubOCR(), secondary_engine=en_empty_narrow)
+    assert gate_narrow.verify_crop(image, PixelRect(x=20, y=20, width=30, height=90))[0] is False
+    assert en_empty_narrow.det_calls == 2
+    assert en_empty_narrow.det_shapes == [(256, 256), (256, 256)]
+
+    en_empty_wide = _SplitStubOCR(det_polys=[])
+    gate_wide = TextVerificationGate(primary_engine=_SplitStubOCR(), secondary_engine=en_empty_wide)
+    assert gate_wide.verify_crop(image, PixelRect(x=20, y=20, width=90, height=160))[0] is False
+    assert en_empty_wide.det_calls == 1
+    assert en_empty_wide.det_shapes == [(256, 256)]
+
+
+class _StubClassifier:
+    def __init__(self, prob: float) -> None:
+        self.prob = prob
+        self.is_loaded = True
+        self.calls = 0
+
+    def predict_proba(self, _image_rgb: np.ndarray, _rect: PixelRect) -> float:
+        self.calls += 1
+        return self.prob
+
+    def unload(self) -> None:
+        self.is_loaded = False
+
+
+def test_at_risk_onnx_prefilter_rejects_low_prob_without_dbnet_and_keeps_page_det_hit() -> None:
+    image = np.full((220, 220, 3), 245, dtype=np.uint8)
+    prob_map = np.full((220, 220), 0.50, dtype=np.float32)  # seed_max < 0.80 -> at_risk
+    block = DetectedBlock(rect=PixelRect(x=40, y=40, width=80, height=50), confidence=0.40)
+
+    # 1. No page_det_boxes + p_text=0.05 < 0.08 -> rejected immediately with 0 DBNet / rec calls
+    en_no_hit = _SplitStubOCR(det_polys=[], rec_result=("", 0.0))
+    clf = _StubClassifier(0.05)
+    gate = TextVerificationGate(
+        primary_engine=_SplitStubOCR(),
+        secondary_engine=en_no_hit,
+        artwork_classifier=clf,  # type: ignore[arg-type]
+    )
+    assert gate.should_keep_block(image, prob_map, block, from_ctd_yolo=False, page_det_boxes=None) is False
+    assert clf.calls == 1
+    assert en_no_hit.det_calls == 0
+    assert en_no_hit.rec_calls == 0
+
+    # 2. Matching page_det_boxes -> rescued via rec-only BEFORE ONNX reject threshold runs
+    en_hit = _SplitStubOCR(rec_result=("HELLO", 0.96))
+    clf_hit = _StubClassifier(0.05)
+    gate_hit = TextVerificationGate(
+        primary_engine=_SplitStubOCR(),
+        secondary_engine=en_hit,
+        artwork_classifier=clf_hit,  # type: ignore[arg-type]
+    )
+    page_boxes = [PixelRect(x=50, y=50, width=40, height=20)]
+    assert gate_hit.should_keep_block(
+        image,
+        prob_map,
+        block,
+        from_ctd_yolo=False,
+        page_det_boxes=page_boxes,
+    ) is True
+    assert en_hit.rec_calls == 1
+    assert en_hit.det_calls == 0
+    assert clf_hit.calls == 0
+
+
+def test_at_risk_high_prob_fallback_retries_unscaled_when_fixed_canvas_misses() -> None:
+    class _UnscaledOnlyOCR(_SplitStubOCR):
+        def ocr(self, img: np.ndarray, det: bool = True, rec: bool = True, cls: bool = False):
+            assert cls is False
+            if det and not rec:
+                shape = (int(img.shape[0]), int(img.shape[1]))
+                self.det_calls += 1
+                self.det_shapes.append(shape)
+                if shape == (256, 256):
+                    return [[]]
+                return [[[[10.0, 10.0], [50.0, 10.0], [50.0, 30.0], [10.0, 30.0]]]]
+            if rec and not det:
+                self.rec_calls += 1
+                return [[("TEXT", 0.95)]]
+            raise AssertionError("Unexpected combined det+rec call")
+
+    image = np.full((300, 300, 3), 245, dtype=np.uint8)
+    prob_map = np.full((300, 300), 0.50, dtype=np.float32)  # seed_max < 0.80 -> at_risk
+    block = DetectedBlock(rect=PixelRect(x=40, y=40, width=100, height=60), confidence=0.40)
+
+    # High p_text=0.85 >= 0.50 -> tries (256, 256), misses, retries unscaled shape and rescues
+    ocr_high = _UnscaledOnlyOCR()
+    gate_high = TextVerificationGate(
+        primary_engine=_SplitStubOCR(),
+        secondary_engine=ocr_high,
+        artwork_classifier=_StubClassifier(0.85),  # type: ignore[arg-type]
+    )
+    assert gate_high.should_keep_block(image, prob_map, block, from_ctd_yolo=False) is True
+    assert len(ocr_high.det_shapes) == 2
+    assert ocr_high.det_shapes[0] == (256, 256)
+    assert ocr_high.det_shapes[1] != (256, 256)
+
+    # Mid p_text=0.25 (0.08 <= p < 0.50) -> tries ONLY (256, 256), no unscaled fallback
+    ocr_mid = _UnscaledOnlyOCR()
+    gate_mid = TextVerificationGate(
+        primary_engine=_SplitStubOCR(),
+        secondary_engine=ocr_mid,
+        artwork_classifier=_StubClassifier(0.25),  # type: ignore[arg-type]
+    )
+    assert gate_mid.should_keep_block(image, prob_map, block, from_ctd_yolo=False) is False
+    assert ocr_mid.det_shapes == [(256, 256)]
+
+
+def test_hybrid_detector_precomputes_paddle_page_det_once_across_gate_and_evidence() -> None:
+    class _SegOnlyCTD:
+        def detect(self, img: np.ndarray) -> DetectionResult:
+            h, w = img.shape[:2]
+            prob = np.zeros((h, w), dtype=np.float32)
+            # Low-peak seg_recovery candidate (smax=0.60 < 0.80 -> at-risk)
+            prob[30:80, 30:90] = 0.60
+            return DetectionResult(
+                mask_probability=prob,
+                blocks=[],
+                scale=LetterboxTransform(w, h, 1024, 1.0, 0, 0),
+            )
+
+    image = np.full((220, 220, 3), 245, dtype=np.uint8)
+    for y in range(32, 78, 3):
+        for x in range(32, 88, 3):
+            image[y : y + 2, x : x + 2] = 20
+
+    # Page-level det returns a box overlapping the seg_recovery candidate
+    en_paddle = _SplitStubOCR(
+        det_polys=[[[35.0, 40.0], [85.0, 40.0], [85.0, 70.0], [35.0, 70.0]]],
+        rec_result=("HELLO", 0.96),
+    )
+    jp_engine = _SplitStubOCR(rec_result=("", 0.0))
+    gate = TextVerificationGate(primary_engine=jp_engine, secondary_engine=en_paddle)
+
+    hybrid = HybridTextDetector(
+        ctd_detector=_SegOnlyCTD(),  # type: ignore[arg-type]
+        paddle_engine=en_paddle,
+        verification_gate=gate,
+    )
+    res = hybrid.detect(image)
+
+    # Full-page DBNet was called ONCE (precomputed and reused by _apply_paddle_evidence),
+    # and the at-risk seg_recovery candidate was rescued via rec-only without crop DBNet.
+    assert en_paddle.det_calls == 1
+    assert en_paddle.rec_calls == 1
+    assert len(res.blocks) == 1
