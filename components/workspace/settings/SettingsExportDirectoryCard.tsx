@@ -170,7 +170,13 @@ export function SettingsExportDirectoryCard({
                 <button
                   type="button"
                   onClick={async () => {
-                    await openRememberedDesktopDirectory();
+                    try {
+                      await openRememberedDesktopDirectory();
+                    } catch (err: unknown) {
+                      const message = err instanceof Error ? err.message : "เกิดข้อผิดพลาด";
+                      const toast = (await import("react-hot-toast")).default;
+                      toast.error(`ไม่สามารถเปิดโฟลเดอร์ได้: ${message}`);
+                    }
                   }}
                   className="rounded bg-surface-hover hover:bg-surface-active px-2.5 py-1 text-[11px] font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
                   title="เปิดโฟลเดอร์นี้ใน File Explorer"

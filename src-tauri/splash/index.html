@@ -63,15 +63,17 @@
         if (!invoke) return;
         try {
           const info = await invoke("desktop_status");
-          if (info.last_error) {
+          const lastError = info.lastError ?? info.last_error;
+          const webReady = info.webReady ?? info.web_ready;
+          if (lastError) {
             document.getElementById("spinner").style.display = "none";
             document.getElementById("status").textContent = "ไม่สามารถเปิดเซิร์ฟเวอร์ SuperK ได้";
             const box = document.getElementById("errorBox");
-            box.textContent = info.last_error;
+            box.textContent = lastError;
             box.style.display = "block";
             return;
           }
-          if (info.web_ready) {
+          if (webReady) {
             document.getElementById("status").textContent = "พร้อมใช้งานแล้ว กำลังเข้าสู่ SuperK...";
             return;
           }

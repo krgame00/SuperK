@@ -1,0 +1,14 @@
+[[permission]]
+identifier = "allow-superk-desktop-commands"
+description = "Allows the SuperK main window to invoke SuperK Desktop IPC commands."
+commands.allow = [
+  "desktop_ping",
+  "desktop_status",
+  "desktop_restart_ocr",
+  "pick_export_directory",
+  "open_folder_in_explorer",
+  "save_export_file",
+  "secret_get_api_key",
+  "secret_set_api_key",
+  "secret_delete_api_key",
+]

@@ -139,3 +139,69 @@ pub fn run() {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL_COMMANDS: &[&str] = &[
+        "desktop_ping",
+        "desktop_status",
+        "desktop_restart_ocr",
+        "pick_export_directory",
+        "open_folder_in_explorer",
+        "save_export_file",
+        "secret_get_api_key",
+        "secret_set_api_key",
+        "secret_delete_api_key",
+    ];
+
+    #[test]
+    fn allows_desktop_commands_for_local_and_loopback_origins_only() {
+        let mut ctx: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let authority = ctx.runtime_authority_mut();
+
+        let allowed_origins = [
+            tauri::ipc::Origin::Local,
+            tauri::ipc::Origin::Remote {
+                url: Url::parse("http://127.0.0.1:3000/").unwrap(),
+            },
+            tauri::ipc::Origin::Remote {
+                url: Url::parse("http://127.0.0.1:3005/workspace?page=1").unwrap(),
+            },
+            tauri::ipc::Origin::Remote {
+                url: Url::parse("http://localhost:3000/").unwrap(),
+            },
+        ];
+
+        for origin in &allowed_origins {
+            for cmd in ALL_COMMANDS {
+                assert!(
+                    authority.resolve_access(cmd, "main", "main", origin).is_some(),
+                    "expected command {cmd} to be allowed for origin {origin}"
+                );
+            }
+        }
+
+        let denied_origins = [
+            tauri::ipc::Origin::Remote {
+                url: Url::parse("https://evil.example.com/").unwrap(),
+            },
+            tauri::ipc::Origin::Remote {
+                url: Url::parse("http://127.0.0.1.evil.com:3000/").unwrap(),
+            },
+            tauri::ipc::Origin::Remote {
+                url: Url::parse("https://127.0.0.1:3000/").unwrap(),
+            },
+        ];
+
+        for origin in &denied_origins {
+            for cmd in ALL_COMMANDS {
+                assert!(
+                    authority.resolve_access(cmd, "main", "main", origin).is_none(),
+                    "expected command {cmd} to be denied for origin {origin}"
+                );
+            }
+        }
+    }
+}

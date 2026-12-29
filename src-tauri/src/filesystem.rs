@@ -177,35 +177,68 @@ fn resolve_unique_filename(dir: &Path, desired: &str) -> String {
     }
 }
 
+fn normalize_display_path_str(raw: &str) -> String {
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return rest.to_string();
+        }
+    }
+    raw.to_string()
+}
+
+fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        PathBuf::from(normalize_display_path_str(&path.to_string_lossy()))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        path.to_path_buf()
+    }
+}
+
 #[tauri::command]
 pub async fn pick_export_directory(
     app: AppHandle,
+    window: tauri::Window,
     allowlist: State<'_, ExportDirAllowlist>,
 ) -> Result<Option<String>, String> {
-    let picked_path: Option<PathBuf> = tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
-        let picked = app
-            .dialog()
-            .file()
-            .set_title("เลือกโฟลเดอร์สำหรับบันทึกไฟล์ Export")
-            .blocking_pick_folder();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut builder = app
+        .dialog()
+        .file()
+        .set_title("เลือกโฟลเดอร์สำหรับบันทึกไฟล์ Export");
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        builder = builder.set_parent(&window);
+    }
+    builder.pick_folder(move |picked| {
+        let _ = tx.send(picked);
+    });
 
-        match picked {
-            Some(file_path) => {
-                let path = file_path
-                    .into_path()
-                    .map_err(|err| format!("Failed to resolve folder path: {err}"))?;
-                Ok(Some(path))
-            }
-            None => Ok(None),
-        }
-    })
-    .await
-    .map_err(|err| format!("Folder picker task failed: {err}"))??;
+    let picked = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|err| format!("Folder picker task failed: {err}"))?
+        .map_err(|_| "Folder picker closed unexpectedly".to_string())?;
+
+    let picked_path = match picked {
+        Some(file_path) => Some(
+            file_path
+                .into_path()
+                .map_err(|err| format!("Failed to resolve folder path: {err}"))?,
+        ),
+        None => None,
+    };
 
     match picked_path {
         Some(path) => {
             let approved = allowlist.approve(&path)?;
-            Ok(Some(approved.to_string_lossy().into_owned()))
+            let display = strip_windows_verbatim_prefix(&approved);
+            Ok(Some(display.to_string_lossy().into_owned()))
         }
         None => Ok(None),
     }
@@ -222,11 +255,12 @@ pub fn open_folder_in_explorer(
     }
 
     let dir = allowlist.verify_approved(&PathBuf::from(trimmed))?;
+    let open_dir = strip_windows_verbatim_prefix(&dir);
 
     #[cfg(target_os = "windows")]
     {
         Command::new("explorer.exe")
-            .arg(&dir)
+            .arg(&open_dir)
             .spawn()
             .map_err(|err| format!("Failed to open File Explorer: {err}"))?;
     }
@@ -234,7 +268,7 @@ pub fn open_folder_in_explorer(
     #[cfg(target_os = "macos")]
     {
         Command::new("open")
-            .arg(&dir)
+            .arg(&open_dir)
             .spawn()
             .map_err(|err| format!("Failed to open Finder: {err}"))?;
     }
@@ -242,12 +276,12 @@ pub fn open_folder_in_explorer(
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     {
         Command::new("xdg-open")
-            .arg(&dir)
+            .arg(&open_dir)
             .spawn()
             .map_err(|err| format!("Failed to open file manager: {err}"))?;
     }
 
-    Ok(dir.to_string_lossy().into_owned())
+    Ok(open_dir.to_string_lossy().into_owned())
 }
 
 fn save_export_file_checked(
@@ -279,7 +313,9 @@ fn save_export_file_checked(
     Ok(SaveExportFileResult {
         success: true,
         saved_name: unique_name,
-        full_path: target_path.to_string_lossy().into_owned(),
+        full_path: strip_windows_verbatim_prefix(&target_path)
+            .to_string_lossy()
+            .into_owned(),
     })
 }
 
@@ -317,33 +353,59 @@ fn percent_decode_utf8(input: &str) -> Result<String, String> {
     String::from_utf8(out).map_err(|_| "Invalid UTF-8 in export header".to_string())
 }
 
+fn extract_export_headers(headers: &tauri::http::HeaderMap) -> Result<(String, String), String> {
+    let dir_raw = headers
+        .get("x-superk-dir-path")
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| "Missing x-superk-dir-path header".to_string())?;
+    let filename_raw = headers
+        .get("x-superk-filename")
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| "Missing x-superk-filename header".to_string())?;
+    let dir_path = percent_decode_utf8(dir_raw)?;
+    let filename = percent_decode_utf8(filename_raw)?;
+    Ok((dir_path, filename))
+}
+
+fn save_export_file_from_body(
+    body: &InvokeBody,
+    headers: &tauri::http::HeaderMap,
+    allowlist: &ExportDirAllowlist,
+) -> Result<SaveExportFileResult, String> {
+    match body {
+        InvokeBody::Raw(bytes) => {
+            let (dir_path, filename) = extract_export_headers(headers)?;
+            save_export_file_checked(allowlist, &dir_path, &filename, bytes)
+        }
+        InvokeBody::Json(serde_json::Value::Array(items)) => {
+            if items.len() > MAX_EXPORT_FILE_BYTES {
+                return Err("Export file exceeds maximum allowed size".to_string());
+            }
+            let mut bytes = Vec::with_capacity(items.len());
+            for item in items {
+                let value = item
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or_else(|| "Invalid byte value in export payload array".to_string())?;
+                bytes.push(value);
+            }
+            let (dir_path, filename) = extract_export_headers(headers)?;
+            save_export_file_checked(allowlist, &dir_path, &filename, &bytes)
+        }
+        InvokeBody::Json(value) => {
+            let legacy: LegacySaveExportPayload = serde_json::from_value(value.clone())
+                .map_err(|err| format!("Invalid save_export_file JSON payload: {err}"))?;
+            save_export_file_checked(allowlist, &legacy.dir_path, &legacy.filename, &legacy.bytes)
+        }
+    }
+}
+
 #[tauri::command]
 pub fn save_export_file(
     request: tauri::ipc::Request<'_>,
     allowlist: State<'_, ExportDirAllowlist>,
 ) -> Result<SaveExportFileResult, String> {
-    match request.body() {
-        InvokeBody::Raw(bytes) => {
-            let dir_raw = request
-                .headers()
-                .get("x-superk-dir-path")
-                .and_then(|value| value.to_str().ok())
-                .ok_or_else(|| "Missing x-superk-dir-path header".to_string())?;
-            let filename_raw = request
-                .headers()
-                .get("x-superk-filename")
-                .and_then(|value| value.to_str().ok())
-                .ok_or_else(|| "Missing x-superk-filename header".to_string())?;
-            let dir_path = percent_decode_utf8(dir_raw)?;
-            let filename = percent_decode_utf8(filename_raw)?;
-            save_export_file_checked(&allowlist, &dir_path, &filename, bytes)
-        }
-        InvokeBody::Json(value) => {
-            let legacy: LegacySaveExportPayload = serde_json::from_value(value.clone())
-                .map_err(|err| format!("Invalid save_export_file JSON payload: {err}"))?;
-            save_export_file_checked(&allowlist, &legacy.dir_path, &legacy.filename, &legacy.bytes)
-        }
-    }
+    save_export_file_from_body(request.body(), request.headers(), &allowlist)
 }
 
 #[cfg(test)]
@@ -447,5 +509,85 @@ mod tests {
         );
         assert!(percent_decode_utf8("%ZZ").is_err());
         assert!(percent_decode_utf8("abc%2").is_err());
+    }
+
+    #[test]
+    fn normalizes_windows_verbatim_paths() {
+        assert_eq!(
+            normalize_display_path_str(r"\\?\F:\MangaExports"),
+            r"F:\MangaExports"
+        );
+        assert_eq!(
+            normalize_display_path_str(r"\\?\UNC\nas\manga"),
+            r"\\nas\manga"
+        );
+        assert_eq!(normalize_display_path_str(r"F:\Plain"), r"F:\Plain");
+    }
+
+    #[test]
+    fn saves_export_file_from_raw_body_json_byte_array_and_legacy_object() {
+        let root = std::env::temp_dir().join(format!(
+            "superk_fs_payloads_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let allowlist = ExportDirAllowlist::new(None);
+        let approved = allowlist.approve(&root).unwrap();
+        let display_dir = strip_windows_verbatim_prefix(&approved)
+            .to_string_lossy()
+            .into_owned();
+
+        let mut headers = tauri::http::HeaderMap::new();
+        headers.insert(
+            "x-superk-dir-path",
+            tauri::http::HeaderValue::from_str(&display_dir).unwrap(),
+        );
+        headers.insert(
+            "x-superk-filename",
+            tauri::http::HeaderValue::from_static("chapter.cbz"),
+        );
+
+        let raw_res = save_export_file_from_body(
+            &InvokeBody::Raw(b"raw".to_vec()),
+            &headers,
+            &allowlist,
+        )
+        .unwrap();
+        assert_eq!(raw_res.saved_name, "chapter.cbz");
+        assert!(!raw_res.full_path.starts_with(r"\\?\"));
+        assert_eq!(fs::read(root.join("chapter.cbz")).unwrap(), b"raw");
+
+        let array_res = save_export_file_from_body(
+            &InvokeBody::Json(serde_json::json!([65, 66, 67])),
+            &headers,
+            &allowlist,
+        )
+        .unwrap();
+        assert_eq!(array_res.saved_name, "chapter (1).cbz");
+        assert_eq!(fs::read(root.join("chapter (1).cbz")).unwrap(), b"ABC");
+
+        let bad_array_res = save_export_file_from_body(
+            &InvokeBody::Json(serde_json::json!([256])),
+            &headers,
+            &allowlist,
+        );
+        assert!(bad_array_res.is_err());
+
+        let legacy_res = save_export_file_from_body(
+            &InvokeBody::Json(serde_json::json!({
+                "dirPath": display_dir,
+                "filename": "chapter.cbz",
+                "bytes": [120, 121, 122]
+            })),
+            &tauri::http::HeaderMap::new(),
+            &allowlist,
+        )
+        .unwrap();
+        assert_eq!(legacy_res.saved_name, "chapter (2).cbz");
+        assert_eq!(fs::read(root.join("chapter (2).cbz")).unwrap(), b"xyz");
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

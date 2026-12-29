@@ -5,8 +5,8 @@
 
 import {
   isTauriDesktop,
-  openDesktopFolderInExplorer,
-  pickDesktopExportDirectory,
+  openDesktopFolderInExplorerDetailed,
+  pickDesktopExportDirectoryDetailed,
   saveDesktopExportFile,
 } from "@/lib/desktop/tauriBridge";
 
@@ -44,7 +44,11 @@ export const openRememberedDesktopDirectory = async (): Promise<string> => {
     return await window.superkDesktop.openExportDirectory(p);
   }
   if (isTauriDesktop()) {
-    return await openDesktopFolderInExplorer(p);
+    const res = await openDesktopFolderInExplorerDetailed(p);
+    if (!res.ok) {
+      throw new Error(res.error);
+    }
+    return res.value;
   }
   return "";
 };
@@ -239,11 +243,16 @@ export const clearRememberedDirectory = async (): Promise<void> => {
  */
 export const pickAndRememberExportDirectory = async (): Promise<DirectoryHandleLike | null> => {
   if (isDesktopMode()) {
-    const picked = window.superkDesktop?.pickExportDirectory
-      ? await window.superkDesktop.pickExportDirectory()
-      : isTauriDesktop()
-        ? await pickDesktopExportDirectory()
-        : null;
+    let picked: string | null = null;
+    if (window.superkDesktop?.pickExportDirectory) {
+      picked = await window.superkDesktop.pickExportDirectory();
+    } else if (isTauriDesktop()) {
+      const res = await pickDesktopExportDirectoryDetailed();
+      if (!res.ok) {
+        throw new Error(res.error);
+      }
+      picked = res.value;
+    }
     if (picked) {
       setRememberedDesktopPath(picked);
       return createDesktopDirectoryHandle(picked);

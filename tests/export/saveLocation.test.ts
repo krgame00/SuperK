@@ -432,5 +432,31 @@ describe("Tauri desktop mode (Phase 3C)", () => {
       path: "F:\\MangaOutput",
     });
   });
+
+  it("throws IPC errors on pick/open and still returns null on user cancel", async () => {
+    const invoke = vi.fn(async (cmd: string) => {
+      if (cmd === "pick_export_directory") {
+        throw new Error("Command pick_export_directory not allowed by ACL");
+      }
+      if (cmd === "open_folder_in_explorer") {
+        throw new Error("Export directory is not approved");
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
+    });
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke } };
+
+    await expect(pickAndRememberExportDirectory()).rejects.toThrow(
+      "Command pick_export_directory not allowed by ACL",
+    );
+
+    setRememberedDesktopPath("F:\\Unapproved");
+    await expect(openRememberedDesktopDirectory()).rejects.toThrow(
+      "Export directory is not approved",
+    );
+
+    const cancelInvoke = vi.fn(async () => null);
+    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke: cancelInvoke } };
+    await expect(pickAndRememberExportDirectory()).resolves.toBeNull();
+  });
 });
 

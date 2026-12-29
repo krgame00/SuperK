@@ -149,5 +149,33 @@ describe("SettingsModal Export Directory Settings", () => {
     expect(screen.queryByRole("button", { name: /เปิดโฟลเดอร์/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /เปลี่ยนโฟลเดอร์/i })).toBeInTheDocument();
   });
+
+  it("shows error toast when picking or opening desktop folder throws", async () => {
+    const toast = await import("react-hot-toast");
+    const toastErrorSpy = vi.spyOn(toast.default, "error").mockImplementation(() => "");
+
+    vi.spyOn(saveLocation, "isDesktopMode").mockReturnValue(true);
+    vi.spyOn(saveLocation, "isDirectoryPickerSupported").mockReturnValue(true);
+    vi.spyOn(saveLocation, "getAskExportDirectory").mockReturnValue(true);
+    vi.spyOn(saveLocation, "getRememberedDirectoryName").mockReturnValue("E:\\SuperK_Translations");
+    vi.spyOn(saveLocation, "pickAndRememberExportDirectory").mockRejectedValue(
+      new Error("ACL denied"),
+    );
+    vi.spyOn(saveLocation, "openRememberedDesktopDirectory").mockRejectedValue(
+      new Error("Folder not approved"),
+    );
+
+    render(<SettingsModal {...defaultProps} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /เปลี่ยนโฟลเดอร์/i }));
+    await waitFor(() => {
+      expect(toastErrorSpy).toHaveBeenCalledWith("ไม่สามารถเปิดโฟลเดอร์ได้: ACL denied");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /เปิดโฟลเดอร์/i }));
+    await waitFor(() => {
+      expect(toastErrorSpy).toHaveBeenCalledWith("ไม่สามารถเปิดโฟลเดอร์ได้: Folder not approved");
+    });
+  });
 });
 

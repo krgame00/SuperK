@@ -1,5 +1,24 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Tauri Desktop Folder Picker & Direct Export Fix (Release IPC ACL, CSP, Path Normalization, Error Surfacing) — 2026-12-29
+
+### Status: VERIFIED WORKING (`10/10` cargo test, `48/48` Vitest, `typecheck`/`lint`/`npm run build`/`cargo build --release` PASS, `440 files < 600 lines`, live `:3000` CSP & `:8765` health HTTP 200)
+
+1) **Root Causes Confirmed & Fixed:**
+   - **Tauri v2 Release IPC ACL (`src-tauri/permissions/desktop-commands.toml`, `src-tauri/capabilities/default.json`):** Release builds load `frontendDist: "./splash"` and navigate `main` to `http://127.0.0.1:3000`, which Tauri evaluates as `Origin::Remote`. Missing app permission manifest and missing `remote.urls` caused Tauri to reject all 9 app commands (`"Command pick_export_directory not allowed by ACL"`). Added `allow-superk-desktop-commands` for all 9 commands and scoped `remote.urls` strictly to `["http://127.0.0.1:*", "http://localhost:*"]`.
+   - **Stale Release Binary (`src-tauri/target/release/superk-desktop.exe`):** Running binary was built `12/20/2026 6:38:52 PM` (`8925736`), predating `desktop_restart_ocr`, `ExportDirAllowlist`, and raw binary `save_export_file`. Rebuilt release binary (`12/29/2026 9:22:00 PM`, `11,955,712` bytes) and restarted Desktop (`PID 37676`).
+   - **CSP Blocking Tauri Custom-Protocol IPC & `postMessage` Byte-Array Fallback (`lib/server/securityHeaders.ts`, `src-tauri/src/filesystem.rs`):** Extended `connect-src` from `'self' blob: data:` to `'self' blob: data: ipc: http://ipc.localhost` so WebView2 `fetch("http://ipc.localhost/<cmd>")` succeeds without falling back to `postMessage`. Also updated `save_export_file_from_body` in `src-tauri/src/filesystem.rs` to handle `InvokeBody::Json(Value::Array(...))` with headers alongside `InvokeBody::Raw` and `LegacySaveExportPayload`.
+   - **Windows Verbatim `\\?\` Prefix & Parented Dialog (`src-tauri/src/filesystem.rs`):** Added `normalize_display_path_str` / `strip_windows_verbatim_prefix` so returned paths, `fullPath`, and `explorer.exe` arguments strip `\\?\` (and normalize `\\?\UNC\` to `\\`) while keeping canonical paths inside `ExportDirAllowlist`. Switched `pick_export_directory` to attach `.set_parent(&window)` on Windows/macOS and use non-blocking `.pick_folder(...)` over an `mpsc` channel.
+   - **Silent UI Error Swallowing & Splash Field Casing (`lib/export/saveLocation.ts`, `components/workspace/settings/SettingsExportDirectoryCard.tsx`, `src-tauri/splash/index.html`):** Switched `pickAndRememberExportDirectory()` and `openRememberedDesktopDirectory()` to `pickDesktopExportDirectoryDetailed()` / `openDesktopFolderInExplorerDetailed()` throwing on `!res.ok` (keeping `null` for user cancel), wrapped `เปิดโฟลเดอร์` in `try/catch` with `toast.error`, and updated `splash/index.html` to read `lastError ?? last_error` and `webReady ?? web_ready`.
+
+2) **Tests & Verification Evidence:**
+   - Repro-first ACL test (`src-tauri/src/lib.rs::tests::allows_desktop_commands_for_local_and_loopback_origins_only`): failed before fix (`expected command desktop_ping to be allowed for origin local`), passed after fix along with `normalizes_windows_verbatim_paths` and `saves_export_file_from_raw_body_json_byte_array_and_legacy_object`.
+   - `cargo test --manifest-path src-tauri/Cargo.toml`: **`10 passed; 0 failed`** (`CARGO_EXIT=0`). Verified `src-tauri/gen/schemas/capabilities.json`, `src-tauri/gen/schemas/acl-manifests.json`, and release build `a1fcc555f79d7e9c/out/capabilities.json` contain `remote.urls` and `allow-superk-desktop-commands`.
+   - `npx vitest run tests/desktop/tauriBridge.test.ts tests/export/saveLocation.test.ts tests/workspace/SettingsModalExport.test.tsx tests/server/securityHardening.test.ts`: **`4 passed (4), 48 passed (48)`** (`VITEST=0`).
+   - `npm run typecheck` (`0`), `npm run lint` (`0`), `node scripts/check-file-size.mjs` (`440 files checked (< 600 lines)`, `0`).
+   - `npm run build` (`0`), `cargo build --release --manifest-path src-tauri/Cargo.toml` (`0`, `55.80s`).
+   - Live launch check (`superk-desktop.exe` PID `37676`): `http://127.0.0.1:3000/manifest.webmanifest` -> `HTTP 200` with `connect-src 'self' blob: data: ipc: http://ipc.localhost`; `http://127.0.0.1:8765/health` -> `HTTP 200` (`{"status":"ok"}`).
+
 ## Closed Speech-Balloon Partitioning From Adjacent/Enclosing `SFX` — 2026-12-29
 
 ### Status: VERIFIED WORKING (`432 passed` pytest, `ruff` PASS, `440 files < 600 lines`, Golden `TP=150/150, FP=8, Micro P=94.94%, Micro F1=0.9740, Perfect F1=9/14`, real-model proof on `f6da9f87` + `04c9a24b`)
