@@ -829,4 +829,19 @@ def test_paddle_split_det_rec_skips_rec_on_covered_boxes() -> None:
     assert any(b.rect.x == 194 and b.rect.y == 194 for b in res.blocks)
 
 
+def test_merge_adjacent_blocks_respects_protected_edge_gap_regardless_of_order() -> None:
+    from app.detector import DetectedBlock
+    from app.detector_postprocess import _merge_adjacent_blocks
+    from app.schemas import PixelRect
+
+    # Protected horizontal border between r (above) and m (below) must prevent merge.
+    upper = DetectedBlock(rect=PixelRect(x=20, y=10, width=60, height=20), confidence=0.9)
+    lower = DetectedBlock(rect=PixelRect(x=25, y=45, width=60, height=20), confidence=0.9)
+    edges = np.zeros((100, 120), dtype=np.uint8)
+    edges[37:39, 20:90] = 255
+    separated = _merge_adjacent_blocks([lower, upper], max_gap=30, protected_edges=edges)
+    assert len(separated) == 2
+
+
+
 

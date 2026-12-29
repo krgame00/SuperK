@@ -419,10 +419,8 @@ def _merge_adjacent_blocks(
             min_w = min(r[2] - r[0], m[2] - m[0])
             if x_overlap > 0.3 * min_w and y_gap <= max_gap:
                 if protected_edges is not None and y_gap > 0:
-                    gy1 = int(min(r[1], m[3]))
-                    gy2 = int(max(r[1], m[3]))
-                    gx1 = int(max(r[0], m[0]))
-                    gx2 = int(min(r[2], m[2]))
+                    gy1, gy2 = int(min(r[3], m[3])), int(max(r[1], m[1]))
+                    gx1, gx2 = int(max(r[0], m[0])), int(min(r[2], m[2]))
                     if gy2 > gy1 and gx2 > gx1:
                         edge_crop = protected_edges[gy1:gy2, gx1:gx2]
                         if np.count_nonzero(edge_crop) > 0.3 * (gx2 - gx1):

@@ -131,8 +131,16 @@ def run_batched_cleaning(
         _progress(progress_callback, JobStage.CLEANING, index, total)
         if (perf_counter() - clean_stage_started) > self.stage_timeouts.clean_seconds:
             circuit_breaker.trip(f"Clean stage timeout ({self.stage_timeouts.clean_seconds}s)")
-        refined_region_mask = _region_mask(refined.mask, region)
-        region_mask = _region_mask(eligible, region)
+        refined_region_mask = _region_mask(
+            refined.mask,
+            region,
+            region_label_map=refined.region_label_map,
+        )
+        region_mask = _region_mask(
+            eligible,
+            region,
+            region_label_map=refined.region_label_map,
+        )
         route = route_region(image_rgb, refined_region_mask, region, self.cleaners)
         eligibility = decisions[region.id]
         if (
@@ -417,7 +425,11 @@ def run_batched_cleaning(
         if region.id in cleaned_ids:
             continue
 
-        refined_region_mask = _region_mask(refined.mask, region)
+        refined_region_mask = _region_mask(
+            refined.mask,
+            region,
+            region_label_map=refined.region_label_map,
+        )
         route = route_region(image_rgb, refined_region_mask, region, self.cleaners)
         records.append(
             _record(

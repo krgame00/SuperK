@@ -316,3 +316,138 @@ def test_text_supported_region_with_glyphs_extracts_adaptive_contour_not_full_re
     assert caught >= 400
     assert caught < 0.6 * rect_area
 
+
+def _draw_closed_bubble(
+    image: np.ndarray,
+    prob: np.ndarray,
+    rect: tuple[int, int, int, int],
+    *,
+    glyph_rects: list[tuple[int, int, int, int]],
+) -> None:
+    x, y, w, h = rect
+    image[y - 3 : y + h + 3, x - 3 : x + w + 3] = 20
+    image[y : y + h, x : x + w] = 250
+    for gx, gy, gw, gh in glyph_rects:
+        image[gy : gy + gh, gx : gx + gw] = 15
+        prob[gy : gy + gh, gx : gx + gw] = 0.90
+
+
+def test_concave_sfx_wrapping_closed_bubble_splits_with_disjoint_label_ownership() -> None:
+    image = np.full((300, 300, 3), 240, np.uint8)
+    prob = np.zeros((300, 300), np.float32)
+    # Closed white speech bubble in the bottom-right corner of the L-shape.
+    _draw_closed_bubble(
+        image,
+        prob,
+        (130, 120, 90, 110),
+        glyph_rects=[
+            (148, 138, 18, 22),
+            (178, 138, 20, 22),
+            (148, 174, 20, 22),
+            (178, 174, 18, 22),
+        ],
+    )
+    # L-shaped SFX stroke wrapping left & top of the bubble (its bbox encloses the bubble!).
+    image[70:255, 60:95] = 20
+    image[70:98, 60:255] = 20
+    prob[70:255, 60:95] = 0.90
+    prob[70:98, 60:255] = 0.90
+
+    result = refine_mask(image, _detection(prob))
+
+    assert len(result.regions) == 2
+    assert result.region_label_map is not None
+    bubble_reg = next(r for r in result.regions if r.rect.x >= 120 and r.rect.y >= 110)
+    sfx_reg = next(r for r in result.regions if r.id != bubble_reg.id)
+    assert bubble_reg.label_id != sfx_reg.label_id
+    # Bubble pixels inside the L-shape SFX bounding box must belong strictly to the bubble.
+    assert np.all(result.region_label_map[138:160, 148:166] == bubble_reg.label_id)
+    assert np.all(result.region_label_map[72:96, 62:92] == sfx_reg.label_id)
+
+
+def test_speech_bubble_adjacent_to_sfx_within_12px_stays_separate() -> None:
+    image = np.full((260, 300, 3), 240, np.uint8)
+    prob = np.zeros((260, 300), np.float32)
+    _draw_closed_bubble(
+        image,
+        prob,
+        (60, 60, 90, 110),
+        glyph_rects=[
+            (78, 80, 18, 24),
+            (108, 80, 18, 24),
+            (78, 118, 18, 24),
+            (108, 118, 18, 24),
+        ],
+    )
+    # SFX positioned only 8px to the right of the bubble's outer black border.
+    image[65:165, 161:190] = 20
+    prob[65:165, 161:190] = 0.90
+
+    result = refine_mask(image, _detection(prob))
+
+    assert len(result.regions) == 2
+
+
+def test_probability_bridge_across_bubble_outline_is_severed() -> None:
+    image = np.full((260, 300, 3), 240, np.uint8)
+    prob = np.zeros((260, 300), np.float32)
+    _draw_closed_bubble(
+        image,
+        prob,
+        (60, 60, 90, 110),
+        glyph_rects=[
+            (78, 80, 18, 24),
+            (108, 80, 18, 24),
+            (78, 118, 18, 24),
+            (108, 118, 18, 24),
+        ],
+    )
+    # Exterior SFX below the bubble connected by a soft CTD probability bridge across the wall.
+    image[182:225, 65:145] = 20
+    prob[182:225, 65:145] = 0.90
+    prob[135:190, 102:114] = 0.45
+
+    result = refine_mask(image, _detection(prob))
+
+    assert len(result.regions) == 2
+    assert not np.any(result.mask[170:172, 102:114])
+
+
+def test_hollow_white_outlined_sfx_is_not_detected_as_closed_balloon() -> None:
+    from app.mask_refiner_balloons import detect_closed_light_balloons
+
+    image = np.full((240, 240, 3), 40, np.uint8)
+    prob = np.zeros((240, 240), np.float32)
+    # Thick black-outlined white hollow letter interior with zero dark glyphs inside.
+    image[60:180, 70:170] = 10
+    image[68:172, 78:162] = 250
+    prob[60:180, 70:170] = 0.85
+
+    balloon_map, wall_mask = detect_closed_light_balloons(image, prob)
+
+    assert not np.any(balloon_map)
+    assert not np.any(wall_mask)
+
+
+def test_multiline_text_inside_same_closed_bubble_stays_one_region() -> None:
+    image = np.full((600, 520, 3), 240, np.uint8)
+    prob = np.zeros((600, 520), np.float32)
+    # Two text lines separated by 45px (> max_gap 18px) inside the same closed balloon.
+    _draw_closed_bubble(
+        image,
+        prob,
+        (160, 140, 120, 190),
+        glyph_rects=[
+            (182, 165, 22, 22),
+            (216, 165, 22, 22),
+            (182, 232, 22, 22),
+            (216, 232, 22, 22),
+        ],
+    )
+
+    result = refine_mask(image, _detection(prob))
+
+    assert len(result.regions) == 1
+    assert len(result.regions[0].component_ids) == 4
+
+

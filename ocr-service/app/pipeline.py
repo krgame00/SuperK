@@ -263,8 +263,16 @@ class CleaningPipeline:
         total = len(refined.regions)
         for index, region in enumerate(refined.regions):
             _progress(progress_callback, JobStage.CLEANING, index, total)
-            refined_region_mask = _region_mask(refined.mask, region)
-            region_mask = _region_mask(eligible, region)
+            refined_region_mask = _region_mask(
+                refined.mask,
+                region,
+                region_label_map=refined.region_label_map,
+            )
+            region_mask = _region_mask(
+                eligible,
+                region,
+                region_label_map=refined.region_label_map,
+            )
             route = route_region(image_rgb, refined_region_mask, region, self.cleaners)
             eligibility = decisions[region.id]
             if (
@@ -414,7 +422,11 @@ class CleaningPipeline:
         decisions: dict[str, EligibilityDecision] = {}
         solid_symbols = np.zeros_like(refined.mask)
         for region in refined.regions:
-            region_mask = _region_mask(refined.mask, region)
+            region_mask = _region_mask(
+                refined.mask,
+                region,
+                region_label_map=refined.region_label_map,
+            )
             decision = self.eligibility_classifier(
                 image_rgb,
                 region_mask,
@@ -435,7 +447,11 @@ class CleaningPipeline:
             decisions[region.id] = decision
             if decision.action is AutomaticAction.CLEAN:
                 rescued_keep = (
-                    _region_mask(refined.rescued_mask, region)
+                    _region_mask(
+                        refined.rescued_mask,
+                        region,
+                        region_label_map=refined.region_label_map,
+                    )
                     if refined.rescued_mask is not None
                     else None
                 )
@@ -447,7 +463,7 @@ class CleaningPipeline:
                     solid_symbols = np.maximum(solid_symbols, symbols_mask)
                     region_mask = text_mask
                 eligible = np.maximum(eligible, region_mask)
-            elif decision.text_role is TextRole.REVIEW:
+            elif decision.text_role in (TextRole.REVIEW, TextRole.SFX):
                 review = np.maximum(review, region_mask)
         if cleaning_mode is CleaningMode.SAFE:
             eligible[protection.protected_mask > 0] = 0

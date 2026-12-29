@@ -78,16 +78,25 @@ class _BatchItem:
     eligibility: EligibilityDecision
 
 
-def _region_mask(mask: BinaryMask, region: MaskRegion) -> BinaryMask:
+def _region_mask(
+    mask: BinaryMask,
+    region: MaskRegion,
+    region_label_map: np.ndarray | None = None,
+) -> BinaryMask:
     output = np.zeros_like(mask)
     rect = region.rect
-    output[
-        rect.y : rect.y + rect.height,
-        rect.x : rect.x + rect.width,
-    ] = mask[
-        rect.y : rect.y + rect.height,
-        rect.x : rect.x + rect.width,
-    ]
+    ys = slice(rect.y, rect.y + rect.height)
+    xs = slice(rect.x, rect.x + rect.width)
+    sub_mask = mask[ys, xs]
+    if region_label_map is not None and region.label_id is not None:
+        sub_labels = region_label_map[ys, xs]
+        output[ys, xs] = np.where(
+            (sub_labels == 0) | (sub_labels == region.label_id),
+            sub_mask,
+            np.uint8(0),
+        )
+    else:
+        output[ys, xs] = sub_mask
     return output
 
 

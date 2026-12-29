@@ -17,6 +17,40 @@ from app.schemas import (
     ProtectionReason,
     TextRole,
 )
+from app.text_eligibility_backing import (
+    BACKING_STD_NORMALIZER,
+    BUBBLE_REGULARITY_CEILING,
+    MIN_BALLOON_INTERIOR_PIXELS,
+    RELAXED_BALLOON_MIN_COVER,
+    RELAXED_BALLOON_MIN_LIGHT,
+    RELAXED_BALLOON_MIN_UNIFORMITY,
+    RELAXED_BALLOON_THRESHOLDS,
+    _backing_shape_scores,
+    _closed_dark_backing_features,
+    _closed_light_backing_features,
+    _dark_contour_scores,
+    _stroke_irregularity,
+)
+
+__all__ = [
+    "BACKING_STD_NORMALIZER",
+    "BUBBLE_REGULARITY_CEILING",
+    "MIN_BALLOON_INTERIOR_PIXELS",
+    "RELAXED_BALLOON_MIN_COVER",
+    "RELAXED_BALLOON_MIN_LIGHT",
+    "RELAXED_BALLOON_MIN_UNIFORMITY",
+    "RELAXED_BALLOON_THRESHOLDS",
+    "EligibilityDecision",
+    "EligibilityFeatures",
+    "FeatureExtractor",
+    "_backing_shape_scores",
+    "_closed_dark_backing_features",
+    "_closed_light_backing_features",
+    "_dark_contour_scores",
+    "_stroke_irregularity",
+    "classify_eligibility",
+    "extract_eligibility_features",
+]
 
 NARRATION_THRESHOLD = 0.55
 SFX_THRESHOLD = 0.90
@@ -26,22 +60,7 @@ DIALOGUE_ENCLOSURE_THRESHOLD = 0.72
 STORY_BACKING_THRESHOLD = 0.55
 SFX_RECTANGLE_CEILING = 0.85
 SFX_FEATURE_THRESHOLD = 0.35
-# Typeset dialogue strokes measure up to 0.41 irregularity on real pages
-# (vertical disclaimer 0.405, hand-set balloon 0.351) while every SFX-like
-# region in the measured corpus at that backing quality sits above 0.42.
-BUBBLE_REGULARITY_CEILING = 0.42
-BACKING_STD_NORMALIZER = 96.0
 BACKING_LIGHT_THRESHOLD = 0.70
-# Relaxed balloon rescue behind the strict pass: oval balloons fill ~pi/4 of
-# their bounding rect (under the 1.10x area bar) and open balloons reach the
-# crop edge on white panels. Measured over 11 real pages: rescued interiors
-# sit at uniformity >= 0.85 while every SFX region stays <= 0.79; irregularity
-# reuses BUBBLE_REGULARITY_CEILING above.
-RELAXED_BALLOON_THRESHOLDS = (200, 215, 220)
-RELAXED_BALLOON_MIN_COVER = 0.85
-RELAXED_BALLOON_MIN_UNIFORMITY = 0.85
-RELAXED_BALLOON_MIN_LIGHT = 0.70
-MIN_BALLOON_INTERIOR_PIXELS = 400
 
 
 class EligibilityFeatures(BaseModel):
@@ -270,13 +289,22 @@ def extract_eligibility_features(
         ),
         minimum_area=rect.width * rect.height * 1.10,
     )
+    shape_text_mask = region_mask[shape_y1:shape_y2, shape_x1:shape_x2] > 0
     closed_backing = _closed_light_backing_features(
         shape_gray,
-        region_mask[shape_y1:shape_y2, shape_x1:shape_x2] > 0,
+        shape_text_mask,
         minimum_area=rect.width * rect.height * 1.10,
     )
     if closed_backing is not None:
         enclosure, rectangle, uniformity = closed_backing
+    elif enclosure == 0.0 and rectangle == 0.0:
+        dark_backing = _closed_dark_backing_features(
+            shape_gray,
+            shape_text_mask,
+            (rect.x - shape_x1, rect.y - shape_y1, rect.width, rect.height),
+        )
+        if dark_backing is not None:
+            enclosure, rectangle, uniformity = dark_backing
     irregularity = _stroke_irregularity(region_mask[y1:y2, x1:x2])
     margin_fraction = _margin_fraction(rect, width, height)
     light_fraction = (
@@ -393,168 +421,6 @@ def _protection_reasons(
 ) -> list[ProtectionReason]:
     reasons = list(dict.fromkeys(region.reason for region in protection.regions))
     return reasons or [fallback]
-
-
-def _dark_contour_scores(
-    dark: np.ndarray,
-    *,
-    rect_center: tuple[float, float],
-    minimum_area: float,
-) -> tuple[float, float]:
-    contours, _ = cv2.findContours(
-        dark,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE,
-    )
-    enclosure = 0.0
-    rectangle = 0.0
-    crop_area = dark.shape[0] * dark.shape[1]
-    for contour in contours:
-        area = cv2.contourArea(contour)
-        if area < minimum_area:
-            continue
-        if cv2.pointPolygonTest(contour, rect_center, False) < 0:
-            continue
-        x, y, width, height = cv2.boundingRect(contour)
-        if (
-            (x <= 1 and x + width >= dark.shape[1] - 1 and y <= 1 and y + height >= dark.shape[0] - 1)
-            or (crop_area > 0 and area / crop_area >= 0.85)
-        ):
-            continue
-        perimeter = cv2.arcLength(contour, True)
-        vertices = len(cv2.approxPolyDP(contour, 0.03 * perimeter, True))
-        if vertices <= 4:
-            rectangle = max(rectangle, 0.92)
-        else:
-            enclosure = max(enclosure, 0.90)
-    return enclosure, rectangle
-
-
-def _backing_shape_scores(
-    gray: np.ndarray,
-    *,
-    rect_center: tuple[float, float],
-    minimum_area: float,
-) -> tuple[float, float]:
-    dark = np.where(gray < 180, 255, 0).astype(np.uint8)
-    enclosure, rectangle = _dark_contour_scores(
-        dark,
-        rect_center=rect_center,
-        minimum_area=minimum_area,
-    )
-    if enclosure == 0.0 and rectangle == 0.0:
-        # Artwork lines touching a dialogue card merge the card into a
-        # window-filling blob under RETR_EXTERNAL, and the window-border skip
-        # then discards it. Opening breaks the thin connections so a solid
-        # card can testify for itself under the same area bar, which real
-        # artwork slashes and glasses frames (measured 0.3-0.7x the text
-        # rect on 638800 p12/p30) never reach.
-        opened = cv2.morphologyEx(
-            dark,
-            cv2.MORPH_OPEN,
-            np.ones((3, 3), np.uint8),
-            iterations=2,
-        )
-        enclosure, rectangle = _dark_contour_scores(
-            opened,
-            rect_center=rect_center,
-            minimum_area=minimum_area,
-        )
-    return enclosure, rectangle
-
-
-def _closed_light_backing_features(
-    gray: np.ndarray,
-    text_mask: np.ndarray,
-    *,
-    minimum_area: float,
-) -> tuple[float, float, float] | None:
-    """Measure a bounded light balloon/caption without sampling outside its border.
-
-    A bright area reaching the crop edge is not evidence of an enclosure in
-    the strict pass; the relaxed rescue below accepts it under measured gates.
-    The closed contour must contain the text mask; this cannot establish text
-    identity on its own, which remains the pipeline's separate evidence gate.
-    """
-    text_pixels = np.count_nonzero(text_mask)
-    if not text_pixels:
-        return None
-    contours, _ = cv2.findContours(
-        (gray >= 220).astype(np.uint8) * 255,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE,
-    )
-    for contour in sorted(contours, key=cv2.contourArea):
-        if cv2.contourArea(contour) < minimum_area:
-            continue
-        x, y, width, height = cv2.boundingRect(contour)
-        if x == 0 or y == 0 or x + width >= gray.shape[1] or y + height >= gray.shape[0]:
-            continue
-        interior = np.zeros_like(gray)
-        cv2.drawContours(interior, [contour], -1, 255, cv2.FILLED)
-        if np.count_nonzero((interior > 0) & text_mask) / text_pixels < 0.98:
-            continue
-        # Exclude antialiased border pixels, but retain any unmasked marks
-        # inside the balloon when measuring variation.
-        interior = cv2.erode(interior, np.ones((3, 3), np.uint8))
-        backing = gray[(interior > 0) & ~text_mask]
-        if backing.size < minimum_area * 0.25:
-            continue
-        uniformity = float(np.clip(1.0 - np.std(backing) / BACKING_STD_NORMALIZER, 0, 1))
-        perimeter = cv2.arcLength(contour, True)
-        vertices = len(cv2.approxPolyDP(contour, 0.03 * perimeter, True))
-        return (0.0, 0.92, uniformity) if vertices <= 4 else (0.90, 0.0, uniformity)
-    # Relaxed rescue when the strict pass finds nothing: the measured blind
-    # spots (oval balloons under the 1.10x area bar, open balloons reaching
-    # the crop edge) are covered by the gates documented at RELAXED_BALLOON_*.
-    irregularity = _stroke_irregularity(text_mask)
-    for thresh in RELAXED_BALLOON_THRESHOLDS:
-        contours, _ = cv2.findContours(
-            (gray >= thresh).astype(np.uint8) * 255,
-            cv2.RETR_EXTERNAL,
-            cv2.CHAIN_APPROX_SIMPLE,
-        )
-        # The tightest covering contour is the balloon, not the panel around it.
-        for contour in sorted(contours, key=cv2.contourArea):
-            if cv2.contourArea(contour) < RELAXED_BALLOON_MIN_COVER * text_pixels:
-                continue
-            interior = np.zeros_like(gray)
-            cv2.drawContours(interior, [contour], -1, 255, cv2.FILLED)
-            cover = np.count_nonzero((interior > 0) & text_mask) / text_pixels
-            if cover < RELAXED_BALLOON_MIN_COVER:
-                continue
-            eroded = cv2.erode(interior, np.ones((3, 3), np.uint8))
-            backing = gray[(eroded > 0) & ~text_mask]
-            if backing.size < MIN_BALLOON_INTERIOR_PIXELS:
-                continue
-            uniformity = float(np.clip(1.0 - np.std(backing) / BACKING_STD_NORMALIZER, 0, 1))
-            if uniformity < RELAXED_BALLOON_MIN_UNIFORMITY:
-                continue
-            if np.count_nonzero(backing >= 220) / backing.size < RELAXED_BALLOON_MIN_LIGHT:
-                continue
-            if irregularity > BUBBLE_REGULARITY_CEILING:
-                continue
-            perimeter = cv2.arcLength(contour, True)
-            vertices = len(cv2.approxPolyDP(contour, 0.03 * perimeter, True))
-            return (0.0, 0.92, uniformity) if vertices <= 4 else (0.90, 0.0, uniformity)
-    return None
-
-
-def _stroke_irregularity(region_mask: BinaryMask) -> float:
-    contours, _ = cv2.findContours(
-        np.where(region_mask > 0, 255, 0).astype(np.uint8),
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE,
-    )
-    if not contours:
-        return 0.0
-    contour = max(contours, key=cv2.contourArea)
-    area = cv2.contourArea(contour)
-    if area <= 0:
-        return 0.0
-    perimeter = cv2.arcLength(contour, True)
-    compactness = perimeter * perimeter / (4 * np.pi * area)
-    return float(np.clip((compactness - 1) / 4, 0, 1))
 
 
 def _margin_fraction(

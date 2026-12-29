@@ -1,5 +1,41 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Closed Speech-Balloon Partitioning From Adjacent/Enclosing `SFX` — 2026-12-29
+
+### Status: VERIFIED WORKING (`432 passed` pytest, `ruff` PASS, `440 files < 600 lines`, Golden `TP=150/150, FP=8, Micro P=94.94%, Micro F1=0.9740, Perfect F1=9/14`, real-model proof on `f6da9f87` + `04c9a24b`)
+
+1) **Root Cause & Fix (Scoped to Refinement/Ownership Boundary):**
+   - Speech balloons situated next to or wrapped inside concave `SFX` strokes were grouped into a single `MaskRegion`, causing `SFX` classification to preserve the entire box in Safe mode.
+   - Created `ocr-service/app/mask_refiner_balloons.py` (`detect_closed_light_balloons`, `dominant_balloon_id`): identifies closed white/light speech-balloon interiors (`gray >= 210`, dark outer ink border `>= 72%`, clean white margin, and interior dark glyph ink to reject hollow white-outlined `SFX` letters) and builds `balloon_map` + `wall_mask`.
+   - Updated `ocr-service/app/mask_refiner.py`: adds `wall_mask` to `protected_edges`, zeroes `balloon_walls` on `seed`/`completed_seed`, tracks per-component `comp_label_map` and vectorized `region_label_map` on `RefinedMask`, sets `MaskRegion.label_id`, prevents grouping across distinct balloon IDs (while merging multi-line text inside the same closed balloon), and keeps `close_paragraph_notches()` and `text_supported` ownership-aware.
+   - Updated `ocr-service/app/protected.py` (`_region_mask(..., region_label_map=...)`), `ocr-service/app/pipeline.py`, and `ocr-service/app/stages/batched_cleaner.py` so concave outer `SFX` bounding boxes never steal pixels owned by enclosed dialogue balloons.
+   - Fixed vertical `protected_edges` gap slicing in `ocr-service/app/detector_postprocess.py` (`gy1, gy2 = int(min(r[3], m[3])), int(max(r[1], m[1]))`). Kept `detector.py`'s `_merge_adjacent_blocks` free of `balloon_map` after Golden benchmarking proved splitting at detector level regressed `FP 8 -> 14` (`Perfect F1 9/14 -> 7/14`) and `+99 ms/page`.
+
+2) **Tests & Verification Evidence:**
+   - Added 5 tests in `ocr-service/tests/test_mask_refiner.py`, 1 test in `ocr-service/tests/test_detector.py`, and 1 end-to-end Safe-mode test in `ocr-service/tests/test_pipeline.py`.
+   - `ocr-service`: `pytest -q -m "not model"` -> **`432 passed, 3 deselected, 1 warning`** (`PYTEST_EXIT=0`); `ruff check app scripts tests modal_app.py` -> **`All checks passed!`** (`RUFF_EXIT=0`); `node scripts/check-file-size.mjs` -> **`440 files checked (< 600 lines)`** (`SIZE_EXIT=0`).
+   - Standalone Golden benchmark (`scripts/benchmark_detector.py --dir tests/golden`): exact baseline parity **`TP=150/150` (`Recall=1.0000`), `FP=8` (`158` blocks vs `150` GT), `Micro P=94.94%`, `Micro F1=0.9740`, `Perfect F1=9/14`**.
+   - Real-model Safe-mode proof (`f6da9f87`): regions `19 -> 24` (`dialogue: 11, narration: 4, sfx: 7, review: 2`); all 3 previously swallowed speech balloons (`region-17` `6,579 px`, `region-18` `12,990 px`, `region-21` `12,299 px`) separated cleanly as `dialogue / clean / repaired` with intact balloon borders, while adjacent/wrapping `SFX` stayed `sfx / preserve` with red proposals intact (one tiny overlapping sub-bubble `region-22` `77x52` remained `sfx / preserve` with proposal mask `918 px`). `04c9a24b / region-13` dark rounded bubble stayed `dialogue / clean / repaired` (`IoU=0.948`, `eligible_px=15,070`, `changed_px=14,954`).
+
+## Preserved `SFX` Proposal Masks + Dark Caption Pill/Banner Eligibility — 2026-12-29
+
+### Status: VERIFIED WORKING (`425 passed` pytest, `ruff` PASS, `68/68` Vitest, `typecheck`/`lint`/`madge` PASS, `439 files < 600 lines`, cached corpus `0/89` SFX flips & `0/26` protected flips)
+
+1) **Changes:**
+   - **Backend `review-mask.png` (`ocr-service/app/pipeline.py`):** In `CleaningPipeline._build_eligibility`, write `region_mask` for `TextRole.SFX` alongside `TextRole.REVIEW` into `review` (`review-mask.png`) without adding it to `eligible`, so Safe mode still preserves SFX pixels while keeping the detected text mask available as a proposal (`PROTECTED` stays excluded; `ALL_TEXT` still populates `eligible` directly; `region_retry.py` clears `review` on `FORCE_CLEAN` and `PROTECT`).
+   - **Frontend `MaskEditor` (`components/cleaning/maskEditor/useMaskRegionLoader.ts`):** Extend `proposalMaskUrl` fallback from `selectedRegionTextRole === "review"` to `review` and `sfx` when the applied `maskUrl` is empty inside `rect`, while keeping already-cleaned regions on `maskUrl` and keeping `protected` regions excluded.
+   - **Modular Dark Caption Pill/Banner Rescue (`ocr-service/app/text_eligibility_backing.py`, `ocr-service/app/text_eligibility.py`):** Extracted backing-shape constants and helpers (`_dark_contour_scores`, `_backing_shape_scores`, `_closed_light_backing_features`, `_stroke_irregularity`, etc.) into `text_eligibility_backing.py` (re-exported via `__all__` in `text_eligibility.py`) and added `_closed_dark_backing_features()` fallback when raw/opened `gray < 180` and light-backing passes return empty. Isolates bounded, convex (`solidity >= 0.85`), local-tone dark/translucent pills and banners contrasting against their outer ring (`>= 55%` contrast) while excluding full-crop dark clothing, night sky, and panels.
+
+2) **Tests Added:**
+   - `ocr-service/tests/test_pipeline.py`: Updated `test_policy_preserved_sfx_is_not_sent_to_cleaner` to verify `review_mask == mask` and empty `mask`; added `test_policy_preserved_sfx_review_mask_supports_manual_confirm_and_force_clean`.
+   - `ocr-service/tests/test_text_eligibility.py`: Added dark translucent rounded pill (`DIALOGUE`/`CLEAN`), rectangular banner (`NARRATION`/`CLEAN`), pill over middle pole (`CLEAN`), direct `_closed_dark_backing_features() is None` checks for `night_sky`/`screentone_pole`/`dark_panel_80pct`, and end-to-end `classify_eligibility` checks preserving irregular white-outlined SFX over dark non-caption scenes.
+   - `tests/cleaning/MaskEditor.test.tsx`: Added 3 tests for preserved `sfx` proposal fallback, already-cleaned `sfx` applied mask (no fallback), and `protected` exclusion.
+
+3) **Verification Evidence:**
+   - `ocr-service`: `pytest -q -m "not model"` -> **`425 passed, 3 deselected, 1 warning`** (`PYTEST_EXIT=0`); `ruff check app scripts tests modal_app.py` -> **`All checks passed!`** (`RUFF_EXIT=0`).
+   - Cached real-corpus check (`ocr-service/.cache/jobs` unique pages): `{'sfx': 89, 'review': 246, 'protected': 26}` -> **`0/89` SFX flips**, **`0/26` protected flips**, **`1/246` review rescue** (`04c9a24b region-13`, `132x134`, `(0.9, 0.0, 0.8700467411665977)`).
+   - Frontend: `vitest run` (`MaskEditor`, `MaskEditorAllButtons`, `MaskEditorCanvasCharacterization`, `MaskLegend`) -> **`4/4` files, `68/68` tests passed** (`VITEST_EXIT=0`); `npm run typecheck` (`0`), `npm run lint` (`0`), `node scripts/check-file-size.mjs` (**`439 files checked (< 600 lines)`**), `npx madge --circular` (**`386 files`, 0 cycles**).
+
 ## `TextVerificationGate` Fixed-Size `256x256` Canvas + ONNX R1 Pre-Filter — 2026-12-29
 
 ### Status: VERIFIED WORKING (`415 passed` pytest, `ruff` PASS, `438 files < 600 lines`, Golden standalone `mean 759.06 -> 514.32 ms/page (-32.24%)`, `median 660.44 -> 494.15 ms (-25.18%)`, `TP=150/150`, `FP=8`, `Micro P=94.94%`, `Recall=1.0000`, `Micro F1=0.9740`, `Perfect F1=9/14`)

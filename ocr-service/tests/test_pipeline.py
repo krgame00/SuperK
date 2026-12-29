@@ -327,9 +327,146 @@ def test_policy_preserved_sfx_is_not_sent_to_cleaner() -> None:
     output = pipeline.run(source)
 
     assert np.array_equal(output.clean_image, source)
+    assert not np.any(output.mask)
+    assert np.array_equal(output.review_mask, mask)
     assert output.regions[0].status is RegionStatus.PRESERVED
     assert output.regions[0].text_role is TextRole.SFX
     assert output.regions[0].automatic_action is AutomaticAction.PRESERVE
+
+
+def test_policy_preserved_sfx_review_mask_supports_manual_confirm_and_force_clean() -> None:
+    mask = np.zeros((32, 32), np.uint8)
+    mask[8:16, 8:16] = 255
+    region = MaskRegion(
+        id="sfx-1",
+        rect=PixelRect(x=8, y=8, width=8, height=8),
+        component_ids=(1,),
+        stroke_radius=2,
+    )
+
+    def sfx_decision(*_args) -> EligibilityDecision:
+        return EligibilityDecision(
+            text_role=TextRole.SFX,
+            confidence=0.95,
+            action=AutomaticAction.PRESERVE,
+            protection_reasons=[ProtectionReason.SFX_POLICY],
+            features=EligibilityFeatures(
+                enclosure_score=0,
+                backing_uniformity=0,
+                rectangular_backing=0,
+                artwork_edge_density=0.95,
+                stroke_irregularity=0.95,
+                margin_fraction=0,
+            ),
+        )
+
+    pipeline = CleaningPipeline(
+        detector=NoTextDetector(),
+        refiner=lambda _source, _detection: RefinedMask(
+            mask,
+            [region],
+            np.zeros_like(mask),
+        ),
+        cleaners={route: SolidCleaner(220) for route in ("flat", "gradient", "artwork")},
+        page_classifier=_comic_page,
+        protection_detector=_empty_protection,
+        eligibility_classifier=sfx_decision,
+    )
+    source = np.full((32, 32, 3), 100, np.uint8)
+    output = pipeline.run(source)
+
+    assert np.array_equal(output.clean_image, source)
+    assert not np.any(output.mask)
+    assert np.array_equal(output.review_mask, mask)
+
+    confirmed = pipeline.retry_region(
+        output,
+        "sfx-1",
+        output.review_mask,
+        "flat",
+        ManualRegionAction.CONFIRM_TEXT,
+    )
+    forced = pipeline.retry_region(
+        confirmed,
+        "sfx-1",
+        output.review_mask,
+        "flat",
+        ManualRegionAction.FORCE_CLEAN,
+    )
+
+    assert np.all(forced.clean_image[mask > 0] == 220)
+    assert np.array_equal(forced.clean_image[mask == 0], source[mask == 0])
+    assert not np.any(forced.review_mask[mask > 0])
+    assert np.array_equal(forced.mask, mask)
+    assert forced.regions[0].status is RegionStatus.REPAIRED
+    assert forced.regions[0].text_role is TextRole.DIALOGUE
+    assert forced.regions[0].automatic_action is AutomaticAction.CLEAN
+
+
+def test_safe_mode_cleans_closed_bubble_inside_concave_sfx_bbox() -> None:
+    from app.detector import DetectionResult, LetterboxTransform
+    from app.mask_refiner import refine_mask
+
+    source = np.full((300, 300, 3), 240, np.uint8)
+    prob = np.zeros((300, 300), np.float32)
+    source[117:233, 127:223] = 20
+    source[120:230, 130:220] = 250
+    for gx, gy in [(148, 138), (178, 138), (148, 174), (178, 174)]:
+        source[gy : gy + 22, gx : gx + 18] = 15
+        prob[gy : gy + 22, gx : gx + 18] = 0.90
+    source[70:255, 60:95] = 20
+    source[70:98, 60:255] = 20
+    prob[70:255, 60:95] = 0.90
+    prob[70:98, 60:255] = 0.90
+
+    class StaticDetector:
+        def detect(self, _image):
+            return DetectionResult(
+                mask_probability=prob,
+                blocks=[],
+                scale=LetterboxTransform(300, 300, 300, 1.0, 0, 0),
+            )
+
+    def role_by_location(_image, _mask, region, _page, _prot):
+        if region.rect.x >= 120 and region.rect.y >= 110:
+            return _clean_decision()
+        return EligibilityDecision(
+            text_role=TextRole.SFX,
+            confidence=0.95,
+            action=AutomaticAction.PRESERVE,
+            protection_reasons=[ProtectionReason.SFX_POLICY],
+            features=EligibilityFeatures(
+                enclosure_score=0,
+                backing_uniformity=0,
+                rectangular_backing=0,
+                artwork_edge_density=0.95,
+                stroke_irregularity=0.95,
+                margin_fraction=0,
+            ),
+        )
+
+    pipeline = CleaningPipeline(
+        detector=StaticDetector(),
+        refiner=refine_mask,
+        cleaners={route: SolidCleaner(250) for route in ("flat", "gradient", "artwork")},
+        page_classifier=_comic_page,
+        protection_detector=_empty_protection,
+        eligibility_classifier=role_by_location,
+    )
+    output = pipeline.run(source)
+
+    bubble = next(r for r in output.regions if r.text_role is TextRole.DIALOGUE)
+    sfx = next(r for r in output.regions if r.text_role is TextRole.SFX)
+    assert bubble.automatic_action is AutomaticAction.CLEAN
+    assert sfx.automatic_action is AutomaticAction.PRESERVE
+    # Bubble pixels must remain in eligible mask and be cleaned even inside SFX bbox.
+    assert np.any(output.mask[138:160, 148:166] > 0)
+    assert not np.any(output.review_mask[138:160, 148:166] > 0)
+    assert np.all(output.clean_image[138:160, 148:166] == 250)
+    # SFX pixels stay preserved with their proposal in review_mask.
+    assert not np.any(output.mask[72:96, 62:92] > 0)
+    assert np.any(output.review_mask[72:96, 62:92] > 0)
+    assert np.array_equal(output.clean_image[72:96, 62:92], source[72:96, 62:92])
 
 
 def test_force_clean_is_the_only_action_that_can_override_review() -> None:

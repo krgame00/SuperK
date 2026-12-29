@@ -656,3 +656,183 @@ def test_dark_clothing_spanning_crop_is_not_treated_as_enclosure() -> None:
     assert enclosure == 0.0
     assert rectangle == 0.0
 
+
+def _make_dark_caption_scene(
+    *,
+    pole_in_middle: bool = False,
+    rect_banner: bool = False,
+) -> tuple[np.ndarray, np.ndarray, MaskRegion]:
+    canvas = np.full((260, 460), 235, np.uint8)
+    canvas[:, 0:95] = 18
+    canvas[:, 400:460] = 35
+    cv2.line(canvas, (90, 125), (410, 125), 35, 6)
+    if pole_in_middle:
+        canvas[:, 195:240] = 18
+    pill = np.zeros_like(canvas)
+    if rect_banner:
+        cv2.rectangle(pill, (95, 100), (365, 150), 255, -1)
+    else:
+        cv2.rectangle(pill, (90, 95), (370, 155), 255, -1)
+        cv2.circle(pill, (90, 125), 30, 255, -1)
+        cv2.circle(pill, (370, 125), 30, 255, -1)
+    canvas[pill > 0] = (0.72 * 85 + 0.28 * canvas[pill > 0]).astype(np.uint8)
+    mask = np.zeros_like(canvas, np.uint8)
+    for gx in range(110, 345, 32):
+        cv2.rectangle(canvas, (gx - 2, 108), (gx + 22, 142), 12, -1)
+        cv2.rectangle(canvas, (gx, 110), (gx + 20, 140), 250, -1)
+        mask[108:143, gx - 2:gx + 23] = 255
+    region = MaskRegion(
+        id="dark-caption-1",
+        rect=PixelRect(x=108, y=108, width=240, height=35),
+        component_ids=(1,),
+        stroke_radius=2,
+    )
+    return cv2.cvtColor(canvas, cv2.COLOR_GRAY2RGB), mask, region
+
+
+def _empty_protection_for(mask: np.ndarray) -> ProtectionResult:
+    zeros = np.zeros_like(mask, np.uint8)
+    return ProtectionResult(zeros, zeros.copy(), [])
+
+
+def test_dark_translucent_caption_pill_touching_pole_is_dialogue_clean() -> None:
+    from app.text_eligibility import _backing_shape_scores
+
+    image_rgb, mask, region = _make_dark_caption_scene()
+    gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
+    assert _backing_shape_scores(
+        gray,
+        rect_center=(region.rect.x + region.rect.width / 2, region.rect.y + region.rect.height / 2),
+        minimum_area=region.rect.width * region.rect.height * 1.10,
+    ) == (0.0, 0.0)
+
+    decision = classify_eligibility(
+        image_rgb,
+        mask,
+        region,
+        _page(),
+        _empty_protection_for(mask),
+    )
+
+    assert decision.text_role is TextRole.DIALOGUE
+    assert decision.action is AutomaticAction.CLEAN
+
+
+def test_dark_translucent_rectangular_banner_touching_pole_is_narration_clean() -> None:
+    image_rgb, mask, region = _make_dark_caption_scene(rect_banner=True)
+
+    decision = classify_eligibility(
+        image_rgb,
+        mask,
+        region,
+        _page(),
+        _empty_protection_for(mask),
+    )
+
+    assert decision.text_role is TextRole.NARRATION
+    assert decision.action is AutomaticAction.CLEAN
+
+
+def test_dark_translucent_caption_pill_over_middle_pole_is_cleaned() -> None:
+    image_rgb, mask, region = _make_dark_caption_scene(pole_in_middle=True)
+
+    decision = classify_eligibility(
+        image_rgb,
+        mask,
+        region,
+        _page(),
+        _empty_protection_for(mask),
+    )
+
+    assert decision.text_role in (TextRole.DIALOGUE, TextRole.NARRATION)
+    assert decision.action is AutomaticAction.CLEAN
+
+
+@pytest.mark.parametrize("case", ["night_sky", "screentone_pole", "dark_panel_80pct"])
+def test_dark_backing_rescue_keeps_adversarial_non_caption_scenes_preserved(
+    case: str,
+) -> None:
+    from app.text_eligibility import _closed_dark_backing_features
+
+    if case == "night_sky":
+        gray = np.full((220, 340), 25, np.uint8)
+        mask = np.zeros_like(gray, np.uint8)
+        for gx in range(70, 250, 38):
+            cv2.rectangle(gray, (gx - 3, 85), (gx + 26, 130), 5, -1)
+            cv2.rectangle(gray, (gx, 88), (gx + 23, 127), 250, -1)
+            mask[85:131, gx - 3:gx + 27] = 255
+        rect = PixelRect(x=67, y=85, width=188, height=46)
+    elif case == "screentone_pole":
+        gray = np.full((220, 320), 230, np.uint8)
+        gray[::3, ::3] = 40
+        gray[:, 40:100] = 20
+        mask = np.zeros_like(gray, np.uint8)
+        for gx in range(80, 220, 36):
+            cv2.rectangle(gray, (gx - 3, 85), (gx + 25, 130), 10, -1)
+            cv2.rectangle(gray, (gx, 88), (gx + 22, 127), 250, -1)
+            mask[85:131, gx - 3:gx + 26] = 255
+        rect = PixelRect(x=77, y=85, width=150, height=46)
+    else:
+        gray = np.full((200, 300), 40, np.uint8)
+        gray[168:, :] = 250
+        mask = np.zeros_like(gray, np.uint8)
+        for gx in range(60, 220, 32):
+            gray[80:115, gx:gx + 20] = 248
+            mask[80:115, gx:gx + 20] = 255
+        rect = PixelRect(x=60, y=80, width=180, height=35)
+
+    assert (
+        _closed_dark_backing_features(
+            gray,
+            mask > 0,
+            (rect.x, rect.y, rect.width, rect.height),
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize("case", ["night_sky_sfx", "screentone_pole_sfx", "dark_panel_sfx"])
+def test_classify_eligibility_preserves_irregular_sfx_on_dark_non_caption_scenes(
+    case: str,
+) -> None:
+    if case == "night_sky_sfx":
+        gray = np.full((220, 340), 25, np.uint8)
+        mask = np.zeros_like(gray, np.uint8)
+        pts = np.array([[70, 125], [100, 82], [118, 118], [150, 78], [180, 126], [210, 80], [248, 124]])
+        cv2.polylines(gray, [pts], False, 5, 11)
+        cv2.polylines(gray, [pts], False, 250, 5)
+        cv2.polylines(mask, [pts], False, 255, 11)
+        rect = PixelRect(x=65, y=73, width=189, height=59)
+    elif case == "screentone_pole_sfx":
+        gray = np.full((220, 320), 230, np.uint8)
+        gray[::2, ::2] = 40
+        gray[1::2, 1::2] = 40
+        gray[:, 40:100] = 20
+        mask = np.zeros_like(gray, np.uint8)
+        pts = np.array([[80, 124], [105, 84], [130, 122], [155, 80], [185, 124], [215, 84]])
+        cv2.polylines(gray, [pts], False, 10, 11)
+        cv2.polylines(gray, [pts], False, 250, 5)
+        cv2.polylines(mask, [pts], False, 255, 11)
+        rect = PixelRect(x=75, y=75, width=146, height=55)
+    else:
+        gray = np.full((200, 300), 40, np.uint8)
+        gray[168:, :] = 250
+        mask = np.zeros_like(gray, np.uint8)
+        pts = np.array([[62, 115], [90, 78], [120, 116], [150, 76], [180, 116], [212, 78]])
+        cv2.polylines(gray, [pts], False, 248, 6)
+        cv2.polylines(mask, [pts], False, 255, 8)
+        rect = PixelRect(x=58, y=72, width=159, height=49)
+
+    region = MaskRegion(id=f"neg-{case}", rect=rect, component_ids=(1,), stroke_radius=2)
+    decision = classify_eligibility(
+        cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB),
+        mask,
+        region,
+        _page(),
+        _empty_protection_for(mask),
+    )
+
+    assert decision.action is AutomaticAction.PRESERVE
+    assert decision.text_role not in (TextRole.DIALOGUE, TextRole.NARRATION)
+
+

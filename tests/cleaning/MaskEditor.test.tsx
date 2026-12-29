@@ -264,6 +264,52 @@ describe("MaskEditor", () => {
     expect(context.drawImage).toHaveBeenCalledTimes(2);
   });
 
+  test("shows the proposal for a preserved sfx region when its applied mask is empty", async () => {
+    mockMaskPixelsByUrl = new Map([["blob:mask", false], ["blob:proposal", true]]);
+    renderMaskEditor({
+      proposalMaskUrl: "blob:proposal",
+      regions: [{ ...preservedRegion, textRole: "sfx", protectionReasons: ["sfx-policy"] }],
+    });
+    const canvas = await screen.findByRole("application", { name: "พื้นที่แก้ Mask" });
+    const context = (canvas as HTMLCanvasElement).getContext("2d")!;
+    await waitFor(() => {
+      const display = vi.mocked(context.putImageData).mock.calls.at(-1)?.[0];
+      expect(display?.data[(11 * 100 + 11) * 4 + 3]).toBe(150);
+    });
+    expect(context.drawImage).toHaveBeenCalledTimes(2);
+  });
+
+  test("shows the applied mask for an already-cleaned sfx region without falling back to proposal", async () => {
+    mockMaskPixelsByUrl = new Map([["blob:mask", true], ["blob:proposal", false]]);
+    renderMaskEditor({
+      proposalMaskUrl: "blob:proposal",
+      regions: [{ ...preservedRegion, textRole: "sfx", status: "needs_review", automaticAction: "clean", protectionReasons: ["sfx-policy"] }],
+    });
+    const canvas = await screen.findByRole("application", { name: "พื้นที่แก้ Mask" });
+    const context = (canvas as HTMLCanvasElement).getContext("2d")!;
+    await waitFor(() => {
+      const display = vi.mocked(context.putImageData).mock.calls.at(-1)?.[0];
+      expect(display?.data[(11 * 100 + 11) * 4 + 3]).toBe(150);
+    });
+    expect(context.drawImage).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(context.drawImage).mock.calls[0][0]).toHaveProperty("src", "blob:mask");
+  });
+
+  test("never loads the proposal mask for a protected region", async () => {
+    mockMaskPixelsByUrl = new Map([["blob:mask", false], ["blob:proposal", true]]);
+    renderMaskEditor({
+      proposalMaskUrl: "blob:proposal",
+      regions: [{ ...preservedRegion, textRole: "protected", protectionReasons: ["qr"] }],
+    });
+    const canvas = await screen.findByRole("application", { name: "พื้นที่แก้ Mask" });
+    const context = (canvas as HTMLCanvasElement).getContext("2d")!;
+    await waitFor(() => {
+      const display = vi.mocked(context.putImageData).mock.calls.at(-1)?.[0];
+      expect(display?.data[(11 * 100 + 11) * 4 + 3]).toBe(0);
+    });
+    expect(context.drawImage).toHaveBeenCalledTimes(1);
+  });
+
   test("primary tools and comparison describe removal and source recovery", () => {
     renderMaskEditor({ cleanUrl: "blob:cleaned" });
     expect(screen.getByRole("button", { name: "ลบข้อความ" })).toHaveAttribute("aria-pressed", "true");

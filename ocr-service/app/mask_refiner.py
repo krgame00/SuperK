@@ -8,6 +8,10 @@ from numpy.typing import NDArray
 
 from app.artwork_silhouette import is_non_text_mask_component
 from app.detector import DetectionResult, RgbImage
+from app.mask_refiner_balloons import (
+    detect_closed_light_balloons,
+    dominant_balloon_id,
+)
 from app.mask_refiner_rescue import (
     ADAPTIVE_FLOOR,
     ADAPTIVE_MIN_SEPARATION,
@@ -53,6 +57,7 @@ class MaskRegion:
     component_ids: tuple[int, ...]
     stroke_radius: int
     text_supported: bool = True
+    label_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +68,7 @@ class RefinedMask:
     envelope: BinaryMask | None = None
     """Ink pixels added by the low-coverage rescue, excluded from symbol peeling."""
     rescued_mask: BinaryMask | None = None
+    region_label_map: NDArray[np.int32] | None = None
 
 
 def build_protected_edges(
@@ -203,6 +209,7 @@ def _refine_seed_mask(
     minimum_component_area: int | None = None,
     envelope: BinaryMask | None = None,
     image_rgb: RgbImage | None = None,
+    balloon_map: NDArray[np.int32] | None = None,
 ) -> RefinedMask:
     if seed.shape != protected_edges.shape:
         raise ValueError("seed and protected_edges must have the same shape")
@@ -218,8 +225,10 @@ def _refine_seed_mask(
         connectivity=8,
     )
     combined = np.zeros_like(seed_bin, dtype=np.uint8)
+    comp_label_map = np.zeros_like(seed_bin, dtype=np.int32)
     rects: dict[int, PixelRect] = {}
     radii: dict[int, int] = {}
+    comp_balloons: dict[int, int] = {}
     height, width = seed_bin.shape
     for component_id in range(1, count):
         if int(stats[component_id, cv2.CC_STAT_AREA]) < minimum_area:
@@ -253,15 +262,37 @@ def _refine_seed_mask(
         ):
             continue
         combined[y1:y2, x1:x2] = np.maximum(combined[y1:y2, x1:x2], grown)
+        sub_labels = comp_label_map[y1:y2, x1:x2]
+        sub_labels[(grown > 0) & (sub_labels == 0)] = component_id
+        sub_labels[component > 0] = component_id
         rects[component_id] = comp_rect
         radii[component_id] = radius
+        comp_balloons[component_id] = (
+            dominant_balloon_id(balloon_map, (x1, y1, x2, y2), component > 0)
+            if balloon_map is not None
+            else 0
+        )
 
-    regions = _group_component_rects(rects, radii, seed_bin.shape)
+    regions = _group_component_rects(
+        rects,
+        radii,
+        seed_bin.shape,
+        component_balloons=comp_balloons if balloon_map is not None else None,
+    )
+    region_label_map = np.zeros_like(seed_bin, dtype=np.int32)
+    if regions:
+        lut = np.zeros(count, dtype=np.int32)
+        for region in regions:
+            if region.label_id is not None:
+                for cid in region.component_ids:
+                    lut[cid] = region.label_id
+        region_label_map = lut[comp_label_map]
     return RefinedMask(
         mask=combined,
         regions=regions,
         protected_edges=protected_edges.copy(),
         envelope=envelope.copy() if envelope is not None else None,
+        region_label_map=region_label_map,
     )
 
 
@@ -284,6 +315,7 @@ def close_paragraph_notches(
     regions: list[MaskRegion],
     envelope: BinaryMask | None,
     protected_edges: BinaryMask,
+    region_label_map: NDArray[np.int32] | None = None,
 ) -> BinaryMask:
     """Closes inter-line gaps and stepped notches in multi-line text blocks."""
     if envelope is None or not np.any(mask) or not regions:
@@ -303,14 +335,29 @@ def close_paragraph_notches(
         if not np.any(sub_mask):
             continue
 
-        closed = cv2.morphologyEx(sub_mask, cv2.MORPH_CLOSE, close_kernel)
+        use_labels = region_label_map is not None and region.label_id is not None
+        sub_labels = region_label_map[y1:y2, x1:x2] if use_labels else None
+        other_owned = (
+            (sub_labels > 0) & (sub_labels != region.label_id)
+            if sub_labels is not None
+            else None
+        )
+        own_mask = np.where(other_owned, np.uint8(0), sub_mask) if other_owned is not None else sub_mask
+        if not np.any(own_mask):
+            continue
+
+        closed = cv2.morphologyEx(own_mask, cv2.MORPH_CLOSE, close_kernel)
         sub_env = envelope[y1:y2, x1:x2]
         sub_prot = protected_edges[y1:y2, x1:x2]
 
         valid_fill = (closed > 0) & (sub_env > 0) & (sub_prot == 0)
+        if other_owned is not None:
+            valid_fill = valid_fill & ~other_owned
         sub_result = result[y1:y2, x1:x2].copy()
         sub_result[valid_fill] = 255
         result[y1:y2, x1:x2] = sub_result
+        if sub_labels is not None and region.label_id is not None:
+            sub_labels[valid_fill & (sub_labels == 0)] = region.label_id
 
     result[protected_edges > 0] = 0
     return result
@@ -323,10 +370,15 @@ def refine_mask(
     config: MaskRefinementConfig | None = None,
 ) -> RefinedMask:
     active = config or MaskRefinementConfig()
+    balloon_map, balloon_walls = detect_closed_light_balloons(
+        image_rgb,
+        detection.mask_probability,
+    )
     protected_edges = build_protected_edges(
         image_rgb,
         detection.mask_probability,
     )
+    protected_edges = np.maximum(protected_edges, balloon_walls)
     h, w = image_rgb.shape[:2]
     envelope = np.zeros((h, w), dtype=np.uint8)
     if detection.evidence_regions:
@@ -357,7 +409,9 @@ def refine_mask(
         envelope[protected_edges > 0] = 0
 
     seed = (detection.mask_probability >= effective_threshold).astype(np.uint8) * 255
+    seed[balloon_walls > 0] = 0
     completed_seed = complete_glyph_mask(image_rgb, seed, envelope, protected_edges)
+    completed_seed[balloon_walls > 0] = 0
 
     refined = _refine_seed_mask(
         completed_seed,
@@ -365,6 +419,7 @@ def refine_mask(
         minimum_component_area=active.minimum_component_area,
         envelope=envelope,
         image_rgb=image_rgb,
+        balloon_map=balloon_map,
     )
     if detection.evidence_regions:
         trusted = np.zeros_like(refined.mask)
@@ -394,6 +449,9 @@ def refine_mask(
         for region in refined.regions:
             r = region.rect
             pixels = refined.mask[r.y : r.y + r.height, r.x : r.x + r.width] > 0
+            if refined.region_label_map is not None and region.label_id is not None:
+                sub_labels = refined.region_label_map[r.y : r.y + r.height, r.x : r.x + r.width]
+                pixels = pixels & ((sub_labels == 0) | (sub_labels == region.label_id))
             support = trusted[r.y : r.y + r.height, r.x : r.x + r.width] > 0
             supported = (
                 bool(np.any(pixels))
@@ -407,6 +465,7 @@ def refine_mask(
         refined.regions,
         envelope,
         protected_edges,
+        region_label_map=refined.region_label_map,
     )
     return replace(refined, mask=smoothed_mask)
 
@@ -425,6 +484,7 @@ def _group_component_rects(
     rects: dict[int, PixelRect],
     radii: dict[int, int],
     image_shape: tuple[int, ...],
+    component_balloons: dict[int, int] | None = None,
 ) -> list[MaskRegion]:
     if not rects:
         return []
@@ -449,6 +509,14 @@ def _group_component_rects(
 
     for index, left_id in enumerate(component_ids):
         for right_id in component_ids[index + 1 :]:
+            if component_balloons is not None:
+                left_bid = component_balloons.get(left_id, 0)
+                right_bid = component_balloons.get(right_id, 0)
+                if left_bid != right_bid:
+                    continue
+                if left_bid > 0:
+                    union(left_id, right_id)
+                    continue
             left = rects[left_id]
             right = rects[right_id]
             if _rect_distance(left, right) > maximum_gap:
@@ -472,6 +540,7 @@ def _group_component_rects(
                 rect=PixelRect(x=left, y=top, width=right - left, height=bottom - top),
                 component_ids=tuple(group),
                 stroke_radius=max(radii[component_id] for component_id in group),
+                label_id=index,
             ),
         )
     return regions

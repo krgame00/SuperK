@@ -121,10 +121,14 @@ export function useMaskRegionLoader({
       const rect = regions.find(region => region.id === regionId)?.rect;
       applyRegionDisplayMaskInPlace(source, rect);
       const snapshot = regionSnapshotsRef.current.get(key);
-      // Review status also applies to regions that were already cleaned.
-      // Show their actual removal mask; use a proposal only for an empty region.
+      // Review and SFX regions can be preserved with an empty applied removal mask
+      // (while already-cleaned regions carry real removal pixels in mask.png).
+      // Show their actual removal mask when present; fall back to the proposal mask
+      // only when the applied mask is empty inside the region.
+      const supportsProposalFallback =
+        selectedRegionTextRole === "review" || selectedRegionTextRole === "sfx";
       if (!snapshot && !readingProposal && rect && !maskHasPixels(source, rect) &&
-        selectedRegionTextRole === "review" && proposalMaskUrl && proposalMaskUrl !== maskUrl) {
+        supportsProposalFallback && proposalMaskUrl && proposalMaskUrl !== maskUrl) {
         readingProposal = true;
         maskImage.src = proposalMaskUrl;
         return;
