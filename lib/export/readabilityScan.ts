@@ -12,6 +12,7 @@ import {
   type TranslatedBubble,
 } from "@/lib/translationOverlay";
 import { resolveBubbleTextStyle } from "@/lib/colorMatching/resolveTextStyle";
+import { ensureCanvasFontLoaded } from "@/lib/overlay/canvasFont";
 import {
   ADAPTIVE_BUBBLE_MAX_SCALE,
   BUBBLE_LINE_HEIGHT_RATIO,
@@ -198,13 +199,13 @@ export async function scanPageGeometry(input: Omit<PageGeometryInput, "width" | 
   const width = sourceImage?.naturalWidth ?? 0;
   const height = sourceImage?.naturalHeight ?? 0;
   if (!document.fonts?.load) return { findings: [], unavailableReason: "ตรวจสถานะฟอนต์ไม่ได้" };
-  try {
-    const fontFamily = resolveCanvasFontFamily(input.textStyle?.fontFamily);
-    const loaded = await document.fonts.load(`bold 16px ${fontFamily}`);
-    if (loaded.length === 0 || !document.fonts.check(`bold 16px ${fontFamily}`)) {
-      return { findings: [], unavailableReason: "โหลดฟอนต์สำหรับตรวจการจัดข้อความไม่ได้" };
-    }
-  } catch {
+  const fontFamily = resolveCanvasFontFamily(input.textStyle?.fontFamily);
+  const sampleText = input.bubbles
+    .filter((b) => !b.deleted)
+    .map((b) => b.t || b.translated || "")
+    .join(" ");
+  const loaded = await ensureCanvasFontLoaded(fontFamily, sampleText);
+  if (!loaded) {
     return { findings: [], unavailableReason: "โหลดฟอนต์สำหรับตรวจการจัดข้อความไม่ได้" };
   }
   const result = assessPageGeometry({
@@ -215,7 +216,6 @@ export async function scanPageGeometry(input: Omit<PageGeometryInput, "width" | 
   const backgroundImage = !input.backgroundUrl || input.backgroundUrl === input.pageUrl
     ? sourceImage : await loadImage(input.backgroundUrl);
   if (!backgroundImage) return { ...result, unavailableReason: "ตรวจสีไม่ได้: โหลดภาพพื้นหลังไม่สำเร็จ" };
-  const fontFamily = resolveCanvasFontFamily(input.textStyle?.fontFamily);
   for (const measurement of result.measurements) {
     const style = resolveBubbleTextStyle(measurement.bubble, input.textStyle);
     const base = { pageUrl: input.pageUrl, pageIndex: input.pageIndex,

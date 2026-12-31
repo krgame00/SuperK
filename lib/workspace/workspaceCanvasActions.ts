@@ -1,4 +1,5 @@
 import { applyTranscriptUpdatesToBubbles } from "@/lib/editing/transcriptUpdates";
+import { ensureCanvasFontLoaded } from "@/lib/overlay/canvasFont";
 import type { TranslatedBubble } from "@/lib/translationOverlay";
 
 export interface TextSizePageLike {
@@ -234,6 +235,9 @@ export async function batchApplyWorkspaceTypography({
   );
 
   try {
+    if (updates.fontFamily !== undefined) {
+      await ensureCanvasFontLoaded(updates.fontFamily);
+    }
     let totalUpdatedBubbles = 0;
     for (const pageItem of targetPages) {
       const pageUrl = pageItem.url;

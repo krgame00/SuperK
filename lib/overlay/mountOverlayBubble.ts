@@ -25,7 +25,11 @@ import {
   fitTextInAdaptiveBubble,
   getReadableMinimumFontSize,
 } from "./bubbleTextFit";
-import { resolveBubbleFontFamily } from "./canvasFont";
+import {
+  ensureCanvasFontLoaded,
+  isCanvasFontLoaded,
+  resolveBubbleFontFamily,
+} from "./canvasFont";
 import { ADAPTIVE_BUBBLE_MAX_SCALE } from "../typeset/textLayoutCore";
 import {
   resolveInitialBubbleLayout,
@@ -347,6 +351,9 @@ export function mountOverlayBubble({
     set sourceFontLoaded(value: boolean) { sourceFontLoaded = value; },
   };
 
+  let pendingFontLoadToken = 0;
+  const attemptedFontLoads = new Set<string>();
+
   const renderBubble = (
     availableHeight?: number,
     snapshotScale = 1,
@@ -376,6 +383,38 @@ export function mountOverlayBubble({
       snapshotScale,
       widthLayoutPreview,
     );
+
+    if (
+      viewMode !== "offscreen" &&
+      typeof document !== "undefined" &&
+      typeof document.fonts?.load === "function" &&
+      typeof document.fonts?.check === "function"
+    ) {
+      const activeStyle = textStyleRef?.current || ts;
+      const activeFontFam = resolveBubbleFontFamily(b, activeStyle);
+      const bubbleText = b.t || b.translated || "";
+      if (
+        !isCanvasFontLoaded(activeFontFam, bubbleText) &&
+        !attemptedFontLoads.has(activeFontFam)
+      ) {
+        attemptedFontLoads.add(activeFontFam);
+        const token = ++pendingFontLoadToken;
+        void ensureCanvasFontLoaded(activeFontFam, bubbleText).then((loaded) => {
+          if (
+            !loaded ||
+            token !== pendingFontLoadToken ||
+            isStaleOverlay() ||
+            !bCanvas.isConnected
+          ) {
+            return;
+          }
+          const latestFontFam = resolveBubbleFontFamily(b, textStyleRef?.current || ts);
+          if (latestFontFam !== activeFontFam) return;
+          delete b.layoutSnapshot;
+          renderBubble();
+        });
+      }
+    }
   };
 
   b.render = renderBubble;

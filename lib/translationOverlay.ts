@@ -23,7 +23,10 @@ import {
   compactOverlayPageKey,
   readPageOverlayAdjustments,
 } from "./overlay/overlayAdjustmentStore";
-import { resolveCanvasFontFamily } from "./overlay/canvasFont";
+import {
+  ensureBubblesFontsLoaded,
+  resolveCanvasFontFamily,
+} from "./overlay/canvasFont";
 import { enrichAndOrganizePageBubbles } from "./overlay/preparePageBubbles";
 import { mountOverlayBubble } from "./overlay/mountOverlayBubble";
 
@@ -196,15 +199,7 @@ export async function applyTranslationOverlay(
       fontSizeMultiplier: 1.0,
     };
     const resolvedFontFam = resolveCanvasFontFamily(currentTextStyle.fontFamily);
-    let sourceFontLoaded = false;
-    try {
-      await document.fonts.load(`bold 16px ${resolvedFontFam}`);
-      sourceFontLoaded =
-        typeof document.fonts.check === "function" &&
-        document.fonts.check(`bold 100px ${resolvedFontFam}`);
-    } catch {
-      // Font loading is best-effort; measurement falls back below.
-    }
+    const sourceFontLoaded = await ensureBubblesFontsLoaded(real, currentTextStyle);
     if (isStaleOverlay()) return;
     if (!img.naturalWidth && !img.complete && attempt < 25) {
       const onLoad = () => {
@@ -333,9 +328,8 @@ export async function applyTranslationOverlay(
     if (img.complete && img.naturalWidth) paint();
     else img.onload = () => paint();
   };
-  if (typeof document !== "undefined" && document.fonts?.load) {
-    document.fonts
-      .load(`1em ${resolveCanvasFontFamily(textStyleRef?.current?.fontFamily)}`)
+  if (typeof document !== "undefined" && typeof document.fonts?.load === "function") {
+    ensureBubblesFontsLoaded(real, textStyleRef?.current)
       .then(paintWhenReady)
       .catch(paintWhenReady);
   } else {

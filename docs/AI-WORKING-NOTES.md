@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Thai Manga Font Subset Loading & Single-Click Auto-Repaint Fix — 2026-12-31
+
+### Status: VERIFIED WORKING (`130/130` Vitest across 9 suites, `typecheck`/`lint`/`npm run build` PASS, `442 files < 600 lines`, live Chromium cold-cache `unique=4/4` + live UI E2E single-click switch `unique=5/5`, `superk-desktop.exe` PID `25152` running)
+
+1) **Root Causes Confirmed & Fixed:**
+   - **Missing Thai `unicode-range` Sample in `document.fonts.load()` (`lib/overlay/canvasFont.ts`, `lib/translationOverlay.ts`, `lib/sourceTextSizeClient.ts`, `lib/export/readabilityScan.ts`):** `next/font/google` splits each Thai font into separate Latin (`U+0-FF`) and Thai (`U+E01-E5B`) `.woff2` subsets. Calling `document.fonts.load(font)` without a Thai sample string loaded only Latin, leaving `document.fonts.check(..., 'กขค') === false` on cold cache (reproduced live on `Itim`, `Mali`, `Sriracha`, and `Kanit`). Added `CANVAS_FONT_SAMPLE_TEXT`, `isCanvasFontLoaded()`, `ensureCanvasFontLoaded()` (loads `400` and `700` with Thai+Latin sample), and `ensureBubblesFontsLoaded()` (loads global, per-bubble, and `categoryFonts` overrides). Also fixed `--font-manga` / `"manga"` to resolve via `--font-itim` instead of literal `"Itim, sans-serif"`.
+   - **Synchronous Canvas Repaint Before Font Load (`lib/overlay/mountOverlayBubble.ts`, `lib/workspace/workspaceCanvasActions.ts`):** Selecting a font in `แก้ไขข้อความ -> แบบอักษร` painted synchronously with the fallback font while the Thai `.woff2` downloaded in the background, forcing a second selection to see the real font. Added a guarded auto-repaint hook inside `mountOverlayBubble.ts` (`pendingFontLoadToken`, `attemptedFontLoads`, `isStaleOverlay()`, `bCanvas.isConnected`, `latestFontFam === activeFontFam`) that clears stale `b.layoutSnapshot` and repaints once the selected font finishes loading, and preloaded `updates.fontFamily` in `batchApplyWorkspaceTypography()`.
+   - **Preserved Non-Builtin Font Key in `sourceTextSizeClient.ts`:** Used `BUILTIN_CANVAS_FONT_VARS[primary]` for all 16 built-in Thai fonts while keeping unknown font names intact (preserving `tests/translation/sourceSizePreparation.test.ts`).
+
+2) **Tests & Verification Evidence:**
+   - Added `tests/overlay/canvasFontLoading.test.ts` (4 tests: Thai sample `400`/`700` loading + `--font-manga` resolution, global/per-bubble/`categoryFonts` loading, single `applyUpdates` auto-repaint, and rapid `Mali -> Sriracha` race guard).
+   - Vitest (9 suites): **`9 passed (9), 130 passed (130)`** (`VITEST=0`).
+   - Static checks & build: `npm run typecheck` (`0`), `npm run lint` (`0`), `node scripts/check-file-size.mjs` (`442 files checked (< 600 lines)`, `0`), `npm run build` (`22/22` routes, `0`).
+   - Live Chromium cold-cache verification (`http://127.0.0.1:3000/`): `Itim`, `Mali`, `Sriracha`, `Kanit` all changed from `beforeThai=false` to `after400=true, after700=true, diffFromFallback=true`, **`uniqueHashes=4/4`**.
+   - Live UI E2E single-click `#text-font-family` switch (`verify_font_switch_e2e.cjs` on live `http://127.0.0.1:3000/`): `Itim`, `Mali`, `Sriracha`, `Kanit`, `Chonburi` rendered **`unique=5/5`** distinct canvas PNGs with `checkThai400=true, checkThai700=true, errors=[]` on the first selection.
+
 ## Database Audit Remediation (`DB-F01`–`DB-F09`: SQLite Migration v2, Atomic IndexedDB & ADR-0002 `project_id`) — 2026-12-30
 
 ### Status: VERIFIED WORKING (`443 passed` pytest, `ruff` PASS, `51/51` Vitest / `570 passed`, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS; prior CI Run `52565707255` on `a1ea5bb` passed 6/6 jobs)

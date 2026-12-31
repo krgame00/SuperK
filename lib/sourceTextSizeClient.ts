@@ -1,4 +1,6 @@
 import { estimateSourceTextTiltAngle, type TranslatedBubble } from './translationOverlay';
+import { BUILTIN_CANVAS_FONT_VARS } from './customFonts';
+import { ensureCanvasFontLoaded } from './overlay/canvasFont';
 import { detectClosedSourceTextSpace, SOURCE_SPACE_POLICY } from './sourceTextSpace';
 import { normalizeBubbleBox, sampleBubbleRegionFromImageData } from './colorMatching/canvasSampler';
 import { analyzeSourceLetterSize, calibrateOutputBodyMetric, resolveSourceFontSize, sourcePixelRevision, sourceRegionKey,
@@ -7,8 +9,9 @@ import { analyzeSourceLetterSize, calibrateOutputBodyMetric, resolveSourceFontSi
 /** Preparation only: original-image work is deliberately outside overlay/gesture rendering. */
 export async function prepareNewSourceSizing(bubbles:TranslatedBubble[], image:HTMLImageElement, family:string, targets?:ReadonlySet<TranslatedBubble>):Promise<void> {
   const primary=family.split(',')[0].trim().replace(/^["']|["']$/g,'').toLowerCase();
-  if(['itim','prompt','kanit','sarabun','mitr','chakra petch'].includes(primary)) {
-    const registered=getComputedStyle(document.documentElement).getPropertyValue(`--font-${primary.replace(/ /g,'-')}`).trim();
+  const varName=BUILTIN_CANVAS_FONT_VARS[primary];
+  if(varName && typeof document!=='undefined') {
+    const registered=getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
     if(registered) family=registered;
   }
   const fresh=bubbles.filter(b=>(!targets || targets.has(b)) && (b.sourceSizing?.mode==='auto' || (!b.sourceSizing && b.targetFontSize===undefined)));
@@ -17,11 +20,10 @@ export async function prepareNewSourceSizing(bubbles:TranslatedBubble[], image:H
   const width=image.naturalWidth||image.width||0,height=image.naturalHeight||image.height||0;
   let ctx:CanvasRenderingContext2D|null=null,rgba:Uint8ClampedArray|undefined;
   let revision='original-pixels-unavailable';
-  let loaded=false;
-  try {
-    await document.fonts.load(`bold 100px ${family}`);
-    loaded=typeof document.fonts.check==='function' && document.fonts.check(`bold 100px ${family}`);
-  } catch { /* A failed load is a labeled fallback, never a precise match. */ }
+  const loaded = await ensureCanvasFontLoaded(
+    family,
+    fresh.map((b) => b.t || b.translated || "").join(" "),
+  );
   const canvas=document.createElement('canvas');
   try {
     // Bound original preparation allocations; no resampling can silently turn
