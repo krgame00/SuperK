@@ -124,3 +124,70 @@ def test_empty_region_yields_empty_masks() -> None:
     text, symbols = peel_solid_symbols(np.zeros((40, 40), np.uint8))
     assert _ink(text).sum() == 0
     assert _ink(symbols).sum() == 0
+
+
+def test_elongated_dilated_text_column_is_not_peeled() -> None:
+    canvas = np.zeros((350, 160), np.uint8)
+    # Exact joined-balloon geometry from region-2: two dilated vertical columns.
+    canvas[10:172, 85:146] = 255  # 61x162 (smaller column, share < 0.5)
+    canvas[156:335, 8:71] = 255   # 63x179 (larger column)
+
+    text, symbols = peel_solid_symbols(canvas)
+
+    assert _ink(symbols).sum() == 0
+    assert np.array_equal(_ink(text), _ink(canvas))
+
+
+def test_compact_dilated_cjk_glyphs_are_not_peeled_when_image_provided() -> None:
+    image = np.full((120, 140, 3), 255, dtype=np.uint8)
+    mask = np.zeros((120, 140), dtype=np.uint8)
+    # Smaller compact dilated blob (44x48, within MAX_AREA/MAX_SIDE/MAX_ASPECT)
+    # covering multiple separate thin glyph strokes on white background.
+    for row in range(3):
+        y = 18 + row * 12
+        for col in range(3):
+            x = 20 + col * 12
+            image[y : y + 3, x : x + 8] = 10
+            image[y : y + 8, x + 3 : x + 5] = 10
+    mask[12:60, 16:60] = 255
+    # Larger second blob so the compact blob's region share is below 0.5.
+    mask[10:110, 74:134] = 255
+
+    text, symbols = peel_solid_symbols(mask, image_rgb=image)
+
+    assert _ink(symbols).sum() == 0
+    assert np.array_equal(_ink(text), _ink(mask))
+
+
+def test_real_solid_heart_or_note_in_image_is_still_peeled() -> None:
+    image = np.full((100, 120, 3), 255, dtype=np.uint8)
+    mask = np.zeros((100, 120), dtype=np.uint8)
+    # Real solid black ellipse (24x20) dilated by ~3px in region_mask.
+    cv2.ellipse(image, (28, 45), (12, 10), 0, 0, 360, (10, 10, 10), thickness=-1)
+    cv2.ellipse(mask, (28, 45), (15, 13), 0, 0, 360, 255, thickness=-1)
+    expected_sym = mask.copy()
+    # Adjacent text strokes so symbol share < 0.5.
+    for row in range(4):
+        y = 16 + row * 18
+        image[y : y + 5, 58:110] = 15
+        mask[y : y + 8, 56:112] = 255
+
+    text, symbols = peel_solid_symbols(mask, image_rgb=image)
+
+    assert np.array_equal(_ink(symbols), _ink(expected_sym))
+    assert np.array_equal(_ink(text), _ink(mask) - _ink(expected_sym))
+
+
+def test_hollow_ring_glyph_in_dilated_blob_is_not_peeled_with_image() -> None:
+    image = np.full((100, 120, 3), 255, dtype=np.uint8)
+    mask = np.zeros((100, 120), dtype=np.uint8)
+    # Single glyph with an enclosed counter (e.g., bold 'O' / '口') whose mask was dilated solid.
+    cv2.rectangle(image, (18, 22), (46, 52), (10, 10, 10), thickness=5)
+    mask[16:58, 12:52] = 255
+    # Larger second blob so the hollow glyph blob stays under 0.5 share.
+    mask[10:94, 62:114] = 255
+
+    text, symbols = peel_solid_symbols(mask, image_rgb=image)
+
+    assert _ink(symbols).sum() == 0
+    assert np.array_equal(_ink(text), _ink(mask))

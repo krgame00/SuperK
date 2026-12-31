@@ -1,5 +1,40 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Round 4 Retraining Experiment (`TextVsArtworkNet` on `43 + 3` Pages) — 2026-12-31
+
+### Status: PAUSED / KEPT ROUND 1 (`ocr-service/models/text_vs_artwork.onnx` stays R1 `19B8F9838EE049D4`; R4 archived in `.scratch/step3_classifier/text_vs_artwork_r4.onnx`)
+
+1) **Leakage-Safe Dataset Audit (`.scratch/step3_classifier/build_r4_dataset.py`):**
+   - Scanned `F:\manga-cache\ocr-jobs\jobs\*\source.png` and `ocr-service\.cache\jobs\*\source.png` using `32×32` grayscale MAD (`<= 5.0` excluded).
+   - Accepted **`3` genuinely new Chinese manga pages** (`00454754`, `d0b9ebbc`, `eea268e4`, `1062×1500`); excluded **`139` Golden duplicates** (`MAD=0.00`, including `0bcb2b69` -> `page_02` and `6342df61` -> `page_04`) and **`21` prior 43-page duplicates**.
+   - Extracted `+25 pos_user_ocr`, `+3 neg_user_gate_rejected`, `+108 neg_user_mined_art` (`2` ambiguous skipped) with `artwork_classifier=None` and merged onto the clean Round 1 base (`1,995` patches across `45` pages with samples, `POS=460`, `NEG=1,535`).
+
+2) **Training & Head-to-Head Comparison (`R4` vs `R1` on RTX 5050 CUDA, `65.4s`, ONNX `1.87 MB`, `max_diff=8.643e-07`, `0.232 ms/box`):**
+   - **Held-out Golden (14 untouched pages):**
+     - `R1` (production): `AUC_all=0.9587`, `AUC_seg_hard=0.8472`, `min_TP=0.0710`, `min_seg>=80=0.8797`, `drop>=80@min=4/5`, `drop>=80@0.30=4/5`.
+     - `R4` (candidate): `best_val_auc=0.9840`, `AUC_all=0.9470` (`-0.0117`), `AUC_seg_hard=0.8958` (`+0.0486`), `min_TP=0.0941`, `min_seg>=80=0.8383`, `drop>=80@min=5/5`, `drop>=80@0.30=4/5`.
+   - **Full Standalone Golden Benchmark (`scripts/benchmark_detector.py --dir tests/golden`):**
+     - `R4`: `TP=150/150` (`Recall=1.0000`), `FP=8` (`158` blocks), `Micro P=94.94%`, `Micro F1=0.9740`, `Perfect F1=9/14`, mean `570.43 ms/page` (exact accuracy parity with `R1`, slightly slower than R1 `514.32 ms/page`).
+   - **3 New User Pages Check:** `R4` dropped `eea268e4 (590,540,38×133)` from `R1=0.9912` to `R4=0.1969` (unacceptable risk on a vertical text block).
+
+3) **Retention Decision:**
+   - Kept **Round 1** (`SHA-256 19B8F9838EE049D4`) verified byte-for-byte in `ocr-service/models/text_vs_artwork.onnx` because `R4` regressed `AUC_all` (`0.9587 -> 0.9470`) and dropped confidence on `eea268e4 (590,540,38×133)`. Ready for Round 5 once more unique chapter pages are cached or exported.
+
+## Fix `peel_solid_symbols` Peeling Text Columns in Joined Balloons (`00454754`) — 2026-12-31
+
+### Status: VERIFIED WORKING (`446/447` pytest parallel + flake `1/1` rerun PASS, `ruff` PASS, `442 files < 600 lines`, real-model proof `TOTAL_PROT_PX=0`, `region-2`/`region-7` fully restored & `repaired`, OCR restarted PID `30232`)
+
+1) **Root Cause & Fix (`ocr-service/app/solid_symbols.py`, `ocr-service/app/pipeline.py`):**
+   - Cached job `004547541ef94fd0a8e1541f954683ab` showed the detector and `mask_refiner` captured both columns of `region-2` (`16,875 px`, `7,607 px` top-right) and `region-7` (`15,730 px`, `5,079 px` top-right), but `peel_solid_symbols()` misclassified each dilated vertical text column (`61×162` aspect `2.66`, `41×165` aspect `4.02`, fill `0.77–0.86`, share `< 0.50`, `hole_ratio=0`) as a hand-drawn solid symbol and routed it to `protected_mask`.
+   - Added compact-symbol geometry caps (`SOLID_SYMBOL_MAX_AREA=2500`, `SOLID_SYMBOL_MAX_SIDE=72`, `SOLID_SYMBOL_MAX_ASPECT=2.0`) and optional `image_rgb`-grounded `_is_solid_image_symbol()` verification (requires `1–3` foreground ink CCs, dominant share `>= 0.65`, ink fill `>= 0.52`, ink area `>= 60`, min side `>= 12`, aspect `<= 2.0`, and no enclosed glyph counter holes).
+   - Wired `image_rgb=image_rgb` from `CleaningPipeline._build_eligibility()` in `ocr-service/app/pipeline.py`.
+
+2) **Tests & Real-Model Evidence:**
+   - Added 4 tests in `ocr-service/tests/test_solid_symbols.py` (`test_elongated_dilated_text_column_is_not_peeled`, `test_compact_dilated_cjk_glyphs_are_not_peeled_when_image_provided`, `test_real_solid_heart_or_note_in_image_is_still_peeled`, `test_hollow_ring_glyph_in_dilated_blob_is_not_peeled_with_image`).
+   - `pytest ocr-service/tests -q -m "not model" -p no:cacheprovider`: `446 passed, 1 failed` (parallel timing flake `test_be_f02_circuit_breaker_recovers_after_cooldown_and_timeout_label_uses_seconds`, rerun solo -> **`1 passed`**); `ruff` -> **`All checks passed!`**, `node scripts/check-file-size.mjs` -> **`442 files checked (< 600 lines)`**.
+   - Real-model `pipe.run(..., SAFE)` on `F:\manga-cache\ocr-jobs\jobs\004547541ef94fd0a8e1541f954683ab\source.png`: **`TOTAL_PROT_PX=0`**; `region-2` `mask_tr: 0 -> 7,607` (`mask_full: 9,268 -> 16,875`, `prot_tr=0`, `repaired`); `region-7` `mask_tr: 182 -> 5,079` (`mask_full: 9,931 -> 15,730`, `prot_tr=0`, `repaired`).
+   - Restarted `superk-desktop.exe` (`PID 31304`) with fresh `:8765` OCR service (`PID 30232`, `WEB_OK=True`, `OCR_OK=True`).
+
 ## Thai Manga Font Subset Loading & Single-Click Auto-Repaint Fix — 2026-12-31
 
 ### Status: VERIFIED WORKING (`130/130` Vitest across 9 suites, `typecheck`/`lint`/`npm run build` PASS, `442 files < 600 lines`, live Chromium cold-cache `unique=4/4` + live UI E2E single-click switch `unique=5/5`, `superk-desktop.exe` PID `25152` running)

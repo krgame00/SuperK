@@ -455,7 +455,11 @@ class CleaningPipeline:
                     if refined.rescued_mask is not None
                     else None
                 )
-                text_mask, symbols_mask = peel_solid_symbols(region_mask, keep_mask=rescued_keep)
+                text_mask, symbols_mask = peel_solid_symbols(
+                    region_mask,
+                    keep_mask=rescued_keep,
+                    image_rgb=image_rgb,
+                )
                 if np.any(symbols_mask):
                     # Hand-drawn symbols (music notes, hearts) inside a dialogue
                     # region are artwork: divert them to protection so they are
