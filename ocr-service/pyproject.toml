@@ -1,7 +1,30 @@
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP"]
 ignore = ["E402"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+follow_imports = "silent"
+warn_unused_ignores = true
+warn_redundant_casts = true
+files = [
+    "app/settings.py",
+    "app/schemas.py",
+    "app/api_schemas.py",
+    "app/circuit_breaker.py",
+    "app/model_store.py",
+    "app/job_store_sqlite.py",
+    "app/job_store_io.py",
+    "app/job_store_restore.py",
+    "app/jobs.py",
+    "app/api_helpers.py",
+    "app/api.py",
+    "app/job_worker.py",
+    "app/api_tools_routes.py",
+    "app/ort_utils.py",
+]

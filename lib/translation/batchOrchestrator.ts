@@ -4,7 +4,10 @@
 // batchRetryActions.ts; all state and refs stay in useTranslation and arrive
 // via the deps object.
 
-import { sendDesktopNotification } from "@/lib/translation/runtimeHelpers";
+import {
+  isDesktopNotificationsOptedIn,
+  sendDesktopNotification,
+} from "@/lib/translation/runtimeHelpers";
 import { loadStoryContextState, shouldUseSequentialBatch } from "@/lib/storyContextStore";
 import type { DiagnosticDetail } from "@/lib/translation/diagnostics";
 import { TRANSLATION_ABORT_REASON } from "@/lib/translation/requestError";
@@ -63,6 +66,7 @@ export function useBatchTranslationOrchestrator(deps: BatchOrchestratorDeps) {
 
     translationOperationLockRef.current = true;
     if (
+      isDesktopNotificationsOptedIn() &&
       typeof window !== "undefined" &&
       typeof Notification !== "undefined" &&
       Notification.permission === "default"
@@ -299,8 +303,8 @@ export function useBatchTranslationOrchestrator(deps: BatchOrchestratorDeps) {
       const finalResultBase =
         quotaFailureMessage
           ?? (failedPages.length === 0
-            ? "✅ แปลเสร็จเรียบร้อยแล้ว"
-            : `⚠️ แปลเสร็จ แต่หน้า ${failedPages.join(", ")} ต้องลองใหม่`);
+            ? "แปลเสร็จเรียบร้อยแล้ว"
+            : `แปลเสร็จ แต่หน้า ${failedPages.join(", ")} ต้องลองใหม่`);
       const finalResultText = `${finalResultBase} · ใช้เวลารวม ${totalElapsedLabel}`;
       setTranslationResult(finalResultText);
       recordBatchMetrics(false);

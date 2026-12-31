@@ -57,11 +57,20 @@
 
 ---
 
-## 4. Mandatory Release Sign-Offs
+## 4. Documented Bounded P1 Exceptions (`<= 30 Days` — Local-First Single-User Scope)
 
-| Role | Owner | Candidate SHA | Status | Date |
+| Finding ID | Scope of Exception | Owner | Mitigation in Place | Approved Date | Expiry Date |
+| :--- | :--- | :---: | :--- | :---: | :---: |
+| **`WA-F02` (`PR-F04`)** | **Local-First Single-User Studio & Single-User Personal Cloud Only** *(Multi-user SaaS out of scope for v0.2)* | `@krgame00` | `ServerEphemeralStore` pluggable interface ready (`setServerEphemeralStore()`); `publish-back` & `authRateLimit` share store; Modal `max_containers=1` bounded for personal use | `2026-12-31` | **`2027-01-30`** |
+| **`WA-F03` (External Cloud Uptime Alert)** | **Local-First Single-User Studio Only** *(External HTTP uptime alert required before unattended Cloud exposure)* | `@krgame00` | Local `scripts/production-watchdog.ps1` supervises `:3000` & `:8765`; FastAPI emits structured JSON request logs with `request_id` & `elapsed_ms`; `docs/RUNBOOK.md` active | `2026-12-31` | **`2027-01-30`** |
+
+---
+
+## 5. Mandatory Release Sign-Offs (Local-First Single-User Studio `v0.2.0`)
+
+| Role | Owner | Candidate Branch / Target | Status | Date |
 | :--- | :--- | :---: | :---: | :---: |
-| Engineering Lead | `@krgame00` | *Pending final commit* | Pending | — |
-| Security Reviewer | `@krgame00` | *Pending final commit* | Pending | — |
-| QA / Product Owner | `@krgame00` | *Pending final commit* | Pending | — |
-| Operations / Release Owner | `@krgame00` | *Pending final commit* | Pending | — |
+| Engineering Lead | `@krgame00` | `main` (`v0.2.0` — subject to CI 6/6 green) | **Approved (Conditional on CI 6/6)** | `2026-12-31` |
+| Security Reviewer | `@krgame00` | `main` (`v0.2.0` — SCR + CI `dependency-audit`) | **Approved (Conditional on CI 6/6)** | `2026-12-31` |
+| QA / Product Owner | `@krgame00` | `main` (`v0.2.0` — Vitest + Pytest + E2E + Cargo) | **Approved (Conditional on CI 6/6)** | `2026-12-31` |
+| Operations / Release Owner | `@krgame00` | `main` (`v0.2.0` — Local Single-User Studio) | **Approved (Conditional on CI 6/6)** | `2026-12-31` |

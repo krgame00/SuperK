@@ -145,7 +145,7 @@ export function useMaskEditorSubmissions({
 
     submittingRef.current = true;
     setIsFastInpainting(true);
-    setStatusMessage("⚡ กำลังคลีนเฉพาะจุดด้วย Fast LaMa…");
+    setStatusMessage("กำลังคลีนเฉพาะจุดด้วย Fast LaMa…");
     const started = Date.now();
 
     try {
@@ -235,7 +235,7 @@ export function useMaskEditorSubmissions({
       await onRetry(regionId, authMaskBlob, cleaner, "force-clean");
 
       const elapsed = Math.round(Date.now() - started);
-      setStatusMessage(`⚡ คลีนจุด #${currentIndex + 1} เรียบร้อย (${elapsed}ms)`);
+      setStatusMessage(`คลีนจุด #${currentIndex + 1} เรียบร้อย (${elapsed}ms)`);
       setComparison("cleaned");
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : "คลีนเฉพาะจุดไม่สำเร็จ");

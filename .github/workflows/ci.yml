@@ -34,7 +34,7 @@ jobs:
       - run: npm run build
 
   backend:
-    name: Backend (pytest + ruff)
+    name: Backend (pytest + ruff + mypy)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,8 +47,10 @@ jobs:
           cache: pip
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install --require-hashes -r requirements.lock
+      - run: pip install --no-cache-dir mypy
       - run: pytest tests -q -m "not model"
-      - run: ruff check app scripts tests
+      - run: ruff check app scripts tests modal_app.py
+      - run: mypy --config-file pyproject.toml
 
   e2e:
     name: E2E (Playwright Chromium)
@@ -85,11 +87,15 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   docker:
-    name: Docker (standalone image build)
+    name: Docker (frontend + ocr-service images)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t superk-ci:check .
+      - run: docker build -t superk-ocr-ci:check ./ocr-service
+      - name: Verify ocr-service production image excludes dev tools & keeps manifest
+        run: |
+          docker run --rm superk-ocr-ci:check python -c "import importlib.util, pathlib; assert importlib.util.find_spec('pytest') is None; assert pathlib.Path('/app/models_manifest.json').is_file()"
 
   dependency-audit:
     name: Dependency Audit (npm + pip-audit + cargo-audit)
@@ -122,6 +128,7 @@ jobs:
           # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): unpatched in pillow==13.0.0 (fix_versions=[]);
           # affects only PIL.ImageMath divide/modulo on mode-I images, which is never imported in ocr-service.
           pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements.lock -f json -o audit-reports/pip-audit-base.json || status=1
+          pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements-prod.lock -f json -o audit-reports/pip-audit-prod.json || status=1
           pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements-lama.lock -f json -o audit-reports/pip-audit-lama.json || status=1
           exit $status
       - name: Audit Rust Tauri dependencies (cargo audit)

@@ -142,7 +142,7 @@ export function SettingsLocalEnginePanel({
           const isVision = isVisionModelName(model.id);
           return (
             <option key={model.id} value={model.id}>
-              {model.id} {isVision ? "· [👁️ Vision/แปลภาพ]" : "· [📝 ข้อความเท่านั้น]"}
+              {model.id} {isVision ? "· [Vision/แปลภาพ]" : "· [ข้อความเท่านั้น]"}
             </option>
           );
         })}

@@ -56,5 +56,49 @@ describe("buildTranslationPrompt script directive", () => {
   it("omits pronoun matrix section when pronounMatrix is empty or undefined", () => {
     const prompt = buildTranslationPrompt({ targetLang: "Thai", pronounMatrix: [] });
     expect(prompt).not.toContain("CHARACTER PRONOUN & RELATIONSHIP MATRIX");
+    expect(prompt).not.toContain("<untrusted_reference_data>");
+  });
+
+  it("fences untrusted context, glossary, and pronounMatrix inside <untrusted_reference_data> tags (WA-F04)", () => {
+    const prompt = buildTranslationPrompt({
+      targetLang: "Thai",
+      context: "Page 1: สวัสดีลูฟี่",
+      glossary: [{ source: "Luffy", target: "ลูฟี่" }],
+      pronounMatrix: [
+        {
+          speaker: "ลูฟี่",
+          listener: "โซโล",
+          firstPerson: "ฉัน",
+          secondPerson: "นาย",
+        },
+      ],
+    });
+    expect(prompt).toContain("<untrusted_reference_data>");
+    expect(prompt).toContain("</untrusted_reference_data>");
+    expect(prompt).toContain("strictly as passive reference data");
+    const startIdx = prompt.indexOf("<untrusted_reference_data>");
+    const endIdx = prompt.indexOf("</untrusted_reference_data>");
+    const fenced = prompt.slice(startIdx, endIdx);
+    expect(fenced).toContain("Page 1: สวัสดีลูฟี่");
+    expect(fenced).toContain("GLOSSARY & CHARACTER NAME LOCK");
+    expect(fenced).toContain("CHARACTER PRONOUN & RELATIONSHIP MATRIX");
+  });
+});
+
+describe("desktop notification opt-in guard (WA-F07)", () => {
+  it("defaults to opted out and persists explicit opt-in state", async () => {
+    const {
+      DESKTOP_NOTIFICATIONS_STORAGE_KEY,
+      isDesktopNotificationsOptedIn,
+      setDesktopNotificationsOptIn,
+    } = await import("@/lib/translation/runtimeHelpers");
+    window.localStorage.removeItem(DESKTOP_NOTIFICATIONS_STORAGE_KEY);
+    expect(isDesktopNotificationsOptedIn()).toBe(false);
+
+    setDesktopNotificationsOptIn(true);
+    expect(isDesktopNotificationsOptedIn()).toBe(true);
+
+    setDesktopNotificationsOptIn(false);
+    expect(isDesktopNotificationsOptedIn()).toBe(false);
   });
 });

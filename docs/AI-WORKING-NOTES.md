@@ -1,5 +1,23 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Full Web Audit Closure (`WA-F01`–`WA-F07`, `mypy` CI Gate, Prod Lockfile & Release Plan v0.2 Sign-Off) — 2026-12-31
+
+### Status: VERIFIED WORKING (`447 passed` pytest, `REPEAT_5X=PASS`, `mypy` 14 files 0 errors, `ruff` PASS, `pip-audit` prod lock PASS, Vitest `7/7` (`76/76`) PASS, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS, `npm run build` `22/22` routes `BUILD_ID=Y6qLR6UgRvtcikZR_XUMT` live `:3000` + `:8765` OK)
+
+1) **Reliability, Telemetry & Flake Fix (`WA-F03`):**
+   - Added injectable `clock: Callable[[], float] = time.monotonic` to `NeuralCircuitBreaker` (`ocr-service/app/circuit_breaker.py`) and replaced fixed `time.sleep` checks with deterministic clock + bounded polling in `ocr-service/tests/test_backend_remediation.py` (5/5 consecutive runs PASS).
+   - Emitted structured JSON HTTP request telemetry (`event`, `request_id`, `method`, `path`, `status`, `elapsed_ms`) from `attach_request_id` middleware in `ocr-service/app/api.py` (verified via `caplog` in `test_be_f08_request_id_propagated_and_generated`).
+
+2) **Prompt Data Fencing, UI Emoji Cleanup & Opt-In Notifications (`WA-F04`, `WA-F05`, `WA-F07`):**
+   - Fenced user-supplied `context`, `glossary`, and `pronounMatrix` inside `<untrusted_reference_data>...</untrusted_reference_data>` with passive-reference instruction in `lib/server/translationPromptAndValidation.ts` (`tests/translation/translationPrompt.test.ts` `9/9` PASS).
+   - Replaced remaining raw UI chrome emojis with `lucide-react` icons / clean Thai labels across Settings (`SettingsFontPickerDropdown`, `SettingsGlossarySection`, `SettingsPronounMatrixSection`, `SettingsSystemAndExportSection`, `SettingsExportDirectoryCard`, `SettingsLocalEnginePanel`), `SystemLogsModal`, `useMaskEditorSubmissions`, and `batchOrchestrator` (`0` button/status emojis left in `components/`).
+   - Added opt-in `superk:desktop-notifications` preference (`isDesktopNotificationsOptedIn` / `setDesktopNotificationsOptIn`, default `false`) in `lib/translation/runtimeHelpers.ts`, gated `Notification.requestPermission()` in `lib/translation/batchOrchestrator.ts`, and added an opt-in switch in `components/workspace/settings/SettingsSystemAndExportSection.tsx`.
+
+3) **Python `mypy` CI Gate, Production-Only Docker Lockfile & Release Governance (`WA-F01`, `WA-F02`, `WA-F06`):**
+   - Compiled hash-pinned `ocr-service/requirements-prod.lock` (`38` prod packages, `0` dev tools, `pip-audit` `0` unmitigated vulns) and switched `ocr-service/Dockerfile` to install from `requirements-prod.lock`.
+   - Added `[tool.mypy]` (`14` core boundary files, `python_version = "3.12"`) in `ocr-service/pyproject.toml`, resolved 11 type annotations (`api.py`, `job_worker.py`, `api_tools_routes.py`), updated `test_adaptive_pipeline.py` to PEP 695 generic syntax (`UP047`), and wired `mypy`, `ocr-service` Docker verification, and `requirements-prod.lock` `pip-audit` into `.github/workflows/ci.yml`.
+   - Committed prior `solid_symbols` OCR fix cleanly (`87bc3e8`), documented `<= 30 day` Bounded P1 Exceptions (`expiry: 2027-01-30`, scoped strictly to Local-First Single-User Studio), recorded Conditional Release Sign-Offs in `docs/plans/release-plan-v0.2.md`, and rebuilt `.next/standalone` (`BUILD_ID=Y6qLR6UgRvtcikZR_XUMT`, PID `36148`).
+
 ## Round 4 Retraining Experiment (`TextVsArtworkNet` on `43 + 3` Pages) — 2026-12-31
 
 ### Status: PAUSED / KEPT ROUND 1 (`ocr-service/models/text_vs_artwork.onnx` stays R1 `19B8F9838EE049D4`; R4 archived in `.scratch/step3_classifier/text_vs_artwork_r4.onnx`)

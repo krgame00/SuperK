@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
-import { Plus, Search, Trash2, Users } from "lucide-react";
+import { Download, Lock, Plus, Search, Trash2, Upload, Users } from "lucide-react";
 import {
   type PronounRelation,
   COMMON_PRONOUN_PRESETS,
@@ -73,7 +73,7 @@ export function SettingsPronounMatrixSection({
 
       {/* Lock Indicator Banner */}
       <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 p-2 text-xs text-purple-300">
-        <span className="text-sm">🔒</span>
+        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-300" aria-hidden="true" />
         <div className="flex-1 text-[11px] leading-relaxed text-purple-200">
           <strong className="text-purple-100 font-semibold">ล็อกสรรพนามใน AI Prompt:</strong> กำหนดสรรพนามที่ตัวละครใช้เรียกตัวเองและเรียกอีกฝ่าย เพื่อความคงเส้นคงวาของบทสนทนาตลอดทั้งเรื่อง
         </div>
@@ -243,12 +243,14 @@ export function SettingsPronounMatrixSection({
             a.click();
             URL.revokeObjectURL(url);
           }}
-          className="flex-1 rounded border border-surface-hover bg-surface px-2 py-1.5 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-40 transition-colors cursor-pointer"
+          className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-surface-hover bg-surface px-2 py-1.5 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-40 transition-colors cursor-pointer"
         >
-          📤 ส่งออก (.json)
+          <Upload className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>ส่งออก (.json)</span>
         </button>
-        <label className="flex-1 rounded border border-surface-hover bg-surface px-2 py-1.5 text-center text-[11px] font-medium text-foreground hover:bg-surface-hover transition-colors cursor-pointer">
-          📥 นำเข้า (.json)
+        <label className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-surface-hover bg-surface px-2 py-1.5 text-center text-[11px] font-medium text-foreground hover:bg-surface-hover transition-colors cursor-pointer">
+          <Download className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>นำเข้า (.json)</span>
           <input
             type="file"
             aria-label="นำเข้าตารางสรรพนาม (.json)"
@@ -266,9 +268,9 @@ export function SettingsPronounMatrixSection({
                 onPronounMatrixChange?.(merged);
                 const toast = (await import("react-hot-toast")).default;
                 if (addedCount > 0 || updatedCount > 0) {
-                  toast.success(`✨ นำเข้าตารางสรรพนามสำเร็จ (เพิ่มใหม่ ${addedCount} คู่, ปรับปรุง ${updatedCount} คู่)`);
+                  toast.success(`นำเข้าตารางสรรพนามสำเร็จ (เพิ่มใหม่ ${addedCount} คู่, ปรับปรุง ${updatedCount} คู่)`);
                 } else {
-                  toast("ความสัมพันธ์ทั้งหมดมีอยู่ในตารางแล้ว", { icon: "ℹ️" });
+                  toast("ความสัมพันธ์ทั้งหมดมีอยู่ในตารางแล้ว");
                 }
               } catch {
                 const toast = (await import("react-hot-toast")).default;

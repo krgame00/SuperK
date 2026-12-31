@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Flame, Layers, Sparkles } from "lucide-react";
+import { Bell, Database, Flame, Layers, Sparkles, Trash2 } from "lucide-react";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import { flushCleaningMemory } from "@/lib/cleaning/client";
 import { withCleanerProxyHeaders } from "@/lib/cleaning/cleanerEndpoint";
 import { formatApiErrorDetail, readSafeJsonBody } from "@/lib/http/extractErrorMessage";
+import {
+  isDesktopNotificationsOptedIn,
+  setDesktopNotificationsOptIn,
+} from "@/lib/translation/runtimeHelpers";
 import { SettingsExportDirectoryCard } from "./SettingsExportDirectoryCard";
 import { SettingsRemoteCleanerCard } from "./SettingsRemoteCleanerCard";
 import { SettingsShutdownCard } from "./SettingsShutdownCard";
@@ -58,6 +62,9 @@ export function SettingsSystemAndExportSection({
   }
   const [pairingToken, setPairingToken] = useState<string>("");
   const [isCopiedToken, setIsCopiedToken] = useState(false);
+  const [desktopNotifyOptIn, setDesktopNotifyOptIn] = useState<boolean>(() =>
+    isDesktopNotificationsOptedIn(),
+  );
 
   // Live page-cache memory readout while the modal is open.
   useEffect(() => {
@@ -214,26 +221,29 @@ export function SettingsSystemAndExportSection({
           onClick={() => void handlePurgeServerCache()}
           disabled={isPurging}
           aria-label="ล้างภาพค้างบนเซิร์ฟเวอร์คลีน"
-          className="w-full rounded-md border border-surface-hover bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-surface-hover bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
         >
-          {isPurging ? "กำลังล้าง..." : "🧹 ล้างภาพค้างบนเซิร์ฟเวอร์ (ทั้งหมด)"}
+          <Trash2 className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+          <span>{isPurging ? "กำลังล้าง..." : "ล้างภาพค้างบนเซิร์ฟเวอร์ (ทั้งหมด)"}</span>
         </button>
         <button
           type="button"
           onClick={() => void handlePurgeOldCache30Days()}
           disabled={isPurgingOldCache}
           aria-label="ล้างแคชเก่าเกิน 30 วันในแคชเซิร์ฟเวอร์คลีน"
-          className="mt-1.5 w-full rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
+          className="mt-1.5 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
         >
-          {isPurgingOldCache ? "กำลังล้างแคชเก่า..." : "🧹 ล้างแคชเก่าเกิน 30 วัน (แคชเซิร์ฟเวอร์คลีน)"}
+          <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{isPurgingOldCache ? "กำลังล้างแคชเก่า..." : "ล้างแคชเก่าเกิน 30 วัน (แคชเซิร์ฟเวอร์คลีน)"}</span>
         </button>
         <button
           type="button"
           onClick={() => void handlePurgeBrowserCache()}
           aria-label="ล้างภาพแปลค้างในพื้นที่เก็บข้อมูลเบราว์เซอร์"
-          className="mt-1.5 w-full rounded-md border border-surface-hover bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover"
+          className="mt-1.5 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-surface-hover bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover"
         >
-          🗃️ ล้างแคชเบราว์เซอร์ (ภาพที่ไม่ถูกใช้)
+          <Database className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+          <span>ล้างแคชเบราว์เซอร์ (ภาพที่ไม่ถูกใช้)</span>
         </button>
       </div>
 
@@ -357,6 +367,52 @@ export function SettingsSystemAndExportSection({
           <option value="3">3 หน้า (เร็วพิเศษ — เร็วขึ้น 3 เท่า สำหรับงานแปลหลายสิบหน้า)</option>
           <option value="4">4 หน้า (เทอร์โบ — สำหรับผู้ใช้ที่มีหลาย API Key)</option>
         </select>
+      </div>
+
+      <div className="rounded-xl border border-border/70 bg-background/45 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <label className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+              <Bell className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>แจ้งเตือนเดสก์ท็อปเมื่อแปลทั้งเล่มเสร็จ</span>
+            </label>
+            <p className="mt-0.5 text-[10px] text-muted">
+              เปิดเพื่ออนุญาตเบราว์เซอร์แจ้งเตือนเมื่อแปลทั้งเล่มเสร็จ (ค่าเริ่มต้น: ปิด)
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={desktopNotifyOptIn}
+            aria-label="เปิด/ปิดการแจ้งเตือนเดสก์ท็อปเมื่อแปลทั้งเล่มเสร็จ"
+            onClick={() => {
+              const next = !desktopNotifyOptIn;
+              setDesktopNotifyOptIn(next);
+              setDesktopNotificationsOptIn(next);
+              if (
+                next &&
+                typeof window !== "undefined" &&
+                typeof Notification !== "undefined" &&
+                Notification.permission === "default"
+              ) {
+                try {
+                  Notification.requestPermission().catch(() => {});
+                } catch {
+                  // Ignore permission prompt errors
+                }
+              }
+            }}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              desktopNotifyOptIn ? "bg-primary" : "bg-surface-hover"
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                desktopNotifyOptIn ? "translate-x-4" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
       </div>
 
       <div className="rounded-xl border border-border/70 bg-background/45 p-3">

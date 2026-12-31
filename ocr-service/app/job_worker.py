@@ -68,7 +68,7 @@ def run_job_execution(store: JobStore, job: JobState) -> None:
             len(output.regions),
             len(output.regions),
         )
-        store._complete(job, output, image_rgb.shape[:2])
+        store._complete(job, output, (int(image_rgb.shape[0]), int(image_rgb.shape[1])))
     except Exception as exc:
         LOGGER.exception("cleaning job %s failed", job.id)
         store._fail(job, exc)
@@ -200,7 +200,7 @@ def run_retry_execution(
         store._complete(
             job,
             output,
-            mask.shape,
+            (int(mask.shape[0]), int(mask.shape[1])),
             parent_asset_dir=parent_asset_dir,
             parent_output=parent_output,
         )

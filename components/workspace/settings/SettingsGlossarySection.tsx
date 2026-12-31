@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
-import { BookText, Plus, Trash2 } from "lucide-react";
+import { BookText, Download, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import type { GlossaryEntry } from "@/lib/translation/glossary";
 
 export interface SettingsGlossarySectionProps {
@@ -190,9 +190,10 @@ export function SettingsGlossarySection({
             type="button"
             aria-label="สกัดคำศัพท์จากหน้าที่แปลแล้ว"
             onClick={onAutoExtractGlossary}
-            className="w-full rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/20 transition-colors cursor-pointer"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/20 transition-colors cursor-pointer"
           >
-            ✨ สกัดชื่อเฉพาะ/คำศัพท์จากหน้าที่แปลแล้ว
+            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>สกัดชื่อเฉพาะ/คำศัพท์จากหน้าที่แปลแล้ว</span>
           </button>
         )}
         <button
@@ -210,12 +211,14 @@ export function SettingsGlossarySection({
             a.click();
             URL.revokeObjectURL(url);
           }}
-          className="flex-1 rounded border border-surface-hover bg-surface px-2 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-40 transition-colors cursor-pointer"
+          className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-surface-hover bg-surface px-2 py-1 text-[11px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-40 transition-colors cursor-pointer"
         >
-          📤 ส่งออก (.json)
+          <Upload className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>ส่งออก (.json)</span>
         </button>
-        <label className="flex-1 rounded border border-surface-hover bg-surface px-2 py-1 text-center text-[11px] font-medium text-foreground hover:bg-surface-hover transition-colors cursor-pointer">
-          📥 นำเข้า (.json)
+        <label className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-surface-hover bg-surface px-2 py-1 text-center text-[11px] font-medium text-foreground hover:bg-surface-hover transition-colors cursor-pointer">
+          <Download className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>นำเข้า (.json)</span>
           <input
             type="file"
             aria-label="นำเข้าคลังคำศัพท์ (.json)"
@@ -233,9 +236,9 @@ export function SettingsGlossarySection({
                 onGlossaryChange?.(merged);
                 const toast = (await import("react-hot-toast")).default;
                 if (addedCount > 0 || updatedCount > 0) {
-                  toast.success(`✨ นำเข้าคลังคำศัพท์สำเร็จ (เพิ่มใหม่ ${addedCount} คำ, ปรับปรุง ${updatedCount} คำ)`);
+                  toast.success(`นำเข้าคลังคำศัพท์สำเร็จ (เพิ่มใหม่ ${addedCount} คำ, ปรับปรุง ${updatedCount} คำ)`);
                 } else {
-                  toast("คำศัพท์ทั้งหมดมีอยู่ในคลังแล้ว", { icon: "ℹ️" });
+                  toast("คำศัพท์ทั้งหมดมีอยู่ในคลังแล้ว");
                 }
               } catch {
                 const toast = (await import("react-hot-toast")).default;

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import importlib.util
+import json
 import logging
 import os
 import secrets
@@ -10,8 +11,8 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from time import time
-from typing import Annotated
+from time import perf_counter, time
+from typing import Annotated, TypedDict
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -65,6 +66,12 @@ __all__ = [
 ]
 
 LOGGER = logging.getLogger(__name__)
+
+
+class _JobDiskEntry(TypedDict):
+    id: str
+    bytes: int
+    mtimeMs: float
 
 
 def create_app(
@@ -154,8 +161,24 @@ def create_app(
         raw_req_id = request.headers.get("x-request-id", "").strip()
         request_id = raw_req_id[:64] if raw_req_id else uuid.uuid4().hex[:16]
         request.state.request_id = request_id
+        started = perf_counter()
         response = await call_next(request)
+        elapsed_ms = round((perf_counter() - started) * 1000.0, 2)
         response.headers["x-request-id"] = request_id
+        if request.url.path not in ("/health", "/v1/health"):
+            LOGGER.info(
+                json.dumps(
+                    {
+                        "event": "http_request",
+                        "request_id": request_id,
+                        "method": request.method,
+                        "path": request.url.path,
+                        "status": response.status_code,
+                        "elapsed_ms": elapsed_ms,
+                    },
+                    separators=(",", ":"),
+                )
+            )
         return response
 
     app.state.job_store = store
@@ -219,7 +242,7 @@ def create_app(
             else runtime_settings.cache_dir
         )
 
-        job_entries: list[dict[str, object]] = []
+        job_entries: list[_JobDiskEntry] = []
         desktop_ini_hits: list[str] = []
         try:
             with os.scandir(store.cache_dir) as entries:
@@ -243,17 +266,17 @@ def create_app(
             pass
         job_entries.sort(
             key=lambda item: (
-                -int(item["bytes"]),
-                -float(item["mtimeMs"]),
-                str(item["id"]),
+                -item["bytes"],
+                -item["mtimeMs"],
+                item["id"],
             )
         )
-        mtimes = [float(item["mtimeMs"]) for item in job_entries]
+        mtimes = [item["mtimeMs"] for item in job_entries]
         largest = [
             {
                 "id": item["id"],
                 "bytes": item["bytes"],
-                "ageHours": round((now_ms - float(item["mtimeMs"])) / 3_600_000.0, 2),
+                "ageHours": round((now_ms - item["mtimeMs"]) / 3_600_000.0, 2),
             }
             for item in job_entries[:5]
         ]
@@ -285,7 +308,7 @@ def create_app(
             "retention_hours": runtime_settings.job_retention_hours,
             "jobs": {
                 "count": len(job_entries),
-                "bytes": sum(int(item["bytes"]) for item in job_entries),
+                "bytes": sum(item["bytes"] for item in job_entries),
                 "oldestMs": round(min(mtimes)) if mtimes else None,
                 "newestMs": round(max(mtimes)) if mtimes else None,
                 "largest": largest,

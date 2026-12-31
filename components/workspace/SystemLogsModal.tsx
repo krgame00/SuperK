@@ -540,8 +540,11 @@ export function SystemLogsModal({
 
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-border bg-surface-hover/20 px-5 py-3 text-xs">
-          <p className="text-muted">
-            💡 กด <span className="text-primary font-semibold">&ldquo;คัดลอก&rdquo;</span> เพื่อนำข้อมูล Log ส่งให้ AI หรือทีมพัฒนาวิเคราะห์แก้บั๊กได้ทันที
+          <p className="inline-flex items-center gap-1.5 text-muted">
+            <Info className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span>
+              กด <span className="text-primary font-semibold">&ldquo;คัดลอก&rdquo;</span> เพื่อนำข้อมูล Log ส่งให้ AI หรือทีมพัฒนาวิเคราะห์แก้บั๊กได้ทันที
+            </span>
           </p>
           <button
             type="button"

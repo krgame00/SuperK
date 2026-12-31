@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 
 from app.detector import RgbImage
 from app.mask_refiner import BinaryMask
@@ -31,9 +32,11 @@ class NeuralCircuitBreaker:
         self,
         failure_threshold: int = 2,
         cooldown_seconds: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.failure_threshold = failure_threshold
         self.cooldown_seconds = max(0.0, float(cooldown_seconds))
+        self._clock = clock
         self.consecutive_failures = 0
         self.is_open = False
         self.reason: str | None = None
@@ -42,7 +45,7 @@ class NeuralCircuitBreaker:
     def trip(self, reason: str) -> None:
         self.is_open = True
         self.reason = reason
-        self.opened_at = time.monotonic()
+        self.opened_at = self._clock()
         LOGGER.warning("Neural circuit breaker TRIPPED: %s", reason)
 
     def record_success(self) -> None:
@@ -60,7 +63,7 @@ class NeuralCircuitBreaker:
         if not self.is_open:
             return True
         if self.cooldown_seconds > 0 and self.opened_at is not None:
-            if (time.monotonic() - self.opened_at) >= self.cooldown_seconds:
+            if (self._clock() - self.opened_at) >= self.cooldown_seconds:
                 return True
         return False
 

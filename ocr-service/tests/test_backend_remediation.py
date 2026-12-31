@@ -80,13 +80,14 @@ def test_be_f01_idempotency_key_deduplicates_job_submission(tmp_path: Path) -> N
 
 
 def test_be_f02_circuit_breaker_recovers_after_cooldown_and_timeout_label_uses_seconds(tmp_path: Path) -> None:
-    cb = NeuralCircuitBreaker(failure_threshold=2, cooldown_seconds=0.05)
+    now = [100.0]
+    cb = NeuralCircuitBreaker(failure_threshold=2, cooldown_seconds=0.05, clock=lambda: now[0])
     cb.record_failure(RuntimeError("e1"))
     cb.record_failure(RuntimeError("e2"))
     assert cb.is_open is True
     assert cb.can_execute() is False
 
-    time.sleep(0.06)
+    now[0] += 0.06
     assert cb.can_execute() is True
     cb.record_success()
     assert cb.is_open is False
@@ -101,11 +102,16 @@ def test_be_f02_circuit_breaker_recovers_after_cooldown_and_timeout_label_uses_s
         with TestClient(app) as client:
             res = client.post("/v1/jobs", files={"image": ("slow.png", _make_png(), "image/png")})
             jid = res.json()["job_id"]
-            time.sleep(0.35)
-            snap = client.get(f"/v1/jobs/{jid}").json()
-            assert snap["status"] == "failed"
-            assert "0 min" not in str(snap["error"])
-            assert "s." in str(snap["error"])
+            snap = {}
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline:
+                snap = client.get(f"/v1/jobs/{jid}").json()
+                if snap.get("status") == "failed":
+                    break
+                time.sleep(0.02)
+            assert snap.get("status") == "failed"
+            assert "0 min" not in str(snap.get("error"))
+            assert "s." in str(snap.get("error"))
     finally:
         gate.set()
 
@@ -170,9 +176,12 @@ def test_be_f07_sqlite_composite_index_eliminates_temp_btree_and_enforces_check(
         db.close()
 
 
-def test_be_f08_request_id_propagated_and_generated(tmp_path: Path) -> None:
+def test_be_f08_request_id_propagated_and_generated(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    import json
+    import logging
+
     app = create_app(settings=Settings(cache_dir=tmp_path))
-    with TestClient(app) as client:
+    with caplog.at_level(logging.INFO, logger="app.api"), TestClient(app) as client:
         r_echo = client.get("/health", headers={"x-request-id": "trace-abc-123"})
         assert r_echo.status_code == 200
         assert r_echo.headers.get("x-request-id") == "trace-abc-123"
@@ -180,3 +189,20 @@ def test_be_f08_request_id_propagated_and_generated(tmp_path: Path) -> None:
         r_gen = client.get("/v1/health")
         assert r_gen.status_code == 200
         assert len(r_gen.headers.get("x-request-id", "")) >= 8
+
+        r_status = client.get("/v1/models/status", headers={"x-request-id": "trace-json-99"})
+        assert r_status.status_code == 200
+        assert r_status.headers.get("x-request-id") == "trace-json-99"
+
+    parsed_logs = []
+    for rec in caplog.records:
+        try:
+            parsed_logs.append(json.loads(rec.getMessage()))
+        except ValueError:
+            continue
+    matched = [entry for entry in parsed_logs if entry.get("request_id") == "trace-json-99"]
+    assert len(matched) == 1
+    assert matched[0]["event"] == "http_request"
+    assert matched[0]["path"] == "/v1/models/status"
+    assert matched[0]["status"] == 200
+    assert isinstance(matched[0]["elapsed_ms"], (int, float))

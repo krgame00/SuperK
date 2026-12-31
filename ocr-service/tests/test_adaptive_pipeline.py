@@ -1,14 +1,11 @@
 import os
 from collections.abc import Callable
 from functools import wraps
-from typing import TypeVar
 
 import numpy as np
 
-T = TypeVar("T", bound=Callable[..., object])
 
-
-def adaptive_opt_in(test: T) -> T:
+def adaptive_opt_in[T: Callable[..., object]](test: T) -> T:
     """Opt into the release-gated path for one test, then restore the env."""
     @wraps(test)
     def wrapped(*args: object, **kwargs: object) -> object:

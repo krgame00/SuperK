@@ -1,7 +1,7 @@
 "use client";
 
 import type { Dispatch, ReactElement, SetStateAction } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Folder, Search, Star } from "lucide-react";
 import {
   BUILTIN_MANGA_FONTS,
   BUILTIN_CANVAS_FONT_VARS,
@@ -64,12 +64,12 @@ export function SettingsFontPickerDropdown({
   const selectedFontCategoryShort = selectedBuiltinFont
     ? selectedBuiltinFont.categoryLabel.split(" (")[0]
     : selectedCustomFont
-      ? "⭐ ฟอนต์ของคุณ"
+      ? "ฟอนต์ของคุณ"
       : "ฟอนต์ที่เลือก";
   const selectedFontSubtitle = selectedBuiltinFont
     ? `${extractFontSubtitle(selectedBuiltinFont.label, selectedBuiltinFont.familyName)} · ${selectedFontCategoryShort}`
     : selectedCustomFont
-      ? "⭐ ฟอนต์ที่คุณอัปโหลดเอง · บันทึกในเบราว์เซอร์"
+      ? "ฟอนต์ที่คุณอัปโหลดเอง · บันทึกในเบราว์เซอร์"
       : "แบบอักษรสำหรับกล่องข้อความคำแปล";
 
   const normalizedFontSearch = fontSearch.trim().toLowerCase();
@@ -94,12 +94,12 @@ export function SettingsFontPickerDropdown({
   }> = [
     { id: "all", label: `ทั้งหมด (${BUILTIN_MANGA_FONTS.length + customFonts.length})` },
     ...(customFonts.length > 0
-      ? [{ id: "custom" as const, label: `⭐ ของคุณ (${customFonts.length})` }]
+      ? [{ id: "custom" as const, label: `ของคุณ (${customFonts.length})` }]
       : []),
-    { id: "manga", label: "🎨 มังงะ/ลายมือ" },
-    { id: "dialogue", label: "💬 บทพูด" },
-    { id: "action", label: "⚡ แอ็กชัน/SFX" },
-    { id: "narration", label: "📖 บรรยาย" },
+    { id: "manga", label: "มังงะ/ลายมือ" },
+    { id: "dialogue", label: "บทพูด" },
+    { id: "action", label: "แอ็กชัน/SFX" },
+    { id: "narration", label: "บรรยาย" },
   ];
 
   return (
@@ -192,8 +192,9 @@ export function SettingsFontPickerDropdown({
           >
             {visibleCustomFonts.length > 0 && (
               <div className="mb-1.5">
-                <div className="px-2 py-1 text-[10px] font-semibold tracking-wide text-muted/80 uppercase">
-                  📁 ฟอนต์ที่อัปโหลดเอง (Custom Fonts)
+                <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold tracking-wide text-muted/80 uppercase">
+                  <Folder className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>ฟอนต์ที่อัปโหลดเอง (Custom Fonts)</span>
                 </div>
                 {visibleCustomFonts.map((cf) => {
                   const isSelected = fontFamily === cf.cssValue;
@@ -217,10 +218,11 @@ export function SettingsFontPickerDropdown({
                       <span className="min-w-0 flex-1">
                         <span className="flex min-w-0 items-baseline justify-between gap-2">
                           <span
-                            className="truncate text-sm font-semibold"
+                            className="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold"
                             style={{ fontFamily: resolveFontPreviewCss(cf.cssValue) }}
                           >
-                            ⭐ {cf.familyName}
+                            <Star className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
+                            <span className="truncate">{cf.familyName}</span>
                           </span>
                           <span
                             className="shrink-0 text-xs opacity-85"

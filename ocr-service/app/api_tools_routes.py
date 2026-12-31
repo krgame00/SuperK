@@ -65,14 +65,14 @@ def register_tool_routes(
                         status_code=400, detail="Image and mask dimensions do not match."
                     )
 
-                binary_mask = (mask_l > 0).astype(np.uint8) * 255
+                binary_mask: np.ndarray = ((mask_l > 0).astype(np.uint8) * 255)
 
                 if dilation > 0:
                     rad = min(max(1, int(dilation)), 32)
                     kernel = cv2.getStructuringElement(
                         cv2.MORPH_ELLIPSE, (rad * 2 + 1, rad * 2 + 1)
                     )
-                    binary_mask = cv2.dilate(binary_mask, kernel, iterations=1)
+                    binary_mask = np.asarray(cv2.dilate(binary_mask, kernel, iterations=1), dtype=np.uint8)
 
                 headers: dict[str, str] = {
                     "Cache-Control": "no-store",
@@ -209,7 +209,9 @@ def register_tool_routes(
         def _parse_int(raw: object) -> int:
             if isinstance(raw, bool):
                 raise ValueError("Boolean is not a valid box coordinate.")
-            return int(raw)  # type: ignore[arg-type]
+            if isinstance(raw, (int, float, str)):
+                return int(raw)
+            raise ValueError("Box coordinate must be numeric.")
 
         parsed_boxes: list[tuple[int, int, int, int]] = []
         for b in raw_boxes:
@@ -291,10 +293,13 @@ def register_tool_routes(
                 rgb_a = _decode_rgb(bytes_a)
                 rgb_b = _decode_rgb(bytes_b)
                 pipeline = store._pipeline()
+                detector = getattr(pipeline, "detector", None)
+                if detector is None:
+                    raise RuntimeError("Pipeline detector is unavailable.")
                 result = evaluate_textless_pair(
                     rgb_a,
                     rgb_b,
-                    pipeline.detector,
+                    detector,
                     bytes_a=bytes_a,
                     bytes_b=bytes_b,
                 )
@@ -319,7 +324,7 @@ def register_tool_routes(
                     "text_blocks_b": result.text_blocks_b,
                     "detected_boxes": [
                         {"x": b.x, "y": b.y, "width": b.width, "height": b.height}
-                        for b in result.detected_boxes
+                        for b in (result.detected_boxes or [])
                     ],
                     "scaled_textless_base64": scaled_b64,
                 }

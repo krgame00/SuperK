@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactElement } from "react";
-import { AlertTriangle, Download, Folder } from "lucide-react";
+import { AlertTriangle, Copy, Download, Folder } from "lucide-react";
 import {
   clearRememberedDirectory,
   getAskExportDirectory,
@@ -135,7 +135,8 @@ export function SettingsExportDirectoryCard({
                         }}
                         className="inline-flex items-center gap-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2 py-0.5 text-[10px] font-medium text-amber-200 transition-colors cursor-pointer"
                       >
-                        📋 คัดลอกลิงก์ตั้งค่า Brave
+                        <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>คัดลอกลิงก์ตั้งค่า Brave</span>
                       </button>
                     )}
                     <span className="text-[10px] text-amber-300/70">

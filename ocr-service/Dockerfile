@@ -8,9 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install pinned, hash-verified dependencies matching CI (Python 3.12 Linux x86_64)
-COPY requirements.lock ./
-RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+# Install pinned, hash-verified production-only dependencies (Python 3.12 Linux x86_64)
+COPY requirements-prod.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements-prod.lock
 
 # Copy application code, keep a mount-safe manifest copy, and run as non-root user
 COPY . .

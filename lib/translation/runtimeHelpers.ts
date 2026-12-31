@@ -43,6 +43,26 @@ export const deduplicateBubbleSFX = (
   return deduplicateTranslations(bubbles);
 };
 
+export const DESKTOP_NOTIFICATIONS_STORAGE_KEY = "superk:desktop-notifications";
+
+export function isDesktopNotificationsOptedIn(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage?.getItem(DESKTOP_NOTIFICATIONS_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setDesktopNotificationsOptIn(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage?.setItem(DESKTOP_NOTIFICATIONS_STORAGE_KEY, enabled ? "1" : "0");
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function sendDesktopNotification(title: string, body: string): void {
   if (typeof window === "undefined") return;
 
