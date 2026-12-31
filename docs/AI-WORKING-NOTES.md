@@ -1,5 +1,24 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## File & Media Audit Remediation (`FM-F01`–`FM-F06`) — 2026-12-31
+
+### Status: VERIFIED WORKING (`449 passed` pytest, `mypy` 14 files 0 errors, `ruff` PASS, Vitest `10/10` (`79/79`) PASS, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS; prior CI Run `52993878070` on `e65614d` passed 6/6 jobs)
+
+1) **P1 Media Integrity, Idempotency & Lifecycle Fixes (`FM-F01`–`FM-F04`):**
+   - **Client Upload Idempotency & Import Guards (`lib/cleaning/client.ts`, `lib/workspace/workspaceFileImport.ts`):** Added deterministic `computeCleaningIdempotencyKey()` (`SHA-256 + cleaningMode + projectId`) sent via `Idempotency-Key` in `createCleaningJob()`; hardened `importWorkspaceFiles()` to reject SVG with user feedback, accept empty/`octet-stream` raster images by extension, extract `.avif`/`.bmp`/`.tiff`/`.jfif` from ZIP/CBZ, enforce `MAX_ARCHIVE_IMAGE_ENTRIES=500` / `MAX_ARCHIVE_UNCOMPRESSED_BYTES=512MB` / `MAX_PDF_PAGES=300` + `AbortSignal`, fix case-insensitive `.pdf` stripping, and report unsupported files.
+   - **EXIF Orientation Parity (`ocr-service/app/job_store_io.py`):** Applied `ImageOps.exif_transpose(image)` in `_decode_rgb()` so EXIF-rotated JPEGs match browser visual orientation and dimensions (`FM-F02`).
+   - **ObjectURL Replacement Leak Fix (`lib/lifecycle/pageBlobStore.ts`):** Revoked prior ObjectURL at the start of `PageBlobStoreClass.set()` so replacing a page Blob never serves a stale `blob:` URL (`FM-F03`).
+   - **Project Deletion Cascade (`lib/cleaning/client.ts`, `hooks/useWorkspaceDocumentManager.ts`):** Added `deleteCleaningProject()` / `deleteCleaningJob()` and triggered best-effort `DELETE /v1/projects/{projectId}` inside `handleClearAllPages()` (`FM-F04`).
+
+2) **P2 Storage Accounting, Proxy Delivery & Export Packaging (`FM-F05`, `FM-F06`):**
+   - **Complete Storage Accounting & Quota Warning (`ocr-service/app/api.py`, `api_schemas.py`, `test_openapi_contract.py`, `src/app/api/system/storage/route.ts`, `components/workspace/SystemStorageTab.tsx`):** Added `"local-models"` (`model_dir`) and additive `sqliteBytes` (`jobs.db` + `-wal` + `-shm`) to storage reporting, and added a `>= 80%` browser storage quota warning banner with one-click `purgeOrphanAssets()` action.
+   - **Range Forwarding & MIME-Faithful Exports (`src/app/api/clean/[...path]/handler.ts`, `lib/export/exportStrategies.ts`, `lib/export/pageSource.ts`):** Forwarded `range` and `if-none-match` on `GET` cleaner proxy calls, derived `exportLayeredPack()` original file extension from actual `origBlob.type` (and matched the generated Photoshop `.jsx`), and removed `"image/svg+xml"` from `exportImageFilename()`.
+
+3) **Verification Evidence:**
+   - Added `ocr-service/tests/test_file_media_remediation.py` (2 tests) and `tests/storage/fileMediaRemediation.test.ts` (5 tests).
+   - Python: `mypy --config-file pyproject.toml` (`0` errors in 14 files), `ruff` PASS, `pytest tests -q -m "not model"` -> **`449 passed, 3 deselected`**.
+   - TypeScript/Vitest: 10 suites (`fileMediaRemediation`, `client`, `pageSource`, `exportLayeredPack`, `useWorkspaceDocumentManager`, `apiContractRemediation`, `backendAuditRemediation`, `cloudModeSecurity`, `databaseRemediation`, `workspaceExportEligibility`) -> **`10/10` files, `79/79` tests passed**; `tsc --noEmit --incremental false` (`0`), `eslint` (`0`), `check-file-size` (`442 files < 600`), `madge --circular` (`388 files, 0 cycles`).
+
 ## Full Web Audit Closure (`WA-F01`–`WA-F07`, `mypy` CI Gate, Prod Lockfile & Release Plan v0.2 Sign-Off) — 2026-12-31
 
 ### Status: VERIFIED WORKING (`447 passed` pytest, `REPEAT_5X=PASS`, `mypy` 14 files 0 errors, `ruff` PASS, `pip-audit` prod lock PASS, Vitest `7/7` (`76/76`) PASS, `tsc`/`eslint`/`madge 0 cycles`/`442 files < 600` PASS, `npm run build` `22/22` routes `BUILD_ID=Y6qLR6UgRvtcikZR_XUMT` live `:3000` + `:8765` OK)

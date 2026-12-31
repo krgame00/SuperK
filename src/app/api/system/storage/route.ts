@@ -45,6 +45,7 @@ export interface StorageReport {
     };
     models: OcrModelEntry[];
     tempBytes: number | null;
+    sqliteBytes?: number | null;
     desktopIniHits: string[];
   };
   repo: {
@@ -153,6 +154,7 @@ async function fetchOcrStorage(): Promise<StorageReport["ocr"]> {
     jobs: { count: 0, bytes: 0, oldestMs: null, newestMs: null, largest: [] },
     models: [],
     tempBytes: null,
+    sqliteBytes: null,
     desktopIniHits: [],
   };
   try {
@@ -215,6 +217,7 @@ async function fetchOcrStorage(): Promise<StorageReport["ocr"]> {
       },
       models,
       tempBytes: numOrNull(body.tempBytes),
+      sqliteBytes: numOrNull(body.sqliteBytes),
       desktopIniHits: strList(body.desktopIniHits),
     };
   } catch {

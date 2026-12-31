@@ -1,9 +1,10 @@
 "use client";
 
-import type { ReactElement, ReactNode } from "react";
-import { AlertTriangle, HardDrive } from "lucide-react";
+import { useState, type ReactElement, type ReactNode } from "react";
+import { AlertTriangle, HardDrive, Trash2 } from "lucide-react";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
+import { purgeOrphanAssets } from "@/lib/projectStore";
 import type { StorageReport } from "@/src/app/api/system/storage/route";
 
 interface BrowserStorageRow {
@@ -124,6 +125,9 @@ export function StorageBody({
   report: StorageReport | null;
   browser: BrowserStorageInfo | null;
 }): ReactElement {
+  const [isPurgingOrphans, setIsPurgingOrphans] = useState(false);
+  const [purgeMessage, setPurgeMessage] = useState<string | null>(null);
+
   if (!report) {
     return (
       <div className="flex h-48 flex-col items-center justify-center gap-2 text-center text-muted">
@@ -135,6 +139,27 @@ export function StorageBody({
   }
 
   const desktopIniHits = [...report.ocr.desktopIniHits, ...report.repo.desktopIniHits];
+  const quotaRatio =
+    browser?.usageBytes != null && browser?.quotaBytes && browser.quotaBytes > 0
+      ? browser.usageBytes / browser.quotaBytes
+      : null;
+  const isQuotaNearLimit = quotaRatio !== null && quotaRatio >= 0.8;
+
+  const handleQuickPurgeOrphans = async () => {
+    if (isPurgingOrphans) return;
+    setIsPurgingOrphans(true);
+    setPurgeMessage(null);
+    try {
+      const removed = await purgeOrphanAssets();
+      setPurgeMessage(
+        removed > 0
+          ? `ล้างภาพค้างในเบราว์เซอร์แล้ว ${removed} รายการ`
+          : "ไม่พบภาพค้างที่ไม่ได้ใช้งานในเบราว์เซอร์",
+      );
+    } finally {
+      setIsPurgingOrphans(false);
+    }
+  };
 
   return (
     <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
@@ -186,6 +211,7 @@ export function StorageBody({
         <StorageRow label="ขนาดรวม" value={formatBytes(report.ocr.jobs.bytes)} />
         <StorageRow label="งานเก่าสุด" value={formatHours(ageHoursFrom(report.ocr.jobs.oldestMs))} />
         <StorageRow label="ระยะเวลาเก็บงาน (retention)" value={formatHours(report.ocr.retentionHours)} />
+        <StorageRow label="ฐานข้อมูลงาน (jobs.db)" value={formatBytes(report.ocr.sqliteBytes)} />
         <StorageRow label="โฟลเดอร์ชั่วคราว (temp)" value={formatBytes(report.ocr.tempBytes)} />
         {report.ocr.jobs.largest.length > 0 && (
           <div className="mt-1.5 space-y-1 border-t border-border/50 pt-1.5">
@@ -264,6 +290,31 @@ export function StorageBody({
       </StorageCard>
 
       <StorageCard title="เบราว์เซอร์ (ฝั่งผู้ใช้)">
+        {isQuotaNearLimit && quotaRatio !== null && (
+          <div
+            role="alert"
+            className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-amber-300"
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              พื้นที่เก็บข้อมูลเบราว์เซอร์ใกล้เต็ม ({Math.round(quotaRatio * 100)}%)
+            </span>
+            <button
+              type="button"
+              disabled={isPurgingOrphans}
+              onClick={() => void handleQuickPurgeOrphans()}
+              className="inline-flex items-center gap-1 rounded border border-amber-500/50 bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/30 disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{isPurgingOrphans ? "กำลังล้าง..." : "ล้างภาพค้างทันที"}</span>
+            </button>
+          </div>
+        )}
+        {purgeMessage && (
+          <div role="status" className="mb-1.5 text-[11px] text-emerald-400">
+            {purgeMessage}
+          </div>
+        )}
         <StorageRow
           label="พื้นที่ที่เบราว์เซอร์ใช้ (quota ของ origin)"
           value={browser ? `${formatBytes(browser.usageBytes)} / ${formatBytes(browser.quotaBytes)}` : "—"}

@@ -22,8 +22,10 @@ import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { deleteCleaningResultForPage } from "@/lib/projectStore";
 import {
   createNewProjectId,
+  getActiveProjectId,
   setActiveProjectId,
 } from "@/lib/storage/activeProjectScope";
+import { deleteCleaningProject } from "@/lib/cleaning/client";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import {
   fetchExtensionPairingToken,
@@ -348,6 +350,7 @@ export function useWorkspaceDocumentManager({
 
   const handleClearAllPages = useCallback(() => {
     if (exportSnapshotRef.current) return;
+    const previousProjectId = getActiveProjectId();
     undoManager.clear();
     workspaceResourceManager.clear();
     clearAllImageLayers();
@@ -356,6 +359,9 @@ export function useWorkspaceDocumentManager({
     setPages([]);
     setCurrentPage(0);
     sessionBridgeRef.current?.clearSavedSession?.();
+    if (previousProjectId) {
+      void deleteCleaningProject(previousProjectId);
+    }
   }, [exportSnapshotRef, setCurrentPage, sessionBridgeRef]);
 
   const handleImageError = useCallback((url: string) => {

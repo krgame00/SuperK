@@ -57,7 +57,6 @@ export async function exportLayeredPack({
       if (p.exportExcluded) continue;
       setTranslationResult(`⏳ กำลังแพ็กเลเยอร์ Photoshop หน้า ${i + 1}/${activePages.length}... (${Math.round(((i + 1) / activePages.length) * 100)}%)`);
       const numStr = String(i + 1).padStart(3, "0");
-      const origName = `page_${numStr}_original.png`;
       const cleanName = `page_${numStr}_inpainted.png`;
       let origBlob: Blob | null = null;
       try {
@@ -65,6 +64,20 @@ export async function exportLayeredPack({
       } catch {
         failedAssetPages.add(i + 1);
       }
+      const origMime = origBlob?.type?.toLowerCase().split(";")[0] ?? "";
+      const origExt =
+        origMime === "image/jpeg" || origMime === "image/jpg"
+          ? "jpg"
+          : origMime === "image/webp"
+            ? "webp"
+            : origMime === "image/gif"
+              ? "gif"
+              : origMime === "image/avif"
+                ? "avif"
+                : origMime === "image/bmp"
+                  ? "bmp"
+                  : "png";
+      const origName = `page_${numStr}_original.${origExt}`;
       const cleanUrl = cleaningResultsByPage.get(p.url)?.cleanUrl;
       let cleanBlob: Blob | null = null;
       if (cleanUrl) {

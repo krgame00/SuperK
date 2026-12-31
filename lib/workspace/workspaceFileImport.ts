@@ -3,6 +3,32 @@ import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { computeBlobImageHash } from "@/lib/workspace/duplicateImageDetector";
 import type { WorkspaceExportPage } from "@/lib/export/types";
 
+export const MAX_ARCHIVE_IMAGE_ENTRIES = 500;
+export const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024;
+export const MAX_PDF_PAGES = 300;
+
+const RASTER_IMAGE_EXT_RE = /\.(jpe?g|jfif|png|webp|gif|avif|bmp|tiff?)$/i;
+
+function resolveRasterMimeFromFilename(filename: string, rawType?: string): string {
+  const normalizedType = rawType?.trim().toLowerCase().split(";")[0] ?? "";
+  if (
+    normalizedType &&
+    normalizedType !== "application/octet-stream" &&
+    normalizedType !== "image/svg+xml" &&
+    normalizedType.startsWith("image/")
+  ) {
+    return normalizedType;
+  }
+  const ext = filename.split(".").pop()?.toLowerCase();
+  if (ext === "jpg" || ext === "jpeg" || ext === "jfif") return "image/jpeg";
+  if (ext === "webp") return "image/webp";
+  if (ext === "gif") return "image/gif";
+  if (ext === "avif") return "image/avif";
+  if (ext === "bmp") return "image/bmp";
+  if (ext === "tiff" || ext === "tif") return "image/tiff";
+  return "image/png";
+}
+
 export interface ImportedWorkspacePage {
   id?: string;
   url: string;
@@ -19,6 +45,7 @@ export interface ImportWorkspaceFilesOptions {
     currentPage: number;
   } | null>;
   onProjectRestored: (pages: WorkspaceExportPage[], currentPage: number) => void;
+  signal?: AbortSignal;
 }
 
 export interface ImportWorkspaceFilesResult {
@@ -61,6 +88,7 @@ export async function importWorkspaceFiles({
   onStatusMessage,
   restoreSavedSession,
   onProjectRestored,
+  signal,
 }: ImportWorkspaceFilesOptions): Promise<ImportWorkspaceFilesResult> {
   const sorted = [...files].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, {
@@ -73,7 +101,10 @@ export async function importWorkspaceFiles({
   let failureCount = 0;
 
   for (let fileIdx = 0; fileIdx < sorted.length; fileIdx++) {
+    if (signal?.aborted) break;
     const file = sorted[fileIdx];
+    const isSvgFile =
+      file.type.toLowerCase() === "image/svg+xml" || /\.svg$/i.test(file.name);
     const isFontFile = /\.(ttf|otf|woff2?)$/i.test(file.name);
     const isProjectFile =
       file.name.toLowerCase().endsWith(".superk") ||
@@ -86,6 +117,18 @@ export async function importWorkspaceFiles({
     const isPdf =
       file.type === "application/pdf" ||
       file.name.toLowerCase().endsWith(".pdf");
+    const isRasterImage =
+      !isSvgFile &&
+      ((file.type.startsWith("image/") && file.type.toLowerCase() !== "image/svg+xml") ||
+        ((!file.type || file.type === "application/octet-stream") &&
+          RASTER_IMAGE_EXT_RE.test(file.name)));
+
+    if (isSvgFile) {
+      failureCount++;
+      const toast = (await import("react-hot-toast")).default;
+      toast.error(`ไม่รองรับไฟล์ภาพเวกเตอร์ (SVG): ${file.name}`);
+      continue;
+    }
 
     if (isFontFile) {
       try {
@@ -144,7 +187,7 @@ export async function importWorkspaceFiles({
         const loadedZip = await zip.loadAsync(file);
 
         const zipFiles = Object.values(loadedZip.files).filter(
-          (f) => !f.dir && f.name.match(/\.(jpg|jpeg|png|webp|gif)$/i),
+          (f) => !f.dir && RASTER_IMAGE_EXT_RE.test(f.name),
         );
         zipFiles.sort((a, b) =>
           a.name.localeCompare(b.name, undefined, {
@@ -159,22 +202,31 @@ export async function importWorkspaceFiles({
           failureCount++;
           continue;
         }
+        if (zipFiles.length > MAX_ARCHIVE_IMAGE_ENTRIES) {
+          const toast = (await import("react-hot-toast")).default;
+          toast.error(
+            `ไฟล์ ${file.name} มีรูปภาพเกินขีดจำกัด (${zipFiles.length}/${MAX_ARCHIVE_IMAGE_ENTRIES} รูป)`,
+          );
+          failureCount++;
+          continue;
+        }
 
+        let extractedBytes = 0;
         for (let zIdx = 0; zIdx < zipFiles.length; zIdx++) {
+          if (signal?.aborted) break;
           const zipFile = zipFiles[zIdx];
           onStatusMessage(
             `กำลังอ่านไฟล์ ${file.name} (รูปที่ ${zIdx + 1}/${zipFiles.length})...`,
           );
-          const ext = zipFile.name.split(".").pop()?.toLowerCase();
-          const mimeType =
-            ext === "png"
-              ? "image/png"
-              : ext === "webp"
-                ? "image/webp"
-                : ext === "gif"
-                  ? "image/gif"
-                  : "image/jpeg";
+          const mimeType = resolveRasterMimeFromFilename(zipFile.name);
           const rawBlob = await zipFile.async("blob");
+          extractedBytes += rawBlob.size;
+          if (extractedBytes > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+            const toast = (await import("react-hot-toast")).default;
+            toast.error(`ขนาดไฟล์หลังแตก ${file.name} เกินขีดจำกัด 512 MB`);
+            failureCount++;
+            break;
+          }
           const blob = new Blob([rawBlob], { type: mimeType });
           const imageHash = await computeBlobImageHash(blob);
           const pageId = `page_zip_${Date.now()}_${fileIdx}_${zIdx}`;
@@ -205,9 +257,16 @@ export async function importWorkspaceFiles({
         }
         const arrayBuffer = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        const numPages = pdf.numPages;
+        const numPages = Math.min(pdf.numPages, MAX_PDF_PAGES);
+        if (pdf.numPages > MAX_PDF_PAGES) {
+          const toast = (await import("react-hot-toast")).default;
+          toast.error(
+            `ไฟล์ PDF ${file.name} มี ${pdf.numPages} หน้า ระบบจำกัดการนำเข้าที่ ${MAX_PDF_PAGES} หน้าแรก`,
+          );
+        }
 
         for (let i = 1; i <= numPages; i++) {
+          if (signal?.aborted) break;
           onStatusMessage(
             `กำลังแปลงหน้า PDF: ${file.name} (หน้า ${i}/${numPages})...`,
           );
@@ -233,7 +292,7 @@ export async function importWorkspaceFiles({
           newPages.push({
             id: pageId,
             url: durableUrl,
-            name: `${file.name.replace(".pdf", "")}_page${i}.jpg`,
+            name: `${file.name.replace(/\.pdf$/i, "")}_page${i}.jpg`,
             imageHash,
           });
         }
@@ -243,21 +302,11 @@ export async function importWorkspaceFiles({
         const toast = (await import("react-hot-toast")).default;
         toast.error(`ไม่สามารถแปลงไฟล์ PDF: ${file.name}`);
       }
-    } else if (file.type.startsWith("image/")) {
+    } else if (isRasterImage) {
       onStatusMessage(
         `กำลังโหลดรูป: ${file.name} (${fileIdx + 1}/${sorted.length})...`,
       );
-      const ext = file.name.split(".").pop()?.toLowerCase();
-      const fallbackMime =
-        ext === "jpg" || ext === "jpeg"
-          ? "image/jpeg"
-          : ext === "webp"
-            ? "image/webp"
-            : "image/png";
-      const resolvedMime =
-        file.type && file.type !== "application/octet-stream"
-          ? file.type
-          : fallbackMime;
+      const resolvedMime = resolveRasterMimeFromFilename(file.name, file.type);
       const typedBlob =
         file.type === resolvedMime
           ? file
@@ -269,6 +318,10 @@ export async function importWorkspaceFiles({
         pageBlobStore.getOrCreateObjectUrl(pageId) ??
         (await blobToDataUrl(typedBlob));
       newPages.push({ id: pageId, url: durableUrl, name: file.name, imageHash });
+    } else {
+      failureCount++;
+      const toast = (await import("react-hot-toast")).default;
+      toast.error(`ไม่รองรับชนิดไฟล์: ${file.name}`);
     }
   }
 

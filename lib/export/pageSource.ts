@@ -157,7 +157,6 @@ export function exportImageFilename(name: string, index: number, mime: string): 
     "image/gif": "gif",
     "image/avif": "avif",
     "image/bmp": "bmp",
-    "image/svg+xml": "svg",
   };
   const extension = extensions[mime.toLowerCase().split(";")[0]];
   if (!extension) throw new Error(`ไม่รองรับชนิดภาพสำหรับส่งออก: ${mime || "unknown"}`);

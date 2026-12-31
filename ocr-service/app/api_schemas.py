@@ -48,6 +48,7 @@ class StorageReportResponse(BaseModel):
     jobs: StorageJobsSummary
     models: list[StorageModelEntry]
     tempBytes: int | None
+    sqliteBytes: int = 0
     desktopIniHits: list[str]
 
 

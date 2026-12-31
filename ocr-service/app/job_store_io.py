@@ -15,7 +15,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.job_store_restore import restore_client_job
 from app.pipeline import PipelineOutput
@@ -504,7 +504,8 @@ def write_job_assets(
 
 def _decode_rgb(source_bytes: bytes) -> np.ndarray:
     with Image.open(io.BytesIO(source_bytes)) as image:
-        return np.asarray(image.convert("RGB")).copy()
+        transposed = ImageOps.exif_transpose(image)
+        return np.asarray(transposed.convert("RGB")).copy()
 
 
 def _decode_mask(source_bytes: bytes) -> np.ndarray:

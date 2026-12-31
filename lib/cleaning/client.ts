@@ -42,11 +42,43 @@ export function isCleaningClientError(error: unknown): error is CleaningClientEr
   );
 }
 
+async function computeCleaningIdempotencyKey(
+  blob: Blob,
+  cleaningMode: string,
+  projectId: string,
+): Promise<string | null> {
+  try {
+    let bytes: Uint8Array;
+    if (typeof blob.arrayBuffer === "function") {
+      bytes = new Uint8Array(await blob.arrayBuffer());
+    } else {
+      return `clean-${blob.size}-${cleaningMode}-${projectId || "default"}`.slice(0, 128);
+    }
+    if (typeof crypto !== "undefined" && crypto.subtle && typeof crypto.subtle.digest === "function") {
+      const digest = await crypto.subtle.digest("SHA-256", bytes.slice().buffer);
+      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+      return `clean-${hex.slice(0, 32)}-${cleaningMode}-${projectId || "default"}`.slice(0, 128);
+    }
+    let h = 0x811c9dc5;
+    const step = Math.max(1, Math.floor(bytes.length / 4096));
+    for (let i = 0; i < bytes.length; i += step) {
+      h ^= bytes[i];
+      h = Math.imul(h, 0x01000193);
+    }
+    return `clean-${bytes.length}-${(h >>> 0).toString(16)}-${cleaningMode}-${projectId || "default"}`.slice(0, 128);
+  } catch {
+    return null;
+  }
+}
+
 export async function createCleaningJob(
   file: Blob,
   signal?: AbortSignal,
   cleaningMode?: "safe" | "all-text",
 ): Promise<CleaningJob> {
+  if (signal?.aborted) {
+    throw new DOMException("Cleaning cancelled", "AbortError");
+  }
   const form = new FormData();
   let resolvedFile = file;
   const filename =
@@ -96,11 +128,17 @@ export async function createCleaningJob(
   if (activeProjectId) {
     form.append("project_id", activeProjectId);
   }
+  const idempotencyKey = await computeCleaningIdempotencyKey(
+    resolvedFile,
+    effectiveCleaningMode,
+    activeProjectId,
+  );
   return decodeJob(
     await requestJson(`${PROXY_BASE}/v1/jobs`, {
       method: "POST",
       body: form,
-      ...(signal ? {signal} : {}),
+      ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
+      ...(signal ? { signal } : {}),
     }),
   );
 }
@@ -404,6 +442,37 @@ export async function flushCleaningMemory(signal?: AbortSignal): Promise<boolean
     const res = await fetch(
       `${PROXY_BASE}/v1/jobs/flush-memory`,
       withCleanerProxyHeaders({ method: "POST", signal }),
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteCleaningJob(jobId: string, signal?: AbortSignal): Promise<boolean> {
+  const trimmed = jobId.trim();
+  if (!trimmed) return false;
+  try {
+    const res = await fetch(
+      `${PROXY_BASE}/v1/jobs/${encodeURIComponent(trimmed)}`,
+      withCleanerProxyHeaders({ method: "DELETE", cache: "no-store", signal }),
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteCleaningProject(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const trimmed = projectId.trim();
+  if (!trimmed) return false;
+  try {
+    const res = await fetch(
+      `${PROXY_BASE}/v1/projects/${encodeURIComponent(trimmed)}`,
+      withCleanerProxyHeaders({ method: "DELETE", cache: "no-store", signal }),
     );
     return res.ok;
   } catch {

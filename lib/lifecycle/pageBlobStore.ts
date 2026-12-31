@@ -21,6 +21,9 @@ export class PageBlobStoreClass {
    * Stores a page Blob and computes its byte size.
    */
   set(id: string, blob: Blob, mimeType?: string): PageBlobEntry {
+    // Always revoke any previous ObjectURL for this page ID so replacing a page
+    // never leaves a stale blob: URL or leaks browser graphics memory (FM-F03).
+    this.revokeObjectUrl(id);
     const sizeBytes = blob.size;
     const resolvedMime =
       mimeType ||

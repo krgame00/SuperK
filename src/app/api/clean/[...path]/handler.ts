@@ -230,6 +230,10 @@ async function forward(
   headers.set(REQUEST_ID_HEADER, requestId);
   const idempotencyKey = request.headers.get("idempotency-key")?.trim();
   if (idempotencyKey) headers.set("idempotency-key", idempotencyKey.slice(0, 128));
+  const rangeHeader = request.method === "GET" ? request.headers.get("range")?.trim() : undefined;
+  const ifNoneMatch = request.method === "GET" ? request.headers.get("if-none-match")?.trim() : undefined;
+  if (rangeHeader) headers.set("range", rangeHeader);
+  if (ifNoneMatch) headers.set("if-none-match", ifNoneMatch);
 
   // Never leak server SUPERK_CLEANER_SECRET (e.g. Modal secret) to a user-supplied URL.
   const clientSecret = request.headers.get(CLEANER_SECRET_HEADER)?.trim();
@@ -275,6 +279,8 @@ async function forward(
     if (serverSecret) fallbackHeaders.set(CLEANER_SECRET_HEADER, serverSecret);
     fallbackHeaders.set(REQUEST_ID_HEADER, requestId);
     if (idempotencyKey) fallbackHeaders.set("idempotency-key", idempotencyKey.slice(0, 128));
+    if (rangeHeader) fallbackHeaders.set("range", rangeHeader);
+    if (ifNoneMatch) fallbackHeaders.set("if-none-match", ifNoneMatch);
     const fallbackTimeout = createUpstreamSignal(request.signal, PROXY_UPSTREAM_TIMEOUT_MS);
     try {
       const fallbackUpstream = await fetch(fallbackTarget.toString(), {

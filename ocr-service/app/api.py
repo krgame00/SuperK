@@ -281,13 +281,22 @@ def create_app(
             for item in job_entries[:5]
         ]
 
+        service_root = Path(__file__).resolve().parents[1]
+        local_model_dir = (
+            runtime_settings.model_dir
+            if runtime_settings.model_dir.is_absolute()
+            else (service_root / runtime_settings.model_dir)
+        )
         models: list[dict[str, object]] = []
-        for name, env_dir in (
-            ("paddle", os.environ.get("PADDLE_HOME")),
-            ("torch", os.environ.get("TORCH_HOME")),
-            ("huggingface", os.environ.get("HF_HOME")),
+        for name, model_path in (
+            ("local-models", local_model_dir),
+            ("paddle", Path(os.environ["PADDLE_HOME"]) if os.environ.get("PADDLE_HOME") else cache_root / "paddle"),
+            ("torch", Path(os.environ["TORCH_HOME"]) if os.environ.get("TORCH_HOME") else cache_root / "torch"),
+            (
+                "huggingface",
+                Path(os.environ["HF_HOME"]) if os.environ.get("HF_HOME") else cache_root / "huggingface",
+            ),
         ):
-            model_path = Path(env_dir) if env_dir else cache_root / name
             present = model_path.is_dir()
             models.append(
                 {
@@ -302,6 +311,14 @@ def create_app(
         temp_bytes: int | None = (
             _dir_stats(temp_dir)["bytes"] if temp_dir.is_dir() else None
         )
+        sqlite_bytes = 0
+        for db_suffix in ("jobs.db", "jobs.db-wal", "jobs.db-shm"):
+            db_file = cache_root / db_suffix
+            try:
+                if db_file.is_file():
+                    sqlite_bytes += db_file.stat().st_size
+            except OSError:
+                pass
 
         return {
             "cache_dir": str(store.cache_dir),
@@ -315,6 +332,7 @@ def create_app(
             },
             "models": models,
             "tempBytes": temp_bytes,
+            "sqliteBytes": sqlite_bytes,
             "desktopIniHits": desktop_ini_hits,
         }
 

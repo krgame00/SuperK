@@ -50,6 +50,7 @@ REQUIRED_SCHEMAS: dict[str, set[str]] = {
         "jobs",
         "models",
         "tempBytes",
+        "sqliteBytes",
         "desktopIniHits",
     },
     "JobAcceptedResponse": {
