@@ -33,9 +33,13 @@ describe("DevOps Audit Remediation Guards (OPS-F01..OPS-F06)", () => {
     expect(syncScript).toContain("build-meta.json");
   });
 
-  it("OPS-F03: prebuild-check snapshots standalone.prev and Docker/Compose probe /v1/ready", () => {
+  it("OPS-F03: prebuild-check stages standalone.prev outside .next, sync promotes it, and Docker/Compose probe /v1/ready", () => {
     const prebuild = readRepo("scripts/prebuild-check.mjs");
-    expect(prebuild).toContain("standalone.prev");
+    expect(prebuild).toContain("standalone.prev.staging");
+    const syncScript = readRepo("scripts/sync-standalone-assets.mjs");
+    expect(syncScript).toContain("standalone.prev");
+    const rollbackScript = readRepo("scripts/rollback-production.ps1");
+    expect(rollbackScript).toContain("standalone.prev.staging");
 
     const compose = readRepo("docker-compose.yml");
     expect(compose).toContain("/v1/ready");

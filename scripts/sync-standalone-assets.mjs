@@ -88,6 +88,26 @@ if (fs.existsSync(standaloneDir)) {
     );
     console.log(`[Provenance] Wrote .next/standalone/build-meta.json (v${version}, buildId=${buildId})`);
   }
+
+  // Promote staged pre-build rollback snapshot into .next/standalone.prev after Next.js
+  // cleanDistDir finishes so rollback-production.ps1 always has a surviving previous build.
+  const stagedPrevDir = path.join(projectRoot, '.superk-runtime', 'standalone.prev.staging');
+  const prevStandaloneDir = path.join(projectRoot, '.next', 'standalone.prev');
+  if (fs.existsSync(path.join(stagedPrevDir, 'server.js'))) {
+    try {
+      if (fs.existsSync(prevStandaloneDir)) {
+        fs.rmSync(prevStandaloneDir, { recursive: true, force: true });
+      }
+      fs.cpSync(stagedPrevDir, prevStandaloneDir, { recursive: true });
+      fs.rmSync(stagedPrevDir, { recursive: true, force: true });
+      console.log('[Rollback] Promoted .superk-runtime/standalone.prev.staging -> .next/standalone.prev');
+    } catch (err) {
+      console.warn(
+        '[Rollback] Warning: failed to promote standalone.prev:',
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
 }
 
 

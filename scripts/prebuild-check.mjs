@@ -22,20 +22,24 @@ if (fs.existsSync(standaloneDir)) {
     }
   }
 
-  // Preserve the last known good standalone artifact for fast rollback (OPS-F03).
+  // Preserve the last known good standalone artifact outside .next/ because
+  // Next.js `cleanDistDir: true` wipes subdirectories inside .next/ during build.
+  // sync-standalone-assets.mjs promotes this staging copy into .next/standalone.prev (OPS-F03).
   const skipPrevSnapshot =
     process.env.CI === 'true' || process.env.SUPERK_SKIP_STANDALONE_PREV === '1';
   if (!skipPrevSnapshot && fs.existsSync(path.join(standaloneDir, 'server.js'))) {
-    const prevStandaloneDir = path.join(projectRoot, '.next', 'standalone.prev');
+    const runtimeDir = path.join(projectRoot, '.superk-runtime');
+    const stagedPrevDir = path.join(runtimeDir, 'standalone.prev.staging');
     try {
-      if (fs.existsSync(prevStandaloneDir)) {
-        fs.rmSync(prevStandaloneDir, { recursive: true, force: true });
+      fs.mkdirSync(runtimeDir, { recursive: true });
+      if (fs.existsSync(stagedPrevDir)) {
+        fs.rmSync(stagedPrevDir, { recursive: true, force: true });
       }
-      fs.cpSync(standaloneDir, prevStandaloneDir, { recursive: true });
-      console.log('[Prebuild] Snapshotted .next/standalone -> .next/standalone.prev for rollback');
+      fs.cpSync(standaloneDir, stagedPrevDir, { recursive: true });
+      console.log('[Prebuild] Staged .next/standalone -> .superk-runtime/standalone.prev.staging for rollback');
     } catch (err) {
       console.warn(
-        '[Prebuild] Warning: failed to snapshot .next/standalone.prev:',
+        '[Prebuild] Warning: failed to stage standalone rollback snapshot:',
         err instanceof Error ? err.message : String(err),
       );
     }
