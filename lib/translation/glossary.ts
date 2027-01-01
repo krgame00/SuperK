@@ -1,3 +1,10 @@
+import { scopedStorageKey } from "@/lib/storage/activeProjectScope";
+
+export const GLOSSARY_STORAGE_KEY = "manga_glossary";
+export function getGlossaryStorageKey(projectId?: string): string {
+  return scopedStorageKey(GLOSSARY_STORAGE_KEY, projectId);
+}
+
 export interface CharacterPersona {
   selfPronoun?: string;
   otherPronoun?: string;
@@ -73,7 +80,16 @@ export function buildGlossaryDirectives(
 
   if (validEntries.length === 0) return "";
 
-  const lines = validEntries.map(
+  const dedupedBySource = new Map<
+    string,
+    { src: string; tgt: string; note: string | undefined; persona: CharacterPersona | undefined }
+  >();
+  for (const entry of validEntries) {
+    dedupedBySource.set(entry.src.toLowerCase(), entry);
+  }
+  const uniqueEntries = Array.from(dedupedBySource.values());
+
+  const lines = uniqueEntries.map(
     ({ src, tgt, note, persona }) => {
       let line = `- "${src}" MUST ALWAYS be translated as "${tgt}"`;
       if (persona) {

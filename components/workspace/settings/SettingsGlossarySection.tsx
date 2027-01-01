@@ -25,15 +25,18 @@ export function SettingsGlossarySection({
 
   const handleAddGlossary = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSource.trim() || !newTarget.trim()) return;
-    const updated = [
-      ...glossary,
-      {
-        source: newSource.trim(),
-        target: newTarget.trim(),
-        ...(newNote.trim() ? { note: newNote.trim() } : {}),
-      },
-    ];
+    const src = newSource.trim();
+    const tgt = newTarget.trim();
+    if (!src || !tgt) return;
+    const note = newNote.trim() || undefined;
+    const nextEntry: GlossaryEntry = { source: src, target: tgt, ...(note ? { note } : {}) };
+    const existingIdx = glossary.findIndex(
+      (item) => item.source.trim().toLowerCase() === src.toLowerCase(),
+    );
+    const updated =
+      existingIdx >= 0
+        ? glossary.map((item, idx) => (idx === existingIdx ? { ...item, ...nextEntry } : item))
+        : [...glossary, nextEntry];
     onGlossaryChange?.(updated);
     setNewSource("");
     setNewTarget("");

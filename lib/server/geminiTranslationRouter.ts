@@ -9,6 +9,9 @@ import {
 import {
   GeminiRequestError,
   type GeminiRequestResult,
+  defaultKeyCooldowns,
+  isDailyQuotaExhausted,
+  markKeyCooldown,
   requestGeminiRoutes,
   throwIfRequestAborted,
   withGeminiDeadline,
@@ -68,13 +71,24 @@ async function recordRouteFailure(
   error: GeminiRequestError,
 ): Promise<"skip-model" | void> {
   const kind = routeFailureKind(error);
+  const dailyExhausted = isDailyQuotaExhausted(error.status, error.message);
+  if (error.status === 401 && route.apiKey) {
+    markKeyCooldown(route.apiKey, Date.now() + 24 * 60 * 60_000, defaultKeyCooldowns);
+  } else if (error.status === 429 && route.apiKey) {
+    markKeyCooldown(
+      route.apiKey,
+      Date.now() + (error.retryAfterMs ?? 60_000),
+      defaultKeyCooldowns,
+    );
+  }
   await geminiCatalogManager.recordFailure(catalog, {
     workflow,
     model: route.model,
     keyId: route.keyId,
     kind,
-    retryAfterMs: error.retryAfterMs,
+    retryAfterMs: dailyExhausted ? Math.max(error.retryAfterMs ?? 0, 30 * 60_000) : error.retryAfterMs,
   });
+  if (dailyExhausted) return "skip-model";
   if (kind === "capability") {
     if (error.status === 404) {
       geminiCatalogManager.invalidateCatalog(catalog.pool.id);
@@ -166,6 +180,11 @@ export async function executeGeminiTranslation<T = unknown>(
         return recordRouteFailure(catalog, options.workflow, route, error);
       },
       onModelSwitch: options.onModelSwitch,
+      validateResponse: options.validateSuccess
+        ? (data) => options.validateSuccess!(data as T)
+        : undefined,
+      maxValidationHops: 3,
+      returnInvalidOnLastRoute: true,
     });
     throwIfRequestAborted(options.signal);
 

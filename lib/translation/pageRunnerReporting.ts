@@ -13,15 +13,16 @@ export function formatSlicedTranslationBanner(params: {
   scriptWarning: string | null;
   fullPageUsed: boolean;
   successCount: number;
+  totalSlices?: number;
 }): string {
-  const { coloredBubbles, missingCount, scriptWarning, fullPageUsed, successCount } = params;
+  const { coloredBubbles, missingCount, scriptWarning, fullPageUsed, successCount, totalSlices } = params;
   return (
     scriptWarning ??
     (missingCount > 0
       ? `⚠️ ยังขาดคำแปล ${missingCount} จุด กรุณาตรวจหน้านี้ก่อนส่งออก`
       : coloredBubbles.some(needsQualityReview)
         ? "⚠️ แปลสำเร็จ แต่มีคำแปลที่ต้องตรวจ เปิดแก้ไขข้อความเพื่อเทียบต้นฉบับและดูคำแนะนำ"
-        : `✅ แปลสำเร็จ!${fullPageUsed ? " (ทั้งหน้า — ไม่ต้องซอย)" : ` (ได้ ${successCount}/6 ส่วน)`}`)
+        : `✅ แปลสำเร็จ!${fullPageUsed ? " (ทั้งหน้า — ไม่ต้องซอย)" : ` (ได้ ${successCount}/${totalSlices ?? 6} ส่วน)`}`)
   );
 }
 

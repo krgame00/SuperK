@@ -8,6 +8,7 @@ import {
 import { geminiRoutingHttpStatus } from "@/lib/server/geminiTranslationRouter";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 
 const MAX_MODEL_CATALOG_BODY_BYTES = 64 * 1024;
 
@@ -19,6 +20,8 @@ interface ModelCatalogRequestBody {
 export async function POST(req: Request) {
   const denial = requireLocalRequest(req);
   if (denial) return denial;
+  const rateLimited = checkAiRouteRateLimit(req, "translate-models");
+  if (rateLimited) return rateLimited;
   const parsedBody = await readJsonBodyWithLimit(req, MAX_MODEL_CATALOG_BODY_BYTES);
   if (!parsedBody.ok) {
     return NextResponse.json(

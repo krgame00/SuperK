@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas import CleaningMode, JobProgress, JobStage, JobStatus
 
@@ -19,6 +19,7 @@ class ModelStatusResponse(BaseModel):
     big_lama_available: bool = False
     ocr_gate_available: bool = False
     artwork_classifier_available: bool = False
+    parity_warnings: list[str] = Field(default_factory=list)
 
 
 class StorageLargestJob(BaseModel):

@@ -120,12 +120,15 @@ export function buildCrossPageContextString(
     }
 
     if (pageLines.length > 0) {
-      const sectionStr = `[${label}]\n${pageLines.join("\n")}`;
-      if (totalChars + sectionStr.length > maxContextChars && sections.length > 0) {
-        break;
+      let sectionStr = `[${label}]\n${pageLines.join("\n")}`;
+      if (totalChars + sectionStr.length > maxContextChars) {
+        if (sections.length > 0) break;
+        sectionStr = sectionStr.slice(0, Math.max(0, maxContextChars)).trimEnd();
       }
-      sections.push(sectionStr);
-      totalChars += sectionStr.length + 2;
+      if (sectionStr) {
+        sections.push(sectionStr);
+        totalChars += sectionStr.length + 2;
+      }
     }
   }
 

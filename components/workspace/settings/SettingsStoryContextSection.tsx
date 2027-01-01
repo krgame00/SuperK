@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { BookOpen, Check, ChevronDown, ChevronUp, Loader2, Plus, Sparkles, Trash2, X } from "lucide-react";
 import {
   clearStoryContextPages,
@@ -50,6 +50,14 @@ export function SettingsStoryContextSection({
   const [draftGlossary, setDraftGlossary] = useState<SuggestedGlossaryItem[]>([]);
   const [draftPronouns, setDraftPronouns] = useState<SuggestedPronounItem[]>([]);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const summarizeAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      summarizeAbortRef.current?.abort();
+      summarizeAbortRef.current = null;
+    };
+  }, []);
 
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   if (isOpen !== prevIsOpen) {
@@ -67,7 +75,7 @@ export function SettingsStoryContextSection({
     for (const page of sortedPages) {
       for (const line of page.lines) {
         const text = line.speaker ? `${line.speaker}: ${line.text}` : line.text;
-        lines.push(text);
+        lines.push(line.sourceText ? `"${line.sourceText}" -> ${text}` : text);
       }
     }
     return {
@@ -107,12 +115,17 @@ export function SettingsStoryContextSection({
 
   const handleAutoSummarize = async () => {
     if (chronologicalLines.length === 0 || isSummarizing) return;
+    summarizeAbortRef.current?.abort();
+    const controller = new AbortController();
+    summarizeAbortRef.current = controller;
+    const timer = setTimeout(() => controller.abort(), 50_000);
     setIsSummarizing(true);
     setSummaryError(null);
     try {
       const res = await fetch("/api/story-summary", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           lines: chronologicalLines,
           existingSummary: state.storySummary,
@@ -121,6 +134,7 @@ export function SettingsStoryContextSection({
           modelPreference: modelPreference ?? "auto",
         }),
       });
+      clearTimeout(timer);
       const { json, rawText } = await readSafeJsonBody(res);
       const data = (json && typeof json === "object" ? json : {}) as {
         summary?: string;
@@ -152,8 +166,16 @@ export function SettingsStoryContextSection({
         ),
       );
     } catch (err) {
+      if (controller.signal.aborted) {
+        setSummaryError("ยกเลิกหรือหมดเวลาการสรุปเรื่องย่อ (50 วินาที)");
+        return;
+      }
       setSummaryError(err instanceof Error ? err.message : "สรุปเรื่องย่อไม่สำเร็จ");
     } finally {
+      clearTimeout(timer);
+      if (summarizeAbortRef.current === controller) {
+        summarizeAbortRef.current = null;
+      }
       setIsSummarizing(false);
     }
   };

@@ -41,9 +41,9 @@ export function applyGeminiMaskReviewToSuggestion(
   for (const box of review.addBoxes) {
     const [ymin, xmin, ymax, xmax] = box;
     const boxAreaRatio = ((ymax - ymin) * (xmax - xmin)) / 1_000_000;
-    // If originalCrop is present and the region is large, ignore overly broad boxes (> 85% of region)
-    // that accidentally enclose the entire panel frame instead of specific missed text glyphs.
-    if (luma && rw * rh > 20_000 && boxAreaRatio > 0.85) {
+    // On large regions, ignore overly broad boxes (> 85% of region) that
+    // accidentally enclose the entire panel frame instead of missed text glyphs.
+    if (rw * rh > 20_000 && boxAreaRatio > 0.85) {
       continue;
     }
     const lx0 = Math.max(1, Math.floor((xmin / 1000) * rw));
@@ -88,6 +88,10 @@ export function applyGeminiMaskReviewToSuggestion(
 
   for (const box of review.protectBoxes) {
     const [ymin, xmin, ymax, xmax] = box;
+    const boxAreaRatio = ((ymax - ymin) * (xmax - xmin)) / 1_000_000;
+    if (rw * rh > 20_000 && boxAreaRatio > 0.9) {
+      continue;
+    }
     const lx0 = Math.max(0, Math.floor((xmin / 1000) * rw));
     const ly0 = Math.max(0, Math.floor((ymin / 1000) * rh));
     const lx1 = Math.min(rw, Math.ceil((xmax / 1000) * rw));

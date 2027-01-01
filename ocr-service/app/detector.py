@@ -308,6 +308,7 @@ class HybridTextDetector:
             TextVerificationGate.from_paddle_engines(
                 en_engine=paddle,
                 model_dir=model_store.model_dir,
+                model_store=model_store,
             )
             if use_gate
             else None

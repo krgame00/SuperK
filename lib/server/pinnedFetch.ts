@@ -128,6 +128,16 @@ export function getPinnedDispatcher(
 
   const Agent = loadUndiciAgent();
   if (!Agent) {
+    if (
+      typeof process !== "undefined" &&
+      process.env.SUPERK_DEPLOY_MODE?.trim().toLowerCase() === "cloud"
+    ) {
+      const err = new Error(
+        "DNS pinning unavailable in cloud deploy mode (undici Agent could not be loaded).",
+      ) as NodeJS.ErrnoException;
+      err.code = "ERR_DNS_PINNING_UNAVAILABLE";
+      throw err;
+    }
     return undefined;
   }
 

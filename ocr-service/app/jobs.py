@@ -92,6 +92,7 @@ class JobStore:
         max_workers: int = 1,
         max_queued_jobs: int = 64,
         retention_hours: float = 24.0,
+        project_retention_hours: float = 0.0,
         job_timeout_seconds: float = 900.0,
         model_idle_timeout_seconds: float = 15.0,
         on_persist: Callable[[JobState], None] | None = None,
@@ -101,6 +102,7 @@ class JobStore:
         self.cache_dir = cache_dir / "jobs"
         self.max_queued_jobs = max(1, int(max_queued_jobs))
         self.retention_hours = retention_hours
+        self.project_retention_hours = max(0.0, float(project_retention_hours))
         self.job_timeout_seconds = job_timeout_seconds
         self.model_idle_timeout_seconds = model_idle_timeout_seconds
         self._on_persist = on_persist

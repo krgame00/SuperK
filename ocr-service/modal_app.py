@@ -100,17 +100,24 @@ def fastapi_app():
     def _commit_on_terminal_job(job) -> None:
         if job.status.value in ("succeeded", "failed"):
             if asgi_app is not None and hasattr(asgi_app.state, "job_store"):
+                asgi_app.state.job_store.sweep_completed()
                 asgi_app.state.job_store._sqlite.checkpoint()
             cache_volume.commit()
 
     def _commit_on_shutdown() -> None:
+        if asgi_app is not None and hasattr(asgi_app.state, "job_store"):
+            asgi_app.state.job_store.sweep_completed()
         cache_volume.commit()
 
+    project_retention_hours = max(
+        0.0, float(os.getenv("SUPERK_MODAL_PROJECT_RETENTION_HOURS", "24"))
+    )
     asgi_app = create_app(
         settings=Settings(
             model_dir=model_dir,
             cache_dir=Path(CACHE_MOUNT),
             max_workers=1,
+            project_retention_hours=project_retention_hours,
             model_idle_timeout_seconds=0.0,
             require_cleaner_secret=True,
         ),

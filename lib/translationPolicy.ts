@@ -37,11 +37,17 @@ export function buildPolicyDirectives(
     rules.push("- IGNORE all Sound Effects (SFX). Do NOT translate them.");
   } else if (effective.sfx === "preserve") {
     rules.push(
-      "- PRESERVE Sound Effects (SFX) in original form without translation.",
+      "- PRESERVE Sound Effects (SFX) artwork untouched (do not overwrite or copy untranslated foreign SFX script into target-language lettering).",
     );
   } else if (effective.sfx === "translate") {
     rules.push(
       "- Translate Sound Effects (SFX) and wrap them in asterisks, e.g., *BOOM* or *ตู้ม*.",
+    );
+  }
+
+  if (effective.uncertainText === "review") {
+    rules.push(
+      "- If text is partially illegible or ambiguous, preserve uncertainty and do not guess missing wording.",
     );
   }
 

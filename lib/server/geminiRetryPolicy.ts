@@ -87,6 +87,8 @@ export interface GeminiRouteRequestOptions {
   validateResponse?: (data: unknown) => GeminiResponseValidationResult;
   /** Maximum number of model hops allowed when validateResponse fails (default: 3). */
   maxValidationHops?: number;
+  /** When true, return the invalid response on the final route instead of throwing so the caller can inspect it without recording success. */
+  returnInvalidOnLastRoute?: boolean;
 }
 
 export interface OpenAICompatibleResult<T> {
@@ -200,6 +202,8 @@ export function extractUsageMetadata(
         promptTokenCount?: number;
         candidatesTokenCount?: number;
         totalTokenCount?: number;
+        cachedContentTokenCount?: number;
+        thoughtsTokenCount?: number;
       };
     }
   )?.usageMetadata;
@@ -208,6 +212,79 @@ export function extractUsageMetadata(
     promptTokenCount: usage.promptTokenCount,
     candidatesTokenCount: usage.candidatesTokenCount,
     totalTokenCount: usage.totalTokenCount,
+    ...(typeof usage.cachedContentTokenCount === "number"
+      ? { cachedContentTokenCount: usage.cachedContentTokenCount }
+      : {}),
+    ...(typeof usage.thoughtsTokenCount === "number"
+      ? { thoughtsTokenCount: usage.thoughtsTokenCount }
+      : {}),
+  };
+}
+
+export function extractOpenAIUsageMetadata(
+  data: unknown,
+): TranslationObservabilityMeta["usageMetadata"] {
+  const usage = (
+    data as {
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        total_tokens?: number;
+        prompt_tokens_details?: { cached_tokens?: number };
+      };
+    }
+  )?.usage;
+  if (!usage) return undefined;
+  const promptTokenCount =
+    typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : undefined;
+  const candidatesTokenCount =
+    typeof usage.completion_tokens === "number" ? usage.completion_tokens : undefined;
+  const totalTokenCount =
+    typeof usage.total_tokens === "number"
+      ? usage.total_tokens
+      : promptTokenCount !== undefined || candidatesTokenCount !== undefined
+        ? (promptTokenCount ?? 0) + (candidatesTokenCount ?? 0)
+        : undefined;
+  const cachedContentTokenCount =
+    typeof usage.prompt_tokens_details?.cached_tokens === "number"
+      ? usage.prompt_tokens_details.cached_tokens
+      : undefined;
+  if (
+    promptTokenCount === undefined &&
+    candidatesTokenCount === undefined &&
+    totalTokenCount === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    promptTokenCount,
+    candidatesTokenCount,
+    totalTokenCount,
+    ...(cachedContentTokenCount !== undefined ? { cachedContentTokenCount } : {}),
+  };
+}
+
+export function accumulateUsageMetadata(
+  prior: TranslationObservabilityMeta["usageMetadata"],
+  current: TranslationObservabilityMeta["usageMetadata"],
+  isRetryAttempt: boolean,
+): TranslationObservabilityMeta["usageMetadata"] {
+  if (!prior) return current;
+  if (!current) return prior;
+  const retryTokens =
+    (prior.retryTokenCount ?? 0) +
+    (isRetryAttempt ? (prior.totalTokenCount ?? 0) : 0);
+  return {
+    promptTokenCount: current.promptTokenCount ?? prior.promptTokenCount,
+    candidatesTokenCount: current.candidatesTokenCount ?? prior.candidatesTokenCount,
+    totalTokenCount: current.totalTokenCount ?? prior.totalTokenCount,
+    ...((current.cachedContentTokenCount ?? prior.cachedContentTokenCount) !== undefined
+      ? { cachedContentTokenCount: current.cachedContentTokenCount ?? prior.cachedContentTokenCount }
+      : {}),
+    ...((current.thoughtsTokenCount ?? prior.thoughtsTokenCount) !== undefined
+      ? { thoughtsTokenCount: current.thoughtsTokenCount ?? prior.thoughtsTokenCount }
+      : {}),
+    ...(retryTokens > 0 ? { retryTokenCount: retryTokens } : {}),
   };
 }
 
@@ -230,6 +307,8 @@ export interface GeminiRequestOptions {
   validateResponse?: (data: unknown) => GeminiResponseValidationResult;
   /** Maximum number of model hops allowed when validateResponse fails (default: 3). */
   maxValidationHops?: number;
+  /** When true, return the invalid response on the final route instead of throwing so the caller can inspect it without recording success. */
+  returnInvalidOnLastRoute?: boolean;
   onModelSwitch?: (event: { model: string; fallbackCount: number }) => void;
 }
 

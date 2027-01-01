@@ -2,6 +2,8 @@
 
 import {
   useCallback,
+  useEffect,
+  useRef,
   useState,
   type Dispatch,
   type MutableRefObject,
@@ -24,6 +26,8 @@ import { cloneImageData } from "@/lib/cleaning/maskCanvas";
 import type { CleaningRegion } from "@/lib/cleaning/types";
 import { getStoredGeminiApiKey } from "@/lib/desktop/tauriBridge";
 import { formatApiErrorDetail, readSafeJsonBody } from "@/lib/http/extractErrorMessage";
+import { modelPreferenceToString, readPersistedModelPreference } from "@/lib/translation/modelPreference";
+import { getWorkspaceSetting } from "@/lib/state/workspaceSettingsStore";
 import type { UndoActionKind } from "@/lib/undoManager";
 
 export interface UseMaskEditorAiAuditOptions {
@@ -86,6 +90,17 @@ export function useMaskEditorAiAudit({
   const [aiViewMode, setAiViewMode] = useState<AiMaskViewMode>("diff");
   const [isRequestingGeminiMask, setIsRequestingGeminiMask] = useState(false);
   const [isAuditingAi, setIsAuditingAi] = useState(false);
+  const geminiAbortRef = useRef<AbortController | null>(null);
+  const geminiReqSeqRef = useRef(0);
+  const selectedRegionIdRef = useRef<string | undefined>(selectedRegion?.id);
+
+  useEffect(() => {
+    selectedRegionIdRef.current = selectedRegion?.id;
+    return () => {
+      geminiAbortRef.current?.abort();
+      geminiAbortRef.current = null;
+    };
+  }, [selectedRegion?.id]);
 
   const [prevAuditDeps, setPrevAuditDeps] = useState({
     sourceUrl,
@@ -237,6 +252,12 @@ export function useMaskEditorAiAudit({
       setStatusMessage("ใช้ผลวิเคราะห์ Local AI แล้ว (ไม่สามารถสร้างภาพเทียบเพื่อส่งให้ Gemini ได้)");
       return;
     }
+    const targetRegionId = selectedRegion.id;
+    geminiAbortRef.current?.abort();
+    const controller = new AbortController();
+    geminiAbortRef.current = controller;
+    const reqSeq = ++geminiReqSeqRef.current;
+    const timer = setTimeout(() => controller.abort(), 40_000);
     setIsRequestingGeminiMask(true);
     setStatusMessage("กำลังส่งภาพจุดนี้ให้ Gemini Vision ช่วยตรวจเทียบ Mask…");
     try {
@@ -246,18 +267,39 @@ export function useMaskEditorAiAudit({
           ? localStorage.getItem("manga_gemini_api_key") || ""
           : "";
       const apiKey = storedKey || legacyKey;
+      const persistedPref = readPersistedModelPreference();
+      const modelPreference =
+        persistedPref.engine === "local" ? "auto" : modelPreferenceToString(persistedPref);
+      const allowPreview = getWorkspaceSetting("allowPreviewModels");
       const response = await fetch("/api/mask-review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           imageBase64: strip.base64,
           mimeType: strip.mimeType,
-          regionId: selectedRegion.id,
+          regionId: targetRegionId,
           localStats: baseAudit.stats,
           apiKey,
+          modelPreference,
+          allowPreview,
         }),
       });
+      if (
+        controller.signal.aborted ||
+        reqSeq !== geminiReqSeqRef.current ||
+        selectedRegionIdRef.current !== targetRegionId
+      ) {
+        return;
+      }
       const { json, rawText } = await readSafeJsonBody(response);
+      if (
+        controller.signal.aborted ||
+        reqSeq !== geminiReqSeqRef.current ||
+        selectedRegionIdRef.current !== targetRegionId
+      ) {
+        return;
+      }
       const payload = (json && typeof json === "object"
         ? json
         : {}) as Partial<GeminiMaskReviewPayload> & {
@@ -287,9 +329,16 @@ export function useMaskEditorAiAudit({
       paintCanvasOverlayOnly(refined.diffMask);
       setStatusMessage(`Gemini: ${refined.summary}`);
     } catch {
+      if (controller.signal.aborted || reqSeq !== geminiReqSeqRef.current) return;
       setStatusMessage("ใช้ผลเทียบจาก Local AI แทน (การเชื่อมต่อ Gemini ขัดข้อง)");
     } finally {
-      setIsRequestingGeminiMask(false);
+      clearTimeout(timer);
+      if (geminiAbortRef.current === controller) {
+        geminiAbortRef.current = null;
+      }
+      if (reqSeq === geminiReqSeqRef.current) {
+        setIsRequestingGeminiMask(false);
+      }
     }
   };
 

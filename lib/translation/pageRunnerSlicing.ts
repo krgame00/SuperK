@@ -44,6 +44,7 @@ export interface PageRunnerSlicingResult {
   allBubbles: TranslatedBubble[];
   fullPageUsed: boolean;
   successCount: number;
+  totalSlices?: number;
 }
 
 export async function runSlicedPageTranslation({
@@ -67,6 +68,7 @@ export async function runSlicedPageTranslation({
 }: PageRunnerSlicingOptions): Promise<PageRunnerSlicingResult> {
   let allBubbles: TranslatedBubble[] = [];
   let successCount = 0;
+  let totalSlices: number | undefined;
   let validPayloadCount = 0;
   let fullPageUsed = false;
 
@@ -295,6 +297,7 @@ export async function runSlicedPageTranslation({
         pageHeight: imgEl.naturalHeight || 1600,
         translator: sliceTranslator,
         onSliceStart: (slice, totalSoFar) => {
+          totalSlices = totalSoFar;
           setTranslationResult(`กำลังแปลชิ้นส่วน Adaptive Slicing (${slice.id}, รวม ${totalSoFar} ชิ้น)...`);
         },
       });
@@ -313,5 +316,5 @@ export async function runSlicedPageTranslation({
     }
   }
 
-  return { allBubbles, fullPageUsed, successCount };
+  return { allBubbles, fullPageUsed, successCount, ...(totalSlices ? { totalSlices } : {}) };
 }

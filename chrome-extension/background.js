@@ -536,21 +536,35 @@ async function checkPublishedUpdates() {
           });
           await pruneTranslationCache(storageKey);
 
-          // 2. Broadcast to tabs
+          // 2. Broadcast to tabs scoped to update.originUrl when tab URLs are available (ML-F12)
           if (chrome.tabs?.query) {
             const tabs = await chrome.tabs.query({});
-            for (const tab of tabs) {
-              if (tab.id != null) {
-                chrome.tabs.sendMessage(tab.id, {
-                  action: "UPDATE_OVERLAY",
-                  pageUrl: update.pageUrl,
-                  originUrl: update.originUrl,
-                  bubbles: update.bubbles,
-                  targetIdentity: update.targetIdentity, sourceRevision: update.sourceRevision, backgroundEvidence: update.backgroundEvidence, backgroundState: update.backgroundState, backgroundRevision: update.backgroundRevision,
-                  textStyle: update.textStyle,
-                  cleanUrl: update.cleanUrl,
-                }).catch(() => {});
+            let updateOrigin = null;
+            if (update.originUrl) {
+              try {
+                updateOrigin = new URL(update.originUrl).origin;
+              } catch {
+                updateOrigin = null;
               }
+            }
+            for (const tab of tabs) {
+              if (tab.id == null) continue;
+              if (updateOrigin && typeof tab.url === "string" && tab.url) {
+                try {
+                  if (new URL(tab.url).origin !== updateOrigin) continue;
+                } catch {
+                  continue;
+                }
+              }
+              chrome.tabs.sendMessage(tab.id, {
+                action: "UPDATE_OVERLAY",
+                pageUrl: update.pageUrl,
+                originUrl: update.originUrl,
+                bubbles: update.bubbles,
+                targetIdentity: update.targetIdentity, sourceRevision: update.sourceRevision, backgroundEvidence: update.backgroundEvidence, backgroundState: update.backgroundState, backgroundRevision: update.backgroundRevision,
+                textStyle: update.textStyle,
+                cleanUrl: update.cleanUrl,
+              }).catch(() => {});
             }
           }
 

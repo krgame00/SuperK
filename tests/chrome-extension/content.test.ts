@@ -196,7 +196,7 @@ it('cleans up loading scrim when translation succeeds or encounters an error', (
   expect(document.querySelector('.superk-error')).not.toBeNull();
 });
 
-it('renders translation overlay immediately upon receiving TRANSLATION_REVIEW_REQUIRED when bubbles exist', () => {
+it('blocks translation overlay and shows review badge with editor button upon receiving TRANSLATION_REVIEW_REQUIRED even when bubbles exist', () => {
   const app = setup();
   app.send({ action: 'TRANSLATION_START' });
   expect(document.querySelector('.superk-loading-scrim-container')).not.toBeNull();
@@ -210,10 +210,12 @@ it('renders translation overlay immediately upon receiving TRANSLATION_REVIEW_RE
   });
 
   expect(document.querySelector('.superk-loading-scrim-container')).toBeNull();
-  const bubble = document.querySelector('.superk-text-bubble');
-  expect(bubble).not.toBeNull();
-  expect(bubble?.textContent).toBe('คำแปล\nตรงหน้า');
-  expect(document.querySelector('.superk-error')).toBeNull();
+  expect(document.querySelector('.superk-text-bubble')).toBeNull();
+  const error = document.querySelector('.superk-error');
+  expect(error).not.toBeNull();
+  expect(error?.textContent).toContain('ตรวจจากต้นฉบับใน SuperK ก่อนอ่านคำแปล');
+  const buttons = Array.from(error?.querySelectorAll('button') ?? []);
+  expect(buttons.some((button) => button.textContent === 'ตรวจจากต้นฉบับใน SuperK')).toBe(true);
 });
 
 it('falls back to review error badge when TRANSLATION_REVIEW_REQUIRED has no bubbles', () => {

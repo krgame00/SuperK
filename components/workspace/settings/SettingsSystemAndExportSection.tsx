@@ -420,7 +420,7 @@ export function SettingsSystemAndExportSection({
           ความเป็นส่วนตัวและการส่งข้อมูล (Privacy Notice)
         </span>
         <p className="text-[10px] leading-relaxed text-muted">
-          การคลีนภาพและการเก็บโปรเจกต์ทำงานแบบ Local-First บนเครื่องของคุณ เมื่อกดแปลภาษาหรือตรวจคำแปล ภาพหน้ามังงะจะถูกส่งไปยังผู้ให้บริการ AI ภายนอก (Google Gemini API หรือ Remote Cleaner ที่คุณตั้งค่า) ผ่านคีย์ของคุณเอง (BYOK)
+          การคลีนภาพและการเก็บโปรเจกต์ทำงานแบบ Local-First บนเครื่องของคุณ เมื่อกดแปลหรือตรวจคำแปล ภาพและข้อความที่เกี่ยวข้องจะถูกส่งไปยังผู้ให้บริการ AI ที่คุณใช้งาน (Google Gemini API, ผู้ให้บริการ OpenAI-Compatible ที่คุณตั้งค่า เช่น OpenRouter, Groq, Mistral, NVIDIA NIM หรือ custom proxy และ Remote Cleaner เช่น Modal/Colab) ผ่านคีย์ของคุณเอง (BYOK). คีย์บนโหมดเว็บและ log ระบบ (`superk_system_logs`, TTL 7 วัน) เก็บใน localStorage ของเบราว์เซอร์ (เดสก์ท็อป Tauri ใช้ OS Credential Store สำหรับ Gemini key), และส่วนเสริม Chrome แคชภาพ/คำแปลล่าสุดไม่เกิน 20 หน้าไว้ใน `chrome.storage.local`.
         </p>
       </div>
 

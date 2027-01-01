@@ -13,6 +13,7 @@ import {
 import { geminiCatalogManager } from "@/lib/server/geminiCatalog";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { extractPairingToken, verifyPairingToken } from "@/lib/server/pairing";
+import { parseModelPreference } from "@/lib/translation/modelPreference";
 
 export {
   getSyncedExtensionSettings,
@@ -160,6 +161,17 @@ export async function POST(request: NextRequest) {
           validatedGlossary.push(sanitized);
         }
       }
+    }
+
+    if (
+      typeof body.modelPreference === "string" &&
+      body.modelPreference.trim() &&
+      parseModelPreference(body.modelPreference) === null
+    ) {
+      return NextResponse.json(
+        { error: "Invalid model preference" },
+        { status: 400, headers: { ...corsHeaders, "cache-control": "no-store" } },
+      );
     }
 
     if (

@@ -5,6 +5,7 @@ export type StoryContextWindowSize = 0 | 1 | 2 | 3;
 export interface PageDialogueLine {
   speaker?: string;
   text: string;
+  sourceText?: string;
 }
 
 export interface PageDialogueMemory {
@@ -78,7 +79,13 @@ function sanitizeDialogueLines(rawLines: unknown): PageDialogueLine[] {
     if (!text) continue;
     const speaker =
       typeof record.speaker === "string" ? record.speaker.trim() : "";
-    result.push(speaker ? { speaker, text } : { text });
+    const sourceText =
+      typeof record.sourceText === "string" ? record.sourceText.trim() : "";
+    result.push({
+      ...(speaker ? { speaker } : {}),
+      text,
+      ...(sourceText ? { sourceText } : {}),
+    });
   }
   return result;
 }
@@ -279,6 +286,38 @@ export function clearStoryContextPages(
   };
 }
 
+/**
+ * Removes deleted pages from story memory and re-indexes remaining entries to
+ * match the current workspace page order (ML-F07).
+ */
+export function reconcileStoryContextPages(
+  state: StoryContextState,
+  orderedPageUrls: readonly string[],
+): StoryContextState {
+  const indexByKey = new Map<string, { pageIndex: number; pageKey: string }>();
+  for (let i = 0; i < orderedPageUrls.length; i++) {
+    const raw = orderedPageUrls[i]?.trim();
+    if (!raw) continue;
+    const key = compactStoryPageKey(raw, i);
+    indexByKey.set(raw, { pageIndex: i, pageKey: key });
+    indexByKey.set(key, { pageIndex: i, pageKey: key });
+  }
+  const nextPages: Record<string, PageDialogueMemory> = {};
+  for (const [storedKey, entry] of Object.entries(state.pages)) {
+    const match = indexByKey.get(storedKey) ?? indexByKey.get(entry.pageKey);
+    if (!match) continue;
+    nextPages[match.pageKey] = {
+      ...entry,
+      pageIndex: match.pageIndex,
+      pageKey: match.pageKey,
+    };
+  }
+  return {
+    ...state,
+    pages: nextPages,
+  };
+}
+
 export function shouldUseSequentialBatch(
   state: Pick<StoryContextState, "enabled" | "windowSize">,
 ): boolean {
@@ -433,6 +472,7 @@ export function buildStoryContextPrompt(
 export interface BubbleDialogueSource {
   t?: string;
   translated?: string;
+  original_text?: string;
   deleted?: boolean;
   hidden?: boolean;
   speaker?: string;
@@ -447,7 +487,13 @@ export function extractPageDialogueLinesFromBubbles(
     const text = (bubble.t || bubble.translated || "").trim();
     if (!text) continue;
     const speaker = typeof bubble.speaker === "string" ? bubble.speaker.trim() : "";
-    lines.push(speaker ? { speaker, text } : { text });
+    const sourceText =
+      typeof bubble.original_text === "string" ? bubble.original_text.trim() : "";
+    lines.push({
+      ...(speaker ? { speaker } : {}),
+      text,
+      ...(sourceText ? { sourceText } : {}),
+    });
   }
   return lines;
 }

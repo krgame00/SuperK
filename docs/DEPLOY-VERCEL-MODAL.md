@@ -41,10 +41,14 @@ modal deploy ocr-service/modal_app.py
 - เส้นทางที่ปิดใช้งานใน Cloud Mode (`403 Forbidden`):
   1. `GET /api/system/shutdown` และ `POST /api/system/shutdown`
   2. `GET /api/system/project-backup` และ `POST /api/system/project-backup`
-  3. `POST /api/clean/v1/jobs/purge`
-  4. `POST /api/clean/v1/jobs/flush-memory`
-  5. `POST /api/clean/v1/models/unload`
-  6. `DELETE /api/clean/v1/projects/{projectId}`
+  3. `GET /api/system/logs` และ `DELETE /api/system/logs`
+  4. `GET /api/system/storage` (และ `GET /api/clean/v1/system/storage`)
+  5. `POST /api/clean/v1/jobs/purge`
+  6. `POST /api/clean/v1/jobs/flush-memory`
+  7. `POST /api/clean/v1/models/unload`
+- เส้นทางที่อนุญาตใน Cloud Mode เพื่อการลบข้อมูลโปรเจกต์:
+  - `DELETE /api/clean/v1/projects/{projectId}` (อนุญาตเพื่อให้ผู้ใช้ลบภาพงาน OCR ของโปรเจกต์ตนเองได้).
+- **Retention บน Modal Volume:** `ocr-service/modal_app.py` ตั้ง `SUPERK_MODAL_PROJECT_RETENTION_HOURS` ค่าเริ่มต้น `24` ชั่วโมง และเรียก `sweep_completed()` ก่อน `cache_volume.commit()` เพื่อป้องกันภาพผู้ใช้สะสมไม่จำกัด.
 - Custom HTTP headers ที่รองรับข้าม Client ↔ Server ↔ Sidecar:
   - `x-superk-access-token`: ยืนยันตัวตนเข้า Cloud Mode แทน Basic Auth (ใช้โดย Extension)
   - `x-superk-pairing-token` / `Authorization: Bearer <token>`: ยืนยันตัวตนของ Chrome Extension

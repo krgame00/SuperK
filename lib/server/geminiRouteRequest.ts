@@ -1,8 +1,10 @@
 import { normalizeTranslationErrorCode } from "@/lib/translation/requestError";
+import { isValidGeminiModelId } from "@/lib/translation/modelPreference";
 import type { GeminiRoute } from "@/lib/server/geminiCatalog";
 import {
   GeminiRequestError,
   TIMEOUT_MESSAGE,
+  accumulateUsageMetadata,
   defaultSleep,
   errorMessage,
   errorName,
@@ -27,9 +29,12 @@ export async function fetchGeminiAttempt(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<{ response: Response; data: unknown }> {
+  if (!isValidGeminiModelId(model)) {
+    throw new GeminiRequestError("Invalid Gemini model ID", "GEMINI_UPSTREAM", 400, false);
+  }
   return withGeminiDeadline(async (attemptSignal) => {
     const response = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model.trim())}:generateContent`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -75,6 +80,7 @@ export async function requestGeminiRoutes<T = unknown>(
   let lastCooldownReason: "quota" | "overload" | undefined;
   const skippedModels = new Set<string>();
   let lastAttemptedModel: string | undefined;
+  let accumulatedUsage: GeminiRequestResult<T>["meta"]["usageMetadata"];
   const reportFailure = async (route: GeminiRoute, error: GeminiRequestError) => {
     throwIfRequestAborted(signal);
     try {
@@ -189,6 +195,12 @@ export async function requestGeminiRoutes<T = unknown>(
       }
 
       if (response.ok) {
+        const attemptUsage = extractUsageMetadata(data);
+        accumulatedUsage = accumulateUsageMetadata(
+          accumulatedUsage,
+          attemptUsage,
+          validationHopCount > 0,
+        );
         if (options.validateResponse) {
           const validation = options.validateResponse(data);
           const isValid =
@@ -221,7 +233,7 @@ export async function requestGeminiRoutes<T = unknown>(
                 routeElapsedMs: now() - routeAttemptStartedAt,
                 fallbackCount,
                 skippedRouteCount,
-                usageMetadata: extractUsageMetadata(data),
+                usageMetadata: accumulatedUsage,
                 ladderStep: fallbackCount > 0 ? "hop" : "full",
               },
             );
@@ -236,11 +248,12 @@ export async function requestGeminiRoutes<T = unknown>(
               await reportFailure(route, validationError);
               break;
             }
-            throw validationError;
+            if (!options.returnInvalidOnLastRoute) {
+              throw validationError;
+            }
           }
         }
 
-        const usage = extractUsageMetadata(data);
         return {
           data: data as T,
           keyIndex: route.keyIndex,
@@ -258,7 +271,7 @@ export async function requestGeminiRoutes<T = unknown>(
             routeElapsedMs: now() - routeAttemptStartedAt,
             fallbackCount,
             skippedRouteCount,
-            usageMetadata: usage,
+            usageMetadata: accumulatedUsage,
             ladderStep: fallbackCount > 0 ? "hop" : "full",
           },
         };

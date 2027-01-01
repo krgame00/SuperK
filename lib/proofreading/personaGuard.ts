@@ -136,24 +136,48 @@ export function auditAndCorrectDialogue(
 export function personaFromPronounMatrix(
   speaker: string,
   matrix?: PronounRelation[] | null,
+  listener?: string,
 ): CharacterPersona | undefined {
   if (!speaker || !matrix || !Array.isArray(matrix) || matrix.length === 0) {
     return undefined;
   }
 
   const trimmedSpeaker = speaker.trim().toLowerCase();
-  const matchingRelations = matrix.filter((r) => {
-    if (!r.speaker) return false;
-    const s = r.speaker.trim().toLowerCase();
-    return s === trimmedSpeaker || trimmedSpeaker.includes(s) || s.includes(trimmedSpeaker);
-  });
+  const trimmedListener = listener?.trim().toLowerCase() ?? "";
+
+  // Prefer exact speaker matches before substring fallback (requires >= 2 chars).
+  let matchingRelations = matrix.filter(
+    (r) => typeof r.speaker === "string" && r.speaker.trim().toLowerCase() === trimmedSpeaker,
+  );
+  if (matchingRelations.length === 0 && trimmedSpeaker.length >= 2) {
+    matchingRelations = matrix.filter((r) => {
+      if (typeof r.speaker !== "string") return false;
+      const s = r.speaker.trim().toLowerCase();
+      return s.length >= 2 && (trimmedSpeaker.includes(s) || s.includes(trimmedSpeaker));
+    });
+  }
+  if (trimmedListener && matchingRelations.length > 0) {
+    const listenerMatched = matchingRelations.filter(
+      (r) => typeof r.listener === "string" && r.listener.trim().toLowerCase() === trimmedListener,
+    );
+    if (listenerMatched.length > 0) {
+      matchingRelations = listenerMatched;
+    } else {
+      return undefined;
+    }
+  }
 
   if (matchingRelations.length === 0) return undefined;
 
+  const distinctListeners = new Set(
+    matchingRelations.map((r) => (typeof r.listener === "string" ? r.listener.trim().toLowerCase() : "")),
+  );
+  const isAmbiguousMultiListener = !trimmedListener && distinctListeners.size > 1;
+
   const firstPersonPronouns: string[] = [];
   const secondPersonPronouns: string[] = [];
-  const forbiddenPronouns: string[] = [];
-  const forbiddenHonorifics: string[] = [];
+  let forbiddenPronouns: string[] = [];
+  let forbiddenHonorifics: string[] = [];
 
   for (const r of matchingRelations) {
     if (r.firstPerson && !firstPersonPronouns.includes(r.firstPerson)) {
@@ -162,14 +186,33 @@ export function personaFromPronounMatrix(
     if (r.secondPerson && !secondPersonPronouns.includes(r.secondPerson)) {
       secondPersonPronouns.push(r.secondPerson);
     }
-    if (Array.isArray(r.forbiddenPronouns)) {
-      for (const p of r.forbiddenPronouns) {
-        if (p && !forbiddenPronouns.includes(p)) forbiddenPronouns.push(p);
-      }
+  }
+
+  if (isAmbiguousMultiListener) {
+    // When listener is unknown across multiple relations, intersect forbidden rules
+    // and avoid rewriting conflicting first-person pronouns (ML-F07).
+    const fpSets = matchingRelations.map(
+      (r) => new Set((r.forbiddenPronouns ?? []).filter(Boolean)),
+    );
+    forbiddenPronouns = [...fpSets[0]].filter((p) => fpSets.every((s) => s.has(p)));
+    const fhSets = matchingRelations.map(
+      (r) => new Set((r.forbiddenHonorifics ?? []).filter(Boolean)),
+    );
+    forbiddenHonorifics = [...fhSets[0]].filter((h) => fhSets.every((s) => s.has(h)));
+    if (firstPersonPronouns.length > 1) {
+      firstPersonPronouns.length = 0;
     }
-    if (Array.isArray(r.forbiddenHonorifics)) {
-      for (const h of r.forbiddenHonorifics) {
-        if (h && !forbiddenHonorifics.includes(h)) forbiddenHonorifics.push(h);
+  } else {
+    for (const r of matchingRelations) {
+      if (Array.isArray(r.forbiddenPronouns)) {
+        for (const p of r.forbiddenPronouns) {
+          if (p && !forbiddenPronouns.includes(p)) forbiddenPronouns.push(p);
+        }
+      }
+      if (Array.isArray(r.forbiddenHonorifics)) {
+        for (const h of r.forbiddenHonorifics) {
+          if (h && !forbiddenHonorifics.includes(h)) forbiddenHonorifics.push(h);
+        }
       }
     }
   }

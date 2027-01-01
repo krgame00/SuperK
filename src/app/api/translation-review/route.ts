@@ -9,8 +9,15 @@ import { executeGeminiTranslation, geminiRoutingHttpStatus } from "@/lib/server/
 import { guardQualityReview, buildQualityReviewPrompt, MAX_REVIEW_ITEMS, MAX_REVIEW_TEXT_LENGTH, type QualityReviewItem } from "@/lib/translation/qualityReview";
 import type { GlossaryEntry } from "@/lib/translation/glossary";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
+import { writeServerLog } from "@/lib/logger/serverLogger";
+import { parseModelPreference } from "@/lib/translation/modelPreference";
+import {
+  QUALITY_REVIEW_PROMPT_VERSION,
+  QUALITY_REVIEW_SYSTEM_INSTRUCTION,
+} from "@/lib/translation/promptSpec";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const REVIEW_BUDGET_MS = 45_000;
@@ -123,6 +130,8 @@ export async function POST(req: Request): Promise<Response> {
   const origin = req.headers.get("origin");
   const denial = requireLocalRequest(req);
   if (denial) return withExtensionCors(denial, origin);
+  const rateLimited = checkAiRouteRateLimit(req, "translation-review");
+  if (rateLimited) return withExtensionCors(rateLimited, origin);
   const response = await handleTranslationReviewPost(req);
   return withExtensionCors(response, origin);
 }
@@ -142,6 +151,15 @@ async function handleTranslationReviewPost(req: Request): Promise<Response> {
     }
     const body = parsedBody.data;
     if (!validRequest(body)) return NextResponse.json({ error: "Invalid review payload", code: "INVALID_REQUEST" }, { status: 400 });
+    if (body.modelPreference !== undefined) {
+      const explicitPref = parseModelPreference(body.modelPreference);
+      if (!explicitPref) {
+        return NextResponse.json({ error: "Invalid model preference", code: "INVALID_REQUEST" }, { status: 400 });
+      }
+      if (explicitPref.engine === "local") {
+        return NextResponse.json({ error: "AI Translation Review รองรับเฉพาะโมเดล Gemini", code: "UNSUPPORTED_ENGINE" }, { status: 400 });
+      }
+    }
     const {
       effectiveUserApiKey: effectiveApiKey,
       effectiveGlossary,
@@ -161,26 +179,66 @@ async function handleTranslationReviewPost(req: Request): Promise<Response> {
       if (baseUrl && apiKey) {
         const result = await requestOpenAICompatible<CompatibleData>({
           baseUrl, apiKey, model: process.env.SUPERK_TRANSLATE_MODEL || "11asd",
-          payload: { messages: [{ role: "user", content: prompt }], temperature: 0.1, max_tokens: 8192, stream: false },
+          payload: {
+            messages: [
+              { role: "system", content: QUALITY_REVIEW_SYSTEM_INSTRUCTION },
+              { role: "user", content: prompt },
+            ],
+            temperature: 0.1,
+            max_tokens: 8192,
+            stream: false,
+          },
           signal, attemptTimeoutMs: 20_000, totalBudgetMs: REVIEW_BUDGET_MS,
         });
         throwIfRequestAborted(signal);
         const choice = result.data?.choices?.[0];
         if (choice?.message?.refusal || ["content_filter", "safety"].includes(choice?.finish_reason ?? "")) throw new ReviewResponseError(400, "SAFETY_BLOCKED");
-        return parseProviderReviews(choice?.message?.content, body.items);
+        const parsedRows = parseProviderReviews(choice?.message?.content, body.items);
+        writeServerLog({
+          level: "info",
+          category: "translate",
+          message: `Translation review succeeded using ${result.meta?.model || "openai_compatible"}`,
+          details: {
+            route: "translation-review",
+            promptVersion: QUALITY_REVIEW_PROMPT_VERSION,
+            model: result.meta?.model,
+            elapsedMs: result.meta?.elapsedMs,
+            usageMetadata: result.meta?.usageMetadata,
+            itemCount: body.items.length,
+          },
+        });
+        return parsedRows;
       }
       const result = await executeGeminiTranslation<GeminiData>({
         workflow: "text", userApiKeyRaw: effectiveApiKey, serverApiKeyRaw: process.env.GEMINI_API_KEY,
         modelPreference: effectiveModelPreference,
         allowPreview: effectiveAllowPreview,
         signal, attemptTimeoutMs: 20_000, totalBudgetMs: REVIEW_BUDGET_MS,
-        payload: { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } },
+        payload: {
+          systemInstruction: { parts: [{ text: QUALITY_REVIEW_SYSTEM_INSTRUCTION }] },
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+        },
         validateSuccess: data => {
           try { parseProviderReviews(geminiText(data), body.items); return true; } catch { return false; }
         },
       });
       throwIfRequestAborted(signal);
-      return parseProviderReviews(geminiText(result.data), body.items);
+      const parsedRows = parseProviderReviews(geminiText(result.data), body.items);
+      writeServerLog({
+        level: "info",
+        category: "translate",
+        message: `Translation review succeeded using ${result.meta?.model || "gemini"}`,
+        details: {
+          route: "translation-review",
+          promptVersion: QUALITY_REVIEW_PROMPT_VERSION,
+          model: result.meta?.model,
+          elapsedMs: result.meta?.elapsedMs,
+          usageMetadata: result.meta?.usageMetadata,
+          itemCount: body.items.length,
+        },
+      });
+      return parsedRows;
     }, REVIEW_BUDGET_MS, req.signal);
     const guardedReviews = reviews.map(row => {
       const item = body.items.find(item => item.id === row.id)!;

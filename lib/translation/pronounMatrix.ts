@@ -1,3 +1,10 @@
+import { scopedStorageKey } from "@/lib/storage/activeProjectScope";
+
+export const PRONOUN_MATRIX_STORAGE_KEY = "superk:pronoun-matrix";
+export function getPronounMatrixStorageKey(projectId?: string): string {
+  return scopedStorageKey(PRONOUN_MATRIX_STORAGE_KEY, projectId);
+}
+
 export interface PronounRelation {
   id?: string;
   speaker: string;

@@ -76,6 +76,19 @@ export function normalizeLocalBaseUrl(raw: string): string | null {
   return `${parsed.origin}${path}`;
 }
 
+/** Strict allowlist for Gemini model IDs interpolated into upstream URL paths (ML-F01). */
+export const GEMINI_MODEL_ID_RE = /^[a-zA-Z0-9._-]{1,128}$/;
+
+export function isValidGeminiModelId(model: string): boolean {
+  const trimmed = model.trim();
+  return (
+    GEMINI_MODEL_ID_RE.test(trimmed) &&
+    trimmed !== "." &&
+    trimmed !== ".." &&
+    !trimmed.includes("..")
+  );
+}
+
 /** null means the caller must reject the request (400 INVALID_REQUEST). */
 export function parseModelPreference(raw: unknown): ModelPreference | null {
   if (raw === undefined || raw === null) return AUTO_MODEL_PREFERENCE;
@@ -85,6 +98,7 @@ export function parseModelPreference(raw: unknown): ModelPreference | null {
     // Extension sync stores the bare marker: local-selected but configured
     // only in the browser, so it must surface as unconfigured, never cloud.
     if (trimmed === "local") return { engine: "local", baseUrl: "", model: "" };
+    if (!isValidGeminiModelId(trimmed)) return null;
     return { engine: "gemini", model: trimmed };
   }
   if (typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -92,7 +106,7 @@ export function parseModelPreference(raw: unknown): ModelPreference | null {
   if (record.engine === "auto") return AUTO_MODEL_PREFERENCE;
   if (record.engine === "gemini") {
     const model = typeof record.model === "string" ? record.model.trim() : "";
-    if (!model) return null;
+    if (!model || !isValidGeminiModelId(model)) return null;
     return { engine: "gemini", model };
   }
   if (record.engine === "local") {

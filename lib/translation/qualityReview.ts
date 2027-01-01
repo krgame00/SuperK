@@ -24,6 +24,8 @@ export interface TranslationReview {
   sourceEvidenceKind?: 'image';
   humanVerified?: boolean;
   sourceBox?: number[];
+  /** True when applied automatically by the bounded contamination repair pass. */
+  autoRepaired?: boolean;
 }
 
 interface ReviewableBubble {

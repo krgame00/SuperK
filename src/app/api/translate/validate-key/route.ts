@@ -7,6 +7,7 @@ import {
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 
 const MAX_VALIDATE_KEY_BODY_BYTES = 64 * 1024;
 
@@ -17,6 +18,8 @@ interface ValidationRequestBody {
 export async function POST(req: Request) {
   const denial = requireLocalRequest(req);
   if (denial) return denial;
+  const rateLimited = checkAiRouteRateLimit(req, "validate-key");
+  if (rateLimited) return rateLimited;
   const parsedBody = await readJsonBodyWithLimit(req, MAX_VALIDATE_KEY_BODY_BYTES);
   if (!parsedBody.ok) {
     return NextResponse.json(

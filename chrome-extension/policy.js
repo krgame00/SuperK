@@ -993,9 +993,10 @@ function normalizeTranslationPayload(payload, options) {
 },"lib/translation/modelPreference.ts":(module,exports,require)=>{
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AUTO_MODEL_PREFERENCE = exports.OPENAI_COMPATIBLE_PRESETS = void 0;
+exports.GEMINI_MODEL_ID_RE = exports.AUTO_MODEL_PREFERENCE = exports.OPENAI_COMPATIBLE_PRESETS = void 0;
 exports.isVisionModelName = isVisionModelName;
 exports.normalizeLocalBaseUrl = normalizeLocalBaseUrl;
+exports.isValidGeminiModelId = isValidGeminiModelId;
 exports.parseModelPreference = parseModelPreference;
 exports.modelPreferenceToString = modelPreferenceToString;
 exports.readPersistedModelPreference = readPersistedModelPreference;
@@ -1062,6 +1063,15 @@ function normalizeLocalBaseUrl(raw) {
     }
     return `${parsed.origin}${path}`;
 }
+/** Strict allowlist for Gemini model IDs interpolated into upstream URL paths (ML-F01). */
+exports.GEMINI_MODEL_ID_RE = /^[a-zA-Z0-9._-]{1,128}$/;
+function isValidGeminiModelId(model) {
+    const trimmed = model.trim();
+    return (exports.GEMINI_MODEL_ID_RE.test(trimmed) &&
+        trimmed !== "." &&
+        trimmed !== ".." &&
+        !trimmed.includes(".."));
+}
 /** null means the caller must reject the request (400 INVALID_REQUEST). */
 function parseModelPreference(raw) {
     if (raw === undefined || raw === null)
@@ -1074,6 +1084,8 @@ function parseModelPreference(raw) {
         // only in the browser, so it must surface as unconfigured, never cloud.
         if (trimmed === "local")
             return { engine: "local", baseUrl: "", model: "" };
+        if (!isValidGeminiModelId(trimmed))
+            return null;
         return { engine: "gemini", model: trimmed };
     }
     if (typeof raw !== "object" || Array.isArray(raw))
@@ -1083,7 +1095,7 @@ function parseModelPreference(raw) {
         return exports.AUTO_MODEL_PREFERENCE;
     if (record.engine === "gemini") {
         const model = typeof record.model === "string" ? record.model.trim() : "";
-        if (!model)
+        if (!model || !isValidGeminiModelId(model))
             return null;
         return { engine: "gemini", model };
     }
@@ -1257,17 +1269,19 @@ async function reviewTranslatedBubbles(bubbles, options) {
         return [{ index, item, reviewable }];
     });
     const items = entries.filter(entry => entry.reviewable).map(entry => entry.item);
-    const controller = new AbortController();
-    const cancel = () => controller.abort();
-    options.signal?.addEventListener("abort", cancel, { once: true });
     const requestChunk = async (chunk, mode) => {
-        const timeout = setTimeout(cancel, 50_000);
+        // Each chunk owns its own AbortController so one slow chunk timeout never
+        // poisons subsequent chunks or the bounded repair pass (ML-F05).
+        const chunkController = new AbortController();
+        const onParentAbort = () => chunkController.abort();
+        options.signal?.addEventListener("abort", onParentAbort, { once: true });
+        const timeout = setTimeout(() => chunkController.abort(), 50_000);
         try {
             const response = await (options.fetchImpl ?? fetch)("/api/translation-review", {
-                method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+                method: "POST", headers: { "Content-Type": "application/json" }, signal: chunkController.signal,
                 body: JSON.stringify({ items: chunk, targetLang: options.targetLang, apiKey: options.apiKey,
                     modelPreference: parsedPreference ? (0, modelPreference_1.modelPreferenceToString)(parsedPreference) : undefined, allowPreview: options.allowPreview,
-                    glossary: options.glossary ?? [], ...(mode ? { mode } : {}) }),
+                    glossary: Array.isArray(options.glossary) ? options.glossary.slice(0, 256) : [], ...(mode ? { mode } : {}) }),
             });
             if (options.signal?.aborted)
                 throw new DOMException("Cancelled", "AbortError");
@@ -1277,6 +1291,7 @@ async function reviewTranslatedBubbles(bubbles, options) {
         }
         finally {
             clearTimeout(timeout);
+            options.signal?.removeEventListener("abort", onParentAbort);
         }
     };
     try {
@@ -1348,7 +1363,7 @@ async function reviewTranslatedBubbles(bubbles, options) {
                     // parseQualityReviews; contaminated repairs never reach this branch.
                     result[index] = { ...result[index], t: replacement, translated: replacement,
                         translationReview: (0, qualityReview_1.withReviewIdentity)({ status: "ok", sourceText: item.sourceText,
-                            reviewedText: replacement, originalTranslation: item.translatedText }, options.targetLang, options.sourceRevision) };
+                            reviewedText: replacement, originalTranslation: item.translatedText, autoRepaired: true }, options.targetLang, options.sourceRevision) };
                 }
             }
         }
@@ -1360,9 +1375,6 @@ async function reviewTranslatedBubbles(bubbles, options) {
         // Request timeout, network failure and malformed JSON all leave explicit unavailable snapshots.
         void error;
         return result;
-    }
-    finally {
-        options.signal?.removeEventListener("abort", cancel);
     }
 }
 

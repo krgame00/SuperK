@@ -5,6 +5,7 @@ import { formatLocalLogTimestamp } from "./formatLogTime";
 const STORAGE_KEY = "superk_system_logs";
 const DEFAULT_MAX_ENTRIES = 500;
 const PERSIST_DEBOUNCE_MS = 250;
+const MAX_LOG_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 class ClientLogger {
   private entries: LogEntry[] = [];
@@ -26,6 +27,11 @@ class ClientLogger {
     }
   }
 
+  private pruneExpiredEntries(entries: LogEntry[], nowMs: number = Date.now()): LogEntry[] {
+    const cutoff = nowMs - MAX_LOG_AGE_MS;
+    return entries.filter((entry) => typeof entry?.timestamp !== "number" || entry.timestamp >= cutoff);
+  }
+
   private hydrateFromStorage(): void {
     if (!this.isBrowser) return;
     try {
@@ -33,7 +39,7 @@ class ClientLogger {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          this.entries = parsed.slice(-this.maxEntries);
+          this.entries = this.pruneExpiredEntries(parsed as LogEntry[]).slice(-this.maxEntries);
         }
       }
     } catch {
@@ -48,7 +54,8 @@ class ClientLogger {
     }
     if (!this.isBrowser) return;
     try {
-      // Keep only last 100 entries in localStorage to avoid quota limits
+      // Keep only non-expired last 100 entries in localStorage to avoid quota limits
+      this.entries = this.pruneExpiredEntries(this.entries);
       const toStore = this.entries.slice(-100);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(toStore));
     } catch {

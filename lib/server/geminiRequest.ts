@@ -1,6 +1,7 @@
 import {
   GeminiRequestError,
   TIMEOUT_MESSAGE,
+  accumulateUsageMetadata,
   defaultKeyCooldowns,
   defaultModelCooldowns,
   defaultSleep,
@@ -81,6 +82,7 @@ export async function requestGemini<T = unknown>(
   let sawTransportFailure = false;
   let attemptCount = 0;
   let fallbackCount = 0;
+  let accumulatedUsage: GeminiRequestResult<T>["meta"]["usageMetadata"];
 
   for (let modelIdx = 0; modelIdx < models.length; modelIdx++) {
     const model = models[modelIdx];
@@ -154,6 +156,12 @@ export async function requestGemini<T = unknown>(
         }
 
         if (response.ok) {
+          const attemptUsage = extractUsageMetadata(data);
+          accumulatedUsage = accumulateUsageMetadata(
+            accumulatedUsage,
+            attemptUsage,
+            validationHopCount > 0,
+          );
           if (validateResponse) {
             const validation = validateResponse(data);
             const isValid =
@@ -192,7 +200,7 @@ export async function requestGemini<T = unknown>(
                   attemptCount,
                   elapsedMs: now() - startedAt,
                   fallbackCount,
-                  usageMetadata: extractUsageMetadata(data),
+                  usageMetadata: accumulatedUsage,
                   ladderStep: fallbackCount > 0 ? "hop" : "full",
                 },
               );
@@ -202,7 +210,6 @@ export async function requestGemini<T = unknown>(
           if (cooldownMap) {
             cooldownMap.delete(apiKey);
           }
-          const usage = extractUsageMetadata(data);
           return {
             data: data as T,
             keyIndex,
@@ -213,7 +220,7 @@ export async function requestGemini<T = unknown>(
               attemptCount,
               elapsedMs: now() - startedAt,
               fallbackCount,
-              usageMetadata: usage,
+              usageMetadata: accumulatedUsage,
               ladderStep: fallbackCount > 0 ? "hop" : "full",
             },
           };

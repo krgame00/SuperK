@@ -4,6 +4,7 @@ import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import { probeLocalEngine, redactLocalSecrets } from "@/lib/server/localEngine";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 import { normalizeLocalBaseUrl } from "@/lib/translation/modelPreference";
 
 const MAX_LOCAL_MODELS_BODY_BYTES = 64 * 1024;
@@ -16,6 +17,8 @@ interface LocalModelsRequestBody {
 export async function POST(req: Request) {
   const denial = requireLocalRequest(req);
   if (denial) return denial;
+  const rateLimited = checkAiRouteRateLimit(req, "local-models");
+  if (rateLimited) return rateLimited;
   const parsedBody = await readJsonBodyWithLimit(req, MAX_LOCAL_MODELS_BODY_BYTES);
   if (!parsedBody.ok) {
     return NextResponse.json(

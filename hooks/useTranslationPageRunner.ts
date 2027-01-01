@@ -147,6 +147,7 @@ export function useTranslationPageRunner({
           allBubbles: slicedBubbles,
           fullPageUsed,
           successCount,
+          totalSlices,
         } = await runSlicedPageTranslation({
           activePageRef,
           actualMimeType,
@@ -221,6 +222,7 @@ export function useTranslationPageRunner({
               scriptWarning: unresolvedScriptWarning(coloredBubbles),
               fullPageUsed,
               successCount,
+              totalSlices,
             }),
           );
           setShowTranslate(false);

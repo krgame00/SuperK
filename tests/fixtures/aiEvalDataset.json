@@ -1,0 +1,134 @@
+{
+  "version": "ai-eval-v1",
+  "description": "Labeled redacted deterministic evaluation set across all 4 LLM pipelines (ML-F02)",
+  "translate": [
+    {
+      "id": "tr-ord-01",
+      "category": "ordinary",
+      "targetLang": "Thai",
+      "rawText": "{\"bubbles\":[{\"original_text\":\"おはよう\",\"t\":\"อรุณสวัสดิ์\",\"box\":[100,100,200,250],\"speaker\":\"พระเอก\",\"styleCategory\":\"dialogue\"}]}",
+      "expectValid": true
+    },
+    {
+      "id": "tr-empty-01",
+      "category": "no-answer",
+      "targetLang": "Thai",
+      "rawText": "{\"bubbles\":[]}",
+      "expectValid": true
+    },
+    {
+      "id": "tr-echo-01",
+      "category": "script-contamination",
+      "targetLang": "Thai",
+      "rawText": "{\"bubbles\":[{\"original_text\":\"你好世界\",\"t\":\"你好世界\",\"box\":[100,100,200,250]}]}",
+      "expectValid": false,
+      "expectReason": "echo"
+    },
+    {
+      "id": "tr-blank-01",
+      "category": "ambiguous",
+      "targetLang": "Thai",
+      "rawText": "{\"bubbles\":[{\"original_text\":\"???\",\"t\":\"   \",\"box\":[10,10,50,50]}]}",
+      "expectValid": false,
+      "expectReason": "empty"
+    },
+    {
+      "id": "tr-malformed-01",
+      "category": "unsupported",
+      "targetLang": "Thai",
+      "rawText": "{\"bubbles\":[{\"t\":\"ขาดปีกกา",
+      "expectValid": false,
+      "expectReason": "malformed"
+    }
+  ],
+  "unsupportedTargets": ["chinese", "klingon", "sr"],
+  "translationReview": [
+    {
+      "id": "rv-ord-01",
+      "category": "ordinary",
+      "targetLang": "Thai",
+      "sourceText": "Thank you",
+      "translatedText": "ขอบคุณ",
+      "providerStatus": "ok",
+      "expectStatus": "ok"
+    },
+    {
+      "id": "rv-contam-01",
+      "category": "script-contamination",
+      "targetLang": "Thai",
+      "sourceText": "Wait!",
+      "translatedText": "เดี๋ยวabc!",
+      "providerStatus": "ok",
+      "expectStatus": "needs_review"
+    },
+    {
+      "id": "rv-bad-sug-01",
+      "category": "script-contamination",
+      "targetLang": "Thai",
+      "sourceText": "SHH!",
+      "translatedText": "ชูst!",
+      "providerStatus": "suggested",
+      "suggestion": "ชูst!",
+      "expectStatus": "needs_review"
+    },
+    {
+      "id": "rv-clean-sug-01",
+      "category": "ordinary",
+      "targetLang": "Thai",
+      "sourceText": "SHH!",
+      "translatedText": "ชูst!",
+      "providerStatus": "suggested",
+      "suggestion": "ชู่ว!",
+      "expectStatus": "suggested"
+    }
+  ],
+  "storySummary": [
+    {
+      "id": "ss-ord-01",
+      "category": "ordinary",
+      "raw": "{\"summary\":\"ไคเดินทางไปยังหอคอย\",\"suggestedGlossary\":[{\"source\":\"Kai\",\"target\":\"ไค\"}],\"suggestedPronouns\":[{\"speaker\":\"ไค\",\"listener\":\"เร็น\",\"firstPerson\":\"ฉัน\",\"secondPerson\":\"นาย\"}]}",
+      "expectSummaryNonEmpty": true,
+      "expectGlossaryCount": 1
+    },
+    {
+      "id": "ss-truncated-01",
+      "category": "ambiguous",
+      "raw": "{\"summary\":\"ไคเดินทางไปยังหอคอย",
+      "expectSummaryNonEmpty": false,
+      "expectGlossaryCount": 0
+    },
+    {
+      "id": "ss-prose-01",
+      "category": "no-answer",
+      "raw": "เร็นเดินทางไปทางเหนือเพื่อตามหาดาบ",
+      "expectSummaryNonEmpty": true,
+      "expectGlossaryCount": 0
+    }
+  ],
+  "maskReview": [
+    {
+      "id": "mr-ord-01",
+      "category": "ordinary",
+      "addBoxes": [[100, 100, 220, 240]],
+      "protectBoxes": [[600, 600, 750, 750]],
+      "expectAddApplied": true,
+      "expectProtectApplied": true
+    },
+    {
+      "id": "mr-huge-add-01",
+      "category": "unsupported",
+      "addBoxes": [[0, 0, 990, 990]],
+      "protectBoxes": [],
+      "expectAddApplied": false,
+      "expectProtectApplied": false
+    },
+    {
+      "id": "mr-huge-protect-01",
+      "category": "unsupported",
+      "addBoxes": [],
+      "protectBoxes": [[0, 0, 990, 990]],
+      "expectAddApplied": false,
+      "expectProtectApplied": false
+    }
+  ]
+}

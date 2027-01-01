@@ -18,6 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from app.detector_postprocess import RgbImage
+from app.model_store import ChecksumMismatch, ModelStore
 from app.ort_utils import create_cpu_inference_session
 from app.schemas import PixelRect
 
@@ -127,12 +128,22 @@ class TextArtworkClassifier:
         *,
         filename: str = CLASSIFIER_MODEL_FILENAME,
         input_size: int = CLASSIFIER_INPUT_SIZE,
+        model_store: ModelStore | None = None,
     ) -> Self | None:
         """Load `text_vs_artwork.onnx` on CPUExecutionProvider, or return None if absent."""
         model_path = Path(model_dir) / filename
         if not model_path.is_file() or model_path.stat().st_size <= CLASSIFIER_MIN_FILE_BYTES:
             LOGGER.debug("Optional text-vs-artwork classifier not present at %s", model_path)
             return None
+        if model_store is not None and filename == CLASSIFIER_MODEL_FILENAME:
+            try:
+                model_store.verify_local("text-vs-artwork-onnx")
+            except ChecksumMismatch as err:
+                LOGGER.warning(
+                    "Rejecting text-vs-artwork classifier due to checksum mismatch (%s).",
+                    err,
+                )
+                return None
         try:
             session = create_cpu_inference_session(model_path)
             return cls(session=cast("_ClassifierSession", session), input_size=input_size)

@@ -20,7 +20,7 @@ from app.cleaners.aot import _context_bounds, _round_up
 from app.cleaners.stroke_hints import extend_mask_with_stroke_hints
 from app.detector import RgbImage
 from app.mask_refiner import BinaryMask, MaskRegion
-from app.model_store import ModelStore
+from app.model_store import ChecksumMismatch, ModelStore
 from app.ort_utils import (
     create_cpu_inference_session,
     create_inference_session,
@@ -70,7 +70,11 @@ class LamaLargeCleaner:
         fp16_path = model_store.model_dir / "anime-manga-big-lama-fp16.onnx"
         if fp16_path.exists() and fp16_path.stat().st_size > 1000:
             return cls.from_model_path(fp16_path)
-        model_path = model_store.model_dir / DEFAULT_ONNX_FILENAME
+        try:
+            verified = model_store.verify_local("anime-lama-onnx")
+        except ChecksumMismatch as err:
+            raise CleanerUnavailable(str(err)) from err
+        model_path = verified if verified is not None else (model_store.model_dir / DEFAULT_ONNX_FILENAME)
         return cls.from_model_path(model_path)
 
     @classmethod

@@ -171,7 +171,8 @@ npm run test:e2e
 ## 🔒 ความเป็นส่วนตัวและการส่งข้อมูลไปยัง AI ภายนอก (Privacy & Data Notice)
 
 - **โหมด Local-First:** การตรวจจับข้อความ (CTD), การคลีนลบตัวหนังสือ (`ocr-service`), การจัดเก็บโปรเจกต์ (`IndexedDB` + `saved_projects/`) และการจัดวางฟอนต์ทั้งหมดทำงานบนเครื่องของคุณ 100%
-- **บริการแปลภาษาภายนอก:** เมื่อกดแปลภาษาหรือตรวจคุณภาพคำแปล ภาพหน้ามังงะและข้อความที่เกี่ยวข้องจะถูกส่งไปยัง **Google Gemini API** (หรือ Local OpenAI-Compatible endpoint / Remote Cleaner บน Modal หรือ Google Colab ตามที่คุณตั้งค่าเอง) ผ่าน API Key ของคุณเอง (BYOK) โดยแอปไม่เก็บหรือส่งต่อคีย์ของคุณไปยังบุคคลที่สาม และปิดการทำดัชนีค้นหา (`robots.txt: Disallow: /`) สำหรับการใช้งานส่วนตัว
+- **บริการแปลภาษาภายนอก:** เมื่อกดแปลภาษาหรือตรวจคุณภาพคำแปล ภาพหน้ามังงะและข้อความที่เกี่ยวข้องจะถูกส่งไปยัง **Google Gemini API** หรือผู้ให้บริการที่คุณเลือกเอง (Local/Cloud OpenAI-Compatible เช่น **OpenRouter, Groq, Mistral, NVIDIA NIM**, custom proxy `SUPERK_TRANSLATE_BASE_URL`, และ Remote Cleaner บน **Modal** หรือ **Google Colab**) ผ่าน API Key ของคุณเอง (BYOK) โดยแอปไม่ส่งต่อคีย์ของคุณไปยังบุคคลที่สาม และปิดการทำดัชนีค้นหา (`robots.txt: Disallow: /`)
+- **การเก็บข้อมูลฝั่งเบราว์เซอร์/คลาวด์/ส่วนเสริม:** บนโหมดเว็บ คีย์ผู้ใช้และ log ระบบ (`superk_system_logs`, อายุ 7 วัน) เก็บอยู่ใน `localStorage` ของเบราว์เซอร์ (แอปเดสก์ท็อป Tauri เก็บ Gemini API Key ใน OS Credential Store). งาน OCR บน Modal Cloud เปิดการล้างอัตโนมัติตามอายุ `SUPERK_MODAL_PROJECT_RETENTION_HOURS` (ค่าเริ่มต้น 24 ชั่วโมง) ส่วน Chrome Extension เก็บแคชคำแปลและภาพคลีนสูงสุด 20 หน้าไว้ใน `chrome.storage.local` (FIFO) และไม่เก็บ API Key ลง `chrome.storage.sync`.
 - **เอกสารปฏิบัติการและแผนปล่อยระบบ:** ดูคู่มือกู้คืนและรับมือเหตุขัดข้องที่ [docs/RUNBOOK.md](docs/RUNBOOK.md) และแผนปล่อยระบบที่ [docs/plans/release-plan-v0.2.md](docs/plans/release-plan-v0.2.md)
 
 ---

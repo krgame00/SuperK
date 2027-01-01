@@ -290,11 +290,14 @@ export function TranslateBookConfirmModal({
               <span className="font-semibold">{translateBookPagesCount ?? 0} หน้า</span>
             </div>
             <div className="flex justify-between text-muted text-[11px]">
-              <span>ประมาณการใช้ Token:</span>
+              <span>ประมาณการใช้ Token (ฐาน):</span>
               <span className="font-mono text-amber-400">
                 ~{((translateBookPagesCount ?? 0) * 1500).toLocaleString()} – {((translateBookPagesCount ?? 0) * 3000).toLocaleString()} tokens
               </span>
             </div>
+            <p className="text-[10px] text-muted/80">
+              * ไม่รวมรอบตรวจคำแปล, ซ่อมสคริปต์, crop recovery และสรุปเรื่องย่ออัตโนมัติ
+            </p>
           </div>
           <p className="text-[11px] text-muted/80">สามารถกดปุ่ม &quot;ยกเลิก&quot; บนแถบควบคุมหลักได้ตลอดเวลาเพื่อหยุดการทำงานระหว่างหน้า</p>
         </div>

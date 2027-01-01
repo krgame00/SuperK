@@ -4,6 +4,7 @@ import {
   defaultSleep,
   errorMessage,
   errorName,
+  extractOpenAIUsageMetadata,
   linkExternalAbort,
   retryAfterMsFromHeaders,
   throwIfRequestAborted,
@@ -175,6 +176,7 @@ export async function requestOpenAICompatible<T = unknown>(
           attemptCount,
           elapsedMs: now() - startedAt,
           fallbackCount: retryAttempt,
+          usageMetadata: extractOpenAIUsageMetadata(data),
         },
       };
     }

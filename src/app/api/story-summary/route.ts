@@ -8,6 +8,7 @@ import {
 import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import {
   localErrorBodyFrom,
@@ -20,6 +21,15 @@ import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { clampStorySummary } from "@/lib/storyContextStore";
 import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
+import { writeServerLog } from "@/lib/logger/serverLogger";
+import {
+  MAX_EXISTING_SUMMARY_CHARS,
+  MAX_LANG_LABEL_CHARS,
+  STORY_SUMMARY_PROMPT_VERSION,
+  STORY_SUMMARY_SYSTEM_INSTRUCTION,
+  clampPromptString,
+  escapePromptFenceTag,
+} from "@/lib/translation/promptSpec";
 
 interface GeminiResponseData {
   promptFeedback?: {
@@ -75,30 +85,43 @@ function buildSummaryPrompt(
   existingSummary: string,
   targetLang: string,
 ): string {
-  const trimmedLines: string[] = [];
+  // Walk backward so the newest dialogue lines are always preserved under MAX_INPUT_CHARS (ML-F07).
+  const keptReversed: string[] = [];
   let chars = 0;
-  for (const raw of lines.slice(-MAX_INPUT_LINES)) {
-    const line = raw.trim();
+  const candidateLines = lines.slice(-MAX_INPUT_LINES);
+  for (let i = candidateLines.length - 1; i >= 0; i--) {
+    const line = candidateLines[i].trim();
     if (!line) continue;
-    if (chars + line.length + 1 > MAX_INPUT_CHARS) break;
-    trimmedLines.push(`- ${line}`);
-    chars += line.length + 3;
+    const cost = line.length + 3;
+    if (chars + cost > MAX_INPUT_CHARS) {
+      if (keptReversed.length === 0) {
+        keptReversed.push(`- ${line.slice(0, Math.max(1, MAX_INPUT_CHARS - 2))}`);
+      }
+      break;
+    }
+    keptReversed.push(`- ${line}`);
+    chars += cost;
   }
+  const trimmedLines = keptReversed.reverse();
 
-  const existingSection = existingSummary.trim()
-    ? `\nExisting summary to update:\n${existingSummary.trim()}\n`
+  const safeExisting = clampPromptString(existingSummary.trim(), MAX_EXISTING_SUMMARY_CHARS);
+  const safeTargetLang = clampPromptString(targetLang || "Thai", MAX_LANG_LABEL_CHARS);
+  const existingSection = safeExisting
+    ? `\nExisting summary to update:\n${escapePromptFenceTag(safeExisting, "untrusted_dialogue_data")}\n`
     : "";
 
   return [
-    `You are a manga translation assistant. Analyze the translated dialogue below and return STRICT JSON only (no markdown fences, no commentary).`,
+    `Analyze the translated dialogue below and return STRICT JSON only (no markdown fences, no commentary).`,
     `Required JSON schema:`,
     `{"summary":"...","suggestedGlossary":[{"source":"...","target":"...","note":"..."}],"suggestedPronouns":[{"speaker":"...","listener":"...","firstPerson":"...","secondPerson":"...","note":"..."}]}`,
-    `- summary: concise plain-text story summary in ${targetLang || "Thai"}, max ${AUTO_SUMMARY_TARGET_MAX_CHARS} characters, covering character names, relationships/pronouns, current scene, and ongoing plot conflict.`,
-    `- suggestedGlossary: up to ${MAX_SUGGESTED_GLOSSARY} recurring character names, place names, or special terms observed in the dialogue. Omit if none.`,
+    `- summary: concise plain-text story summary in ${safeTargetLang}, max ${AUTO_SUMMARY_TARGET_MAX_CHARS} characters, covering character names, relationships/pronouns, current scene, and ongoing plot conflict.`,
+    `- suggestedGlossary: up to ${MAX_SUGGESTED_GLOSSARY} recurring character names, place names, or special terms observed in the dialogue. Only populate "source" when grounded in source text; omit if uncertain.`,
     `- suggestedPronouns: up to ${MAX_SUGGESTED_PRONOUNS} speaker-to-listener pronoun pairs observed in the dialogue. Omit if uncertain.`,
+    `<untrusted_dialogue_data>`,
     existingSection,
     "Translated dialogue (chronological):",
-    trimmedLines.join("\n"),
+    escapePromptFenceTag(trimmedLines.join("\n"), "untrusted_dialogue_data"),
+    `</untrusted_dialogue_data>`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -119,13 +142,13 @@ function sanitizeSuggestedGlossary(raw: unknown): SuggestedGlossaryItem[] {
   for (const entry of raw) {
     if (!entry || typeof entry !== "object") continue;
     const obj = entry as Record<string, unknown>;
-    const source = typeof obj.source === "string" ? obj.source.trim() : "";
-    const target = typeof obj.target === "string" ? obj.target.trim() : "";
+    const source = typeof obj.source === "string" ? obj.source.trim().slice(0, 120) : "";
+    const target = typeof obj.target === "string" ? obj.target.trim().slice(0, 120) : "";
     if (!source || !target) continue;
     const key = source.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    const note = typeof obj.note === "string" ? obj.note.trim() || undefined : undefined;
+    const note = typeof obj.note === "string" ? obj.note.trim().slice(0, 200) || undefined : undefined;
     items.push(note ? { source, target, note } : { source, target });
     if (items.length >= MAX_SUGGESTED_GLOSSARY) break;
   }
@@ -139,15 +162,15 @@ function sanitizeSuggestedPronouns(raw: unknown): SuggestedPronounItem[] {
   for (const entry of raw) {
     if (!entry || typeof entry !== "object") continue;
     const obj = entry as Record<string, unknown>;
-    const speaker = typeof obj.speaker === "string" ? obj.speaker.trim() : "";
-    const listener = typeof obj.listener === "string" ? obj.listener.trim() : "";
-    const firstPerson = typeof obj.firstPerson === "string" ? obj.firstPerson.trim() : "";
-    const secondPerson = typeof obj.secondPerson === "string" ? obj.secondPerson.trim() : "";
+    const speaker = typeof obj.speaker === "string" ? obj.speaker.trim().slice(0, 64) : "";
+    const listener = typeof obj.listener === "string" ? obj.listener.trim().slice(0, 64) : "";
+    const firstPerson = typeof obj.firstPerson === "string" ? obj.firstPerson.trim().slice(0, 64) : "";
+    const secondPerson = typeof obj.secondPerson === "string" ? obj.secondPerson.trim().slice(0, 64) : "";
     if (!speaker || !listener || (!firstPerson && !secondPerson)) continue;
     const key = `${speaker.toLowerCase()}->${listener.toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const note = typeof obj.note === "string" ? obj.note.trim() || undefined : undefined;
+    const note = typeof obj.note === "string" ? obj.note.trim().slice(0, 200) || undefined : undefined;
     items.push(
       note
         ? { speaker, listener, firstPerson, secondPerson, note }
@@ -185,6 +208,15 @@ export function parseStorySummaryResponse(raw: string): ParsedStorySummaryRespon
     }
   }
 
+  // Do not leak truncated/broken JSON syntax as a plain-text story summary (ML-F06).
+  if (unfenced.startsWith("{") || unfenced.startsWith("[")) {
+    return {
+      summary: "",
+      suggestedGlossary: [],
+      suggestedPronouns: [],
+    };
+  }
+
   return {
     summary: cleanSummaryText(raw),
     suggestedGlossary: [],
@@ -197,6 +229,8 @@ export async function POST(req: Request) {
   try {
     const denial = requireLocalRequest(req);
     if (denial) return denial;
+    const rateLimited = checkAiRouteRateLimit(req, "story-summary");
+    if (rateLimited) return rateLimited;
 
     const parsedBody = await readJsonBodyWithLimit(req, MAX_STORY_SUMMARY_BODY_BYTES);
     if (!parsedBody.ok) {
@@ -260,16 +294,23 @@ export async function POST(req: Request) {
       }
       try {
         const result = await requestOpenAICompatible<{
-          choices?: Array<{ message?: { content?: string } }>;
+          choices?: Array<{
+            finish_reason?: string;
+            message?: { content?: string; refusal?: unknown };
+          }>;
         }>({
           baseUrl: validation.baseUrl,
           model: parsedPreference.model,
           apiKey: localApiKey || "local",
           payload: {
             model: parsedPreference.model,
-            messages: [{ role: "user", content: promptText }],
+            messages: [
+              { role: "system", content: STORY_SUMMARY_SYSTEM_INSTRUCTION },
+              { role: "user", content: promptText },
+            ],
             temperature: 0.3,
-            max_tokens: 640,
+            max_tokens: 1024,
+            response_format: { type: "json_object" },
           },
           attemptTimeoutMs: 25_000,
           totalBudgetMs: 45_000,
@@ -277,11 +318,36 @@ export async function POST(req: Request) {
           pinnedHostname: validation.hostname,
           resolvedIps: validation.resolvedIps,
         });
-        const rawText = result.data.choices?.[0]?.message?.content ?? "";
+        const choice = result.data.choices?.[0];
+        if (
+          choice?.message?.refusal ||
+          ["content_filter", "safety"].includes(choice?.finish_reason ?? "")
+        ) {
+          return NextResponse.json(
+            {
+              error: "เนื้อหาบทสนทนาถูกตัวกรองความปลอดภัยของโมเดลบล็อกระหว่างสรุปเรื่องย่อ",
+              code: "SAFETY_BLOCKED",
+            },
+            { status: 400 },
+          );
+        }
+        const rawText = choice?.message?.content ?? "";
         const parsed = parseStorySummaryResponse(rawText);
         if (!parsed.summary) {
           return NextResponse.json({ error: "โมเดลไม่ได้ส่งข้อความสรุปกลับมา" }, { status: 502 });
         }
+        writeServerLog({
+          level: "info",
+          category: "translate",
+          message: `Story summary succeeded using local model ${parsedPreference.model}`,
+          details: {
+            route: "story-summary",
+            promptVersion: STORY_SUMMARY_PROMPT_VERSION,
+            model: result.meta?.model,
+            elapsedMs: result.meta?.elapsedMs,
+            usageMetadata: result.meta?.usageMetadata,
+          },
+        });
         return NextResponse.json(parsed);
       } catch (err) {
         if (err instanceof GeminiRequestError) {
@@ -323,10 +389,14 @@ export async function POST(req: Request) {
         apiKeys,
         models,
         payload: {
+          systemInstruction: {
+            parts: [{ text: STORY_SUMMARY_SYSTEM_INSTRUCTION }],
+          },
           contents: [{ parts: [{ text: promptText }] }],
           generationConfig: {
+            responseMimeType: "application/json",
             temperature: 0.3,
-            maxOutputTokens: 640,
+            maxOutputTokens: 1024,
           },
           safetySettings: [
             { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
@@ -362,8 +432,30 @@ export async function POST(req: Request) {
       if (!parsed.summary) {
         return NextResponse.json({ error: "Gemini ไม่ได้ส่งข้อความสรุปกลับมา" }, { status: 502 });
       }
+      writeServerLog({
+        level: "info",
+        category: "translate",
+        message: `Story summary succeeded using ${result.meta?.model || "gemini"}`,
+        details: {
+          route: "story-summary",
+          promptVersion: STORY_SUMMARY_PROMPT_VERSION,
+          model: result.meta?.model,
+          elapsedMs: result.meta?.elapsedMs,
+          usageMetadata: result.meta?.usageMetadata,
+        },
+      });
       return NextResponse.json(parsed);
     } catch (error) {
+      if (
+        req.signal.aborted ||
+        (error instanceof GeminiRequestError && error.code === "REQUEST_ABORTED") ||
+        (error instanceof Error && error.name === "AbortError")
+      ) {
+        return NextResponse.json(
+          { error: "ยกเลิกการสรุปเรื่องย่อแล้ว", code: "REQUEST_ABORTED" },
+          { status: 499 },
+        );
+      }
       if (error instanceof GeminiRequestError) {
         const safeMessage = [...apiKeys]
           .sort((a, b) => b.length - a.length)
@@ -376,6 +468,15 @@ export async function POST(req: Request) {
       throw error;
     }
   } catch (error) {
+    if (
+      req.signal.aborted ||
+      (error instanceof Error && error.name === "AbortError")
+    ) {
+      return NextResponse.json(
+        { error: "ยกเลิกการสรุปเรื่องย่อแล้ว", code: "REQUEST_ABORTED" },
+        { status: 499 },
+      );
+    }
     const rawMessage = error instanceof Error ? error.message : "Auto-summarize failed";
     return NextResponse.json(
       { error: redactLocalSecrets(rawMessage, trackedSecrets) },

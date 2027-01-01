@@ -190,13 +190,20 @@ export function generatePhotoshopBuildScript(
       };
     })
     .filter((b) => !b.deleted);
+  const escapeExtendScriptString = (value: string) =>
+    JSON.stringify(value)
+      .replace(/\u2028/g, "\\u2028")
+      .replace(/\u2029/g, "\\u2029");
+  const serializedBubbles = JSON.stringify(safeBubbles)
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
   return `// SuperK Layered PSD Builder Script for Page ${pageNumber}
 // Run in Adobe Photoshop or Photopea via File -> Scripts -> Browse...
 #target photoshop
 (function() {
   var folder = File($.fileName).parent;
-  var origFile = File(folder + "/${origFilename}");
-  var cleanFile = File(folder + "/${cleanFilename}");
+  var origFile = File(folder + "/" + ${escapeExtendScriptString(origFilename)});
+  var cleanFile = File(folder + "/" + ${escapeExtendScriptString(cleanFilename)});
   if (!origFile.exists) { alert("Missing " + origFile.fsName); return; }
   var doc = app.open(origFile);
   doc.activeLayer.name = "Original Raw";
@@ -208,7 +215,7 @@ export function generatePhotoshopBuildScript(
   }
   var textGroup = doc.layerSets.add();
   textGroup.name = "Translated Text Layers";
-  var bubbles = ${JSON.stringify(safeBubbles)};
+  var bubbles = ${serializedBubbles};
   var w = doc.width.as("px");
   var h = doc.height.as("px");
   for (var i = 0; i < bubbles.length; i++) {

@@ -8,6 +8,7 @@ import {
   invalidateQualityReview,
   isReviewCurrent,
   unavailableReview,
+  withReviewIdentity,
 } from "../translation/qualityReview";
 import type { TranslationReview } from "../translation/qualityReview";
 import {
@@ -335,39 +336,49 @@ export const openBubbleLiveEditor = (deps: BubbleEditorDeps): void => {
       if (isCommitted || !editor.isConnected) return;
       if (row?.suggestion && typeof row.suggestion === "string" && row.suggestion.trim()) {
         const prevText = currentText;
-        b.translationReview = {
-          ...(b.translationReview ?? {
-            policyVersion: LANGUAGE_POLICY_VERSION,
-            sourceText: b.original_text ?? "",
-            reviewedText: prevText,
-          }),
-          status: "accepted",
-          suggestion: row.suggestion.trim(),
-          reviewedText: row.suggestion.trim(),
-          originalTranslation: b.translationReview?.originalTranslation ?? prevText,
-          reason: row.reason || "เกลาคำแปลด้วย AI แล้ว",
-        };
-        updateReviewText(row.suggestion.trim());
+        const nextText = row.suggestion.trim();
+        b.translationReview = withReviewIdentity(
+          {
+            ...(b.translationReview ?? {
+              sourceText: b.original_text ?? "",
+              reviewedText: prevText,
+            }),
+            status: "accepted",
+            suggestion: nextText,
+            reviewedText: nextText,
+            originalTranslation: b.translationReview?.originalTranslation ?? prevText,
+            reason: row.reason || "เกลาคำแปลด้วย AI แล้ว",
+          },
+          effectiveTarget,
+          b.translationReview?.sourceRevision,
+        );
+        updateReviewText(nextText);
       } else if (row?.status === "ok") {
-        b.translationReview = {
-          ...(b.translationReview ?? {
-            policyVersion: LANGUAGE_POLICY_VERSION,
-            sourceText: b.original_text ?? "",
-          }),
-          status: "ok",
-          reviewedText: currentText,
-          reason: row.reason || "คำแปลปัจจุบันถูกต้องและเหมาะสมแล้ว",
-        };
+        b.translationReview = withReviewIdentity(
+          {
+            ...(b.translationReview ?? {
+              sourceText: b.original_text ?? "",
+            }),
+            status: "ok",
+            reviewedText: currentText,
+            reason: row.reason || "คำแปลปัจจุบันถูกต้องและเหมาะสมแล้ว",
+          },
+          effectiveTarget,
+          b.translationReview?.sourceRevision,
+        );
       } else if (row?.status === "needs_review") {
-        b.translationReview = {
-          ...(b.translationReview ?? {
-            policyVersion: LANGUAGE_POLICY_VERSION,
-            sourceText: b.original_text ?? "",
-          }),
-          status: "needs_review",
-          reviewedText: currentText,
-          reason: row.reason || "ควรตรวจสอบเทียบกับภาพต้นฉบับ",
-        };
+        b.translationReview = withReviewIdentity(
+          {
+            ...(b.translationReview ?? {
+              sourceText: b.original_text ?? "",
+            }),
+            status: "needs_review",
+            reviewedText: currentText,
+            reason: row.reason || "ควรตรวจสอบเทียบกับภาพต้นฉบับ",
+          },
+          effectiveTarget,
+          b.translationReview?.sourceRevision,
+        );
       }
     } catch {
       // Fall back to local smart repair if offline/error

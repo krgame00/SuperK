@@ -11,13 +11,19 @@ import {
 import type { TranslationObservabilityMeta } from "@/lib/translation/requestError";
 import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { requireLocalRequest } from "@/lib/server/localRequest";
+import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 import {
   createExtensionPreflightResponse,
   withExtensionCors,
 } from "@/lib/server/extensionOrigin";
 import { writeServerLog } from "@/lib/logger/serverLogger";
+import { redactLogText } from "@/lib/logger/sanitize";
 import { sanitizeTranslationPayloadJson } from "@/lib/translation/sanitizer";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
+import {
+  TRANSLATION_PROMPT_VERSION,
+  TRANSLATION_SYSTEM_INSTRUCTION,
+} from "@/lib/translation/promptSpec";
 import {
   buildCropPackParts,
   buildTranslationPrompt,
@@ -52,6 +58,8 @@ export async function POST(req: Request) {
   const origin = req.headers.get("origin");
   const denial = requireLocalRequest(req);
   if (denial) return withExtensionCors(denial, origin);
+  const rateLimited = checkAiRouteRateLimit(req, "translate");
+  if (rateLimited) return withExtensionCors(rateLimited, origin);
   if (req.headers.get("accept")?.includes("application/x-ndjson")) {
     return withExtensionCors(streamTranslationResponse(req), origin);
   }
@@ -208,9 +216,10 @@ async function handleTranslationRequest(
           "9router translation failed, falling back to direct Gemini API...",
         );
       } catch (err) {
+        const safeErr = redactLogText(err instanceof Error ? err.message : String(err));
         console.warn(
           "9router unreachable, falling back to direct Gemini API...",
-          err,
+          safeErr,
         );
       }
     }
@@ -229,6 +238,9 @@ async function handleTranslationRequest(
     });
 
     const payload = {
+      systemInstruction: {
+        parts: [{ text: TRANSLATION_SYSTEM_INSTRUCTION }],
+      },
       contents: [
         {
           parts: cropPackCrops
@@ -270,6 +282,8 @@ async function handleTranslationRequest(
       ],
       generationConfig: {
         responseMimeType: "application/json",
+        temperature: 0.2,
+        maxOutputTokens: 8192,
       },
     };
 
@@ -298,7 +312,7 @@ async function handleTranslationRequest(
         ...FIXED_IMAGE_MODELS.filter((m) => m !== "gemini-3.8-flash" && m !== "gemini-3.5-flash-lite"),
       ];
       const models = modelPreference && modelPreference !== "auto"
-        ? [modelPreference, ...FIXED_IMAGE_MODELS.filter((m) => m !== modelPreference)]
+        ? [modelPreference]
         : isRetry
           ? retryModels
           : [...FIXED_IMAGE_MODELS];
@@ -439,33 +453,41 @@ async function handleTranslationRequest(
 
     const cleanText = text.replace(/```json/gi, "").replace(/```/g, "").trim();
     const sanitizedText = sanitizeTranslationPayloadJson(cleanText, targetLang);
+    const responseMeta: TranslationObservabilityMeta | undefined = translationMeta
+      ? {
+          ...translationMeta,
+          promptVersion: TRANSLATION_PROMPT_VERSION,
+          ...(cropPackCrops ? { ladderStep: "crop" as const } : {}),
+        }
+      : undefined;
     writeServerLog({
       level: "info",
       category: "translate",
-      message: `Page translation succeeded using ${translationMeta?.model || "model"} [ladder: ${translationMeta?.ladderStep || "full"}]`,
+      message: `Page translation succeeded using ${responseMeta?.model || "model"} [ladder: ${responseMeta?.ladderStep || "full"}]`,
       details: {
-        model: translationMeta?.model,
-        ladderStep: translationMeta?.ladderStep,
-        attemptCount: translationMeta?.attemptCount,
-        fallbackCount: translationMeta?.fallbackCount,
-        elapsedMs: translationMeta?.elapsedMs,
-        usageMetadata: translationMeta?.usageMetadata,
+        model: responseMeta?.model,
+        promptVersion: TRANSLATION_PROMPT_VERSION,
+        ladderStep: responseMeta?.ladderStep,
+        attemptCount: responseMeta?.attemptCount,
+        fallbackCount: responseMeta?.fallbackCount,
+        elapsedMs: responseMeta?.elapsedMs,
+        usageMetadata: responseMeta?.usageMetadata,
       },
     });
     return NextResponse.json({
       text: sanitizedText,
-      meta:
-        cropPackCrops && translationMeta
-          ? { ...translationMeta, ladderStep: "crop" as const }
-          : translationMeta,
+      meta: responseMeta,
     });
   } catch (error) {
-    console.error("Translation Error:", error);
+    const safeErrorMessage = redactLogText(
+      error instanceof Error ? error.message : "Translation server internal error",
+    );
+    console.error("Translation Error:", safeErrorMessage);
     writeServerLog({
       level: "error",
       category: "translate",
-      message: error instanceof Error ? error.message : "Translation server internal error",
-      details: error instanceof Error ? { stack: error.stack } : error,
+      message: safeErrorMessage,
+      details: error instanceof Error ? { stack: redactLogText(error.stack || "") } : undefined,
     });
     return NextResponse.json(
       { error: "Internal Server Error" },

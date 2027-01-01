@@ -17,6 +17,7 @@ export type TranslationErrorCode =
 export interface TranslationObservabilityMeta {
   provider: "gemini" | "openai_compatible";
   model: string;
+  promptVersion?: string;
   attemptCount: number;
   elapsedMs: number;
   routeElapsedMs?: number;
@@ -31,6 +32,9 @@ export interface TranslationObservabilityMeta {
     promptTokenCount?: number;
     candidatesTokenCount?: number;
     totalTokenCount?: number;
+    cachedContentTokenCount?: number;
+    thoughtsTokenCount?: number;
+    retryTokenCount?: number;
   };
   ladderStep?: "full" | "hop" | "crop" | "slice";
 }

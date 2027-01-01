@@ -192,10 +192,13 @@ export function useTranslationCropAndRender({
     const pointContext = composeTranslationContext(basePointContext, currentPage);
     setIsTranslating(true);
     setTranslationResult("กำลังแปลเฉพาะจุดที่เลือก...");
+    const cropController = new AbortController();
+    const cropTimer = setTimeout(() => cropController.abort(), 60_000);
     try {
       const res = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: cropController.signal,
         body: JSON.stringify({
           imageBase64: cropBase64,
           mimeType: "image/jpeg",
@@ -208,6 +211,7 @@ export function useTranslationCropAndRender({
           context: pointContext || undefined,
         }),
       });
+      clearTimeout(cropTimer);
       const data = await readTranslationResponse<{ text: string }>(res);
       const rawParsed = (data.text ? parseLLMJSON(data.text) : data) as
         | ({ bubbles?: unknown[] } & Record<string, unknown>)
@@ -280,6 +284,7 @@ export function useTranslationCropAndRender({
     } catch (error: unknown) {
       setTranslationResult("❌ Error: " + (error instanceof Error ? error.message : String(error)));
     } finally {
+      clearTimeout(cropTimer);
       setIsTranslating(false);
       setTimeout(() => setTranslationResult(null), 4000);
     }

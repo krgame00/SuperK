@@ -12,11 +12,17 @@ import {
   type ModelPreference,
 } from "@/lib/translation/modelPreference";
 import {
+  GLOSSARY_STORAGE_KEY,
   type GlossaryEntry,
   extractGlossaryCandidatesFromBubbles,
+  getGlossaryStorageKey,
   mergeGlossaryEntries,
 } from "@/lib/translation/glossary";
-import { type PronounRelation } from "@/lib/translation/pronounMatrix";
+import {
+  PRONOUN_MATRIX_STORAGE_KEY,
+  getPronounMatrixStorageKey,
+  type PronounRelation,
+} from "@/lib/translation/pronounMatrix";
 import {
   getWorkspaceSetting,
   hasStoredWorkspaceSetting,
@@ -110,7 +116,9 @@ export function useTranslationPreferences({
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(() => {
     try {
       if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("manga_glossary");
+        const saved =
+          localStorage.getItem(getGlossaryStorageKey()) ??
+          localStorage.getItem(GLOSSARY_STORAGE_KEY);
         if (saved) return JSON.parse(saved);
       }
     } catch {}
@@ -133,7 +141,7 @@ export function useTranslationPreferences({
     setGlossary(newGlossary);
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("manga_glossary", JSON.stringify(newGlossary));
+        localStorage.setItem(getGlossaryStorageKey(), JSON.stringify(newGlossary));
       } catch {}
     }
   }, []);
@@ -141,7 +149,9 @@ export function useTranslationPreferences({
   const [pronounMatrix, setPronounMatrix] = useState<PronounRelation[]>(() => {
     try {
       if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("superk:pronoun-matrix");
+        const saved =
+          localStorage.getItem(getPronounMatrixStorageKey()) ??
+          localStorage.getItem(PRONOUN_MATRIX_STORAGE_KEY);
         if (saved) return JSON.parse(saved);
       }
     } catch {}
@@ -158,7 +168,7 @@ export function useTranslationPreferences({
     setPronounMatrix(newMatrix);
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("superk:pronoun-matrix", JSON.stringify(newMatrix));
+        localStorage.setItem(getPronounMatrixStorageKey(), JSON.stringify(newMatrix));
       } catch {}
     }
   }, []);

@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 from app.detector_postprocess import DetectedBlock, FloatMask, RgbImage
+from app.model_store import ModelStore
 from app.schemas import PixelRect
 from app.text_artwork_classifier import TextArtworkClassifier
 from app.text_verification_helpers import (
@@ -172,6 +173,7 @@ class TextVerificationGate:
         *,
         model_dir: Path | None = None,
         enable_artwork_classifier: bool = True,
+        model_store: ModelStore | None = None,
     ) -> Self:
         """Build a verification gate using cached Japanese + English PaddleOCR engines
         and the optional CPU ONNX Text-vs-Artwork classifier if present."""
@@ -191,7 +193,10 @@ class TextVerificationGate:
 
         classifier: TextArtworkClassifier | None = None
         if enable_artwork_classifier and model_dir is not None:
-            classifier = TextArtworkClassifier.from_model_dir(model_dir)
+            classifier = TextArtworkClassifier.from_model_dir(
+                model_dir,
+                model_store=model_store,
+            )
 
         return cls(
             primary_engine=jp_engine,

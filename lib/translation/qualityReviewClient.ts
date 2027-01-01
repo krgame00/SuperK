@@ -96,23 +96,26 @@ export async function reviewTranslatedBubbles(bubbles: TranslatedBubble[], optio
     return [{index,item,reviewable}];
   });
   const items = entries.filter(entry => entry.reviewable).map(entry => entry.item);
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  options.signal?.addEventListener("abort", cancel, {once:true});
   const requestChunk = async (chunk: QualityReviewItem[], mode?: "repair"): Promise<Record<string, TranslationReview>> => {
-    const timeout = setTimeout(cancel, 50_000);
+    // Each chunk owns its own AbortController so one slow chunk timeout never
+    // poisons subsequent chunks or the bounded repair pass (ML-F05).
+    const chunkController = new AbortController();
+    const onParentAbort = () => chunkController.abort();
+    options.signal?.addEventListener("abort", onParentAbort, {once:true});
+    const timeout = setTimeout(() => chunkController.abort(), 50_000);
     try {
       const response = await (options.fetchImpl ?? fetch)("/api/translation-review", {
-        method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,
+        method:"POST",headers:{"Content-Type":"application/json"},signal:chunkController.signal,
         body:JSON.stringify({items:chunk,targetLang:options.targetLang,apiKey:options.apiKey,
           modelPreference:parsedPreference ? modelPreferenceToString(parsedPreference) : undefined,allowPreview:options.allowPreview,
-          glossary:options.glossary ?? [],...(mode ? {mode}:{})}),
+          glossary:Array.isArray(options.glossary) ? options.glossary.slice(0, 256) : [],...(mode ? {mode}:{})}),
       });
       if (options.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
       if (!response.ok) throw new ReviewRequestFailed(response.status);
       return parseQualityReviews(chunk, await response.json(), options.targetLang, options.sourceRevision);
     } finally {
       clearTimeout(timeout);
+      options.signal?.removeEventListener("abort", onParentAbort);
     }
   };
   try {
@@ -176,7 +179,7 @@ export async function reviewTranslatedBubbles(bubbles: TranslatedBubble[], optio
           // parseQualityReviews; contaminated repairs never reach this branch.
           result[index] = {...result[index],t:replacement,translated:replacement,
             translationReview:withReviewIdentity({status:"ok",sourceText:item.sourceText,
-              reviewedText:replacement,originalTranslation:item.translatedText},
+              reviewedText:replacement,originalTranslation:item.translatedText,autoRepaired:true},
               options.targetLang,options.sourceRevision)};
         }
       }
@@ -187,7 +190,5 @@ export async function reviewTranslatedBubbles(bubbles: TranslatedBubble[], optio
     // Request timeout, network failure and malformed JSON all leave explicit unavailable snapshots.
     void error;
     return result;
-  } finally {
-    options.signal?.removeEventListener("abort",cancel);
   }
 }

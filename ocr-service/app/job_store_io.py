@@ -186,6 +186,7 @@ def sweep_completed(
     self: JobStore,
     *,
     retention_hours: float | None = None,
+    project_retention_hours: float | None = None,
     days: float | None = None,
     sweep_projects: bool = False,
     sweep_temp: bool = False,
@@ -195,27 +196,46 @@ def sweep_completed(
     retention_hours=0 purges every non-active job. If days is provided,
     it takes precedence (hours = days * 24.0).
     sweep_projects=True also removes project-tagged jobs older than cutoff.
+    project_retention_hours>0 removes project-tagged jobs older than that window.
     sweep_temp=True also removes stale files older than cutoff in temp directories.
     """
     if days is not None:
         hours = float(days) * 24.0
     else:
         hours = self.retention_hours if retention_hours is None else retention_hours
-    if retention_hours is None and days is None and self.retention_hours <= 0.0:
+    effective_proj_hours = (
+        float(getattr(self, "project_retention_hours", 0.0))
+        if project_retention_hours is None
+        else float(project_retention_hours)
+    )
+    if (
+        retention_hours is None
+        and days is None
+        and self.retention_hours <= 0.0
+        and effective_proj_hours <= 0.0
+    ):
         return 0
     active = self._active_job_ids()
-    cutoff = time.time() - max(hours, 0.0) * 3600.0
+    now_ts = time.time()
+    cutoff = now_ts - max(hours, 0.0) * 3600.0
+    project_cutoff = (
+        now_ts - effective_proj_hours * 3600.0 if effective_proj_hours > 0.0 else None
+    )
     removed = 0
     if self.cache_dir.exists():
         for entry in self.cache_dir.iterdir():
             if not entry.is_dir() or entry.name.startswith(".") or entry.name in active:
                 continue
-            if not sweep_projects and (entry / "project_id.txt").is_file():
-                continue
             marker = entry / "result.json"
             try:
                 mtime = marker.stat().st_mtime if marker.is_file() else entry.stat().st_mtime
             except OSError:
+                continue
+            if not sweep_projects and (entry / "project_id.txt").is_file():
+                if project_cutoff is None or mtime > project_cutoff:
+                    continue
+                shutil.rmtree(entry, ignore_errors=True)
+                removed += 1
                 continue
             if mtime <= cutoff:
                 shutil.rmtree(entry, ignore_errors=True)

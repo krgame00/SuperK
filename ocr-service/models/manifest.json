@@ -16,5 +16,17 @@
     "sha256": "479d3afdcb7ed2fd944ed4ebcc39ca45b33491f0f2e43eb1000bd623cfb41823",
     "filename": "anime-manga-big-lama.pt",
     "license": "MIT"
+  },
+  "anime-lama-onnx": {
+    "url": "",
+    "sha256": "48ee8d4847874b04e986936f1e6586e679f1163a55fb40a94dc34cda19dca9d2",
+    "filename": "anime-manga-big-lama.onnx",
+    "license": "MIT"
+  },
+  "text-vs-artwork-onnx": {
+    "url": "",
+    "sha256": "19b8f9838ee049d4ddfc714b203707cb6c577983d5b4b3ed970b2a8dda6e27a1",
+    "filename": "text_vs_artwork.onnx",
+    "license": "MIT"
   }
 }

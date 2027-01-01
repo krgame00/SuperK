@@ -24,7 +24,7 @@ const DEFAULTS: WorkspaceSettingsSnapshot = {
   sfxPolicy: "ignore",
   exportImageFormat: "jpg",
   autoProceedReview: false,
-  autoLearnGlossary: true,
+  autoLearnGlossary: false,
   autoFitContour: true,
   allowPreviewModels: false,
   parallelPages: 1,

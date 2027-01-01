@@ -89,6 +89,7 @@ def create_app(
         max_workers=runtime_settings.max_workers,
         max_queued_jobs=runtime_settings.max_queued_jobs,
         retention_hours=runtime_settings.job_retention_hours,
+        project_retention_hours=runtime_settings.project_retention_hours,
         job_timeout_seconds=runtime_settings.job_timeout_minutes * 60.0,
         model_idle_timeout_seconds=runtime_settings.model_idle_timeout_seconds,
         on_persist=on_persist,
@@ -220,6 +221,16 @@ def create_app(
         big_lama_available = bool(has_lama_onnx or has_lama_pt)
         ocr_gate_available = importlib.util.find_spec("paddleocr") is not None
         artwork_classifier_available = (model_dir / "text_vs_artwork.onnx").is_file()
+        parity_warnings: list[str] = []
+        if not ocr_gate_available:
+            parity_warnings.append(
+                "PaddleOCR verification gate unavailable; "
+                "artwork false positives may increase compared to local desktop."
+            )
+        if not artwork_classifier_available:
+            parity_warnings.append(
+                "text_vs_artwork.onnx classifier unavailable; optional artwork pre-filter disabled."
+            )
         return {
             "loaded": store.is_model_loaded(),
             "idle_timeout_seconds": store.model_idle_timeout_seconds,
@@ -230,6 +241,7 @@ def create_app(
             "big_lama_available": big_lama_available,
             "ocr_gate_available": ocr_gate_available,
             "artwork_classifier_available": artwork_classifier_available,
+            "parity_warnings": parity_warnings,
         }
 
     @app.get("/v1/system/storage", response_model=StorageReportResponse)

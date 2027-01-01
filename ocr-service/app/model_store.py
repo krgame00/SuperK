@@ -80,6 +80,17 @@ class ModelStore:
         part.replace(target)
         return target
 
+    def verify_local(self, model_id: str) -> Path | None:
+        """Verify SHA-256 of a locally installed manifest model without downloading."""
+        spec = self.manifest.get(model_id)
+        if spec is None:
+            return None
+        target = self.model_dir / spec.filename
+        if not target.is_file():
+            return None
+        self._verify(target, spec)
+        return target
+
     @staticmethod
     def _verify(path: Path, spec: ModelSpec) -> None:
         actual = sha256_file(path)

@@ -74,10 +74,24 @@ function findImageElement(imageUrl) {
     return ensureViewportCaptureHost(imageUrl);
   }
   
-  // Try matching filename or substring
+  // Try matching filename or substring within the same origin (ML-F12)
   const urlFilename = imageUrl.split('/').pop().split('?')[0];
   if (urlFilename && urlFilename.length > 5) {
-    target = images.find(img => img.src.includes(urlFilename));
+    let targetOrigin = null;
+    try {
+      targetOrigin = new URL(imageUrl).origin;
+    } catch {
+      targetOrigin = null;
+    }
+    target = images.find((img) => {
+      if (!img.src || !img.src.includes(urlFilename)) return false;
+      if (!targetOrigin) return true;
+      try {
+        return new URL(img.src).origin === targetOrigin;
+      } catch {
+        return false;
+      }
+    });
     if (target) return target;
   }
   return null;

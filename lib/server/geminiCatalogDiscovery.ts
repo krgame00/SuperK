@@ -12,7 +12,7 @@ import {
   type ProviderModelList,
 } from "./geminiCatalogTypes";
 
-const EMERGENCY_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const EMERGENCY_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
 
 export async function discoverGeminiModelsForKey(
   fetchImpl: typeof fetch,

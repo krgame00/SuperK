@@ -91,11 +91,15 @@ test("R6 canary: a failing local engine answers the local error shape and cloud 
     apiKey: "",
     payload: expect.objectContaining({
       response_format: { type: "json_object" },
-      messages: [expect.objectContaining({
-        content: expect.arrayContaining([
-          expect.objectContaining({ type: "image_url" }),
-        ]),
-      })],
+      messages: [
+        expect.objectContaining({ role: "system", content: expect.any(String) }),
+        expect.objectContaining({
+          role: "user",
+          content: expect.arrayContaining([
+            expect.objectContaining({ type: "image_url" }),
+          ]),
+        }),
+      ],
     }),
   }));
 });
@@ -288,7 +292,9 @@ test("the local image translation prompt requests speaker identification and pre
     expect.objectContaining({
       payload: expect.objectContaining({
         messages: [
+          expect.objectContaining({ role: "system", content: expect.any(String) }),
           expect.objectContaining({
+            role: "user",
             content: expect.arrayContaining([
               expect.objectContaining({
                 text: expect.stringContaining("Identify the speaker"),

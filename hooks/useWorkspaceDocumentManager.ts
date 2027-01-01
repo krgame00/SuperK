@@ -14,8 +14,9 @@ import {
 import { undoManager } from "@/lib/undoManager";
 import { clearAllImageLayers } from "@/lib/editing/imageLayerStore";
 import {
-  clearStoryContextPages,
+  clearStoryContextStorage,
   loadStoryContextState,
+  reconcileStoryContextPages,
   saveStoryContextState,
 } from "@/lib/storyContextStore";
 import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
@@ -306,6 +307,12 @@ export function useWorkspaceDocumentManager({
       }
       setPages((prev) => {
         const newPages = prev.filter((_, idx) => idx !== i);
+        saveStoryContextState(
+          reconcileStoryContextPages(
+            loadStoryContextState(),
+            newPages.map((p) => p.url),
+          ),
+        );
         if (newPages.length === 0) setCurrentPage(0);
         else if (currentPageRef.current >= newPages.length)
           setCurrentPage(newPages.length - 1);
@@ -329,6 +336,12 @@ export function useWorkspaceDocumentManager({
       }
       setPages((prev) => {
         const newPages = prev.filter((_, i) => i !== idx);
+        saveStoryContextState(
+          reconcileStoryContextPages(
+            loadStoryContextState(),
+            newPages.map((p) => p.url),
+          ),
+        );
         if (newPages.length === 0) setCurrentPage(0);
         else if (currentPageRef.current >= newPages.length)
           setCurrentPage(newPages.length - 1);
@@ -343,7 +356,15 @@ export function useWorkspaceDocumentManager({
 
   const handleReorderPages = useCallback(
     (reordered: WorkspaceExportPage[]) => {
-      if (!exportSnapshotRef.current) setPages(reordered);
+      if (!exportSnapshotRef.current) {
+        saveStoryContextState(
+          reconcileStoryContextPages(
+            loadStoryContextState(),
+            reordered.map((p) => p.url),
+          ),
+        );
+        setPages(reordered);
+      }
     },
     [exportSnapshotRef],
   );
@@ -354,7 +375,7 @@ export function useWorkspaceDocumentManager({
     undoManager.clear();
     workspaceResourceManager.clear();
     clearAllImageLayers();
-    saveStoryContextState(clearStoryContextPages(loadStoryContextState()));
+    clearStoryContextStorage(previousProjectId);
     setActiveProjectId(createNewProjectId());
     setPages([]);
     setCurrentPage(0);
