@@ -68,6 +68,20 @@ def test_gaussian_noise_passes_sigma_gate_but_fails_fft_gate() -> None:
     assert not analysis.is_screentone
 
 
+def test_synthetic_grid_flags_exact_screentone_tile_count(fixed_rng: np.random.Generator) -> None:
+    """Deterministic multi-patch oracle verifying exact flagged count (QA-F07)."""
+    flat = np.full((PATCH_SIZE, PATCH_SIZE), 220, np.uint8)
+    halftone = _halftone_patch(8.0, 30.0)
+    noise = np.clip(fixed_rng.normal(128.0, 75.0, (PATCH_SIZE, PATCH_SIZE)), 0.0, 255.0).astype(np.uint8)
+    composite = np.concatenate([flat, halftone, noise], axis=1)
+
+    patches = _grid_patches(composite, PATCH_SIZE)
+    assert len(patches) == 3
+    results = [analyze_screentone(patch) for _y, _x, patch in patches]
+    assert [r.is_screentone for r in results] == [False, True, False]
+    assert sum(1 for r in results if r.is_screentone) == 1
+
+
 def _grid_patches(image: np.ndarray, size: int) -> list[tuple[int, int, np.ndarray]]:
     height, width = image.shape[:2]
     return [

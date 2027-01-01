@@ -65,10 +65,10 @@ test(
 
 test(
   "clean proxy forwards normal cleaning requests to the sidecar scope",
-  async () => {
+  async (ctx) => {
     if (server.reused) {
-      // A reused dev server keeps its own SUPERK_CLEANER_URL, so the stub
-      // cannot observe its forwarding; the traversal test below still runs.
+      // Report an explicit skip rather than a silent pass when reuse is opted in (QA-F02).
+      ctx.skip();
       return;
     }
     const res = await fetch(`${server.url}/api/clean/v1/health`);
@@ -82,7 +82,7 @@ test(
 
 test(
   "clean proxy never lets dot-segments escape the /v1 scope over real HTTP",
-  async () => {
+  async (ctx) => {
     const before = sidecar.requestedPaths().length;
 
     const encodedDots = await fetch(`${server.url}/api/clean/v1/%2e%2e/admin`);
@@ -91,7 +91,10 @@ test(
     const outsideScope = await fetch(`${server.url}/api/clean/admin/health`);
     expect(outsideScope.status).toBe(400);
 
-    if (server.reused) return;
+    if (server.reused) {
+      ctx.skip();
+      return;
+    }
 
     // Nothing outside /v1 ever reached the sidecar.
     const paths = sidecar.requestedPaths().slice(before);

@@ -199,8 +199,8 @@ test.describe("SuperK Workspace Real-Browser UI & Layout Invariants", () => {
     });
 
     await expect(page.locator("#pageContainer img")).toBeVisible();
-    // Allow debounced IndexedDB autosave to commit before reloading
-    await page.waitForTimeout(1200);
+    // Wait deterministically for IndexedDB autosave commit rather than a fixed sleep (QA-F06).
+    await expect(page.locator('[data-save-status="saved"]')).toBeAttached({ timeout: 8000 });
 
     await page.reload();
     const restoreBtn = page.getByRole("button", { name: /คืนค่างานเดิม/i });

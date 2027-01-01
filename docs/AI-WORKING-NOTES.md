@@ -1,5 +1,25 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Testing & QA Audit Remediation (`QA-F01`–`QA-F07`) — 2027-01-01
+
+### Status: VERIFIED WORKING (Vitest 9 suites `47 passed | 1 skipped` `ACT_WARNS=0`, `nextServer.integration` `5/5` PASS, Playwright E2E `21 passed | 1 skipped | 0 failed` in `25.19s`, Python `pytest --cov=app` `455 passed, 3 deselected` `88%` cov, `ruff`/`mypy`/`tsc`/`eslint`/`check-file-size`/`madge` PASS)
+
+1) **CI Windows Coverage, JUnit Artifacts & Backend Coverage (`QA-F01`, `QA-F05`):**
+   - Wired `tests/scripts/{productionWatchdog,productionLauncher,serviceOwnership}.test.ts` (15 Windows-only tests previously skipped on `ubuntu-latest`) into the `windows-latest` `desktop` job in `.github/workflows/ci.yml`.
+   - Enabled `--cov=app --cov-report=term-missing:skip-covered --junitxml=pytest-junit.xml` in CI `backend`, JUnit XML output for Vitest (`vitest-junit.xml`) and Playwright (`playwright-results.xml`), `if: always()` artifact uploads, and `.gitignore` exclusions.
+
+2) **Integration Isolation & Silent Early-Return Elimination (`QA-F02`):**
+   - Replaced live `:3000` `fetch()` in `tests/integration/realWorkloadPatch6.test.ts` with direct in-process `POST /api/mask-review` invocation and gated live `:8765` OCR check behind `SUPERK_LIVE_INTEGRATION=1`.
+   - Updated `tests/api/nextServerHarness.ts` (`allowReuse` defaults to `false`) so `tests/api/nextServer.integration.test.ts` boots a private ephemeral Next server and uses explicit `ctx.skip()` instead of silent `return;` when reuse is opted in.
+
+3) **Mobile 375 E2E, Thai Canvas Pixel Proof & Deterministic Reload (`QA-F03`, `QA-F06`):**
+   - Added `mobile-375` project and JUnit reporter in `e2e/playwright.config.mjs`, exposed sr-only `data-save-status={saveStatus}` in `components/workspace/header/HeaderSaveStatus.tsx`, replaced `waitForTimeout(1200)` in `e2e/workspace.spec.mjs` with `[data-save-status="saved"]`, and added `e2e/mobile-and-workflows.spec.mjs` covering mobile/desktop layout, reload recovery, `IBM Plex Sans Thai` canvas pixel proof, and mocked `/api/clean` + `/api/translate` flow.
+
+4) **Assertion Strength, `act(...)` Hygiene & Determinism (`QA-F04`, `QA-F07`):**
+   - Replaced local `activeWindowPages` stub in `tests/stress/chapter40PagesStress.test.ts` with real `getWarmPageIndices` from `@/lib/lifecycle/pageLifecycle`.
+   - Added unmount `cancelled` / `AbortController` guards in `useSettingsForm.ts`, `SettingsSystemAndExportSection.tsx`, and `SettingsExportDirectoryCard.tsx` eliminating React `act(...)` warnings (`ACT_WARNS=0`).
+   - Added `ocr-service/tests/conftest.py` (`synthetic_png_factory`, `fixed_rng`), exact multi-patch screentone oracle in `ocr-service/tests/test_screentone.py`, `vi.useFakeTimers()`/`vi.setSystemTime()` in `tests/extension/publishBackResilience.test.ts`, and fixed timestamp in `tests/storage/restoreDrill.test.ts`.
+
 ## AI Features Audit Remediation (`ML-F01`–`ML-F12`) — 2026-12-31
 
 ### Status: VERIFIED WORKING (Vitest `349 passed | 1 skipped (350)` / `2802 passed | 3 skipped (2805)`, pytest `454 passed, 3 deselected`, `ruff`/`tsc`/`eslint`/`check-file-size`/`madge`/`ext-js` PASS, `npm run build` `22/22` routes `BUILD_ID=zYWkuXWZeNf4PFowZC_w4` exit `0`)

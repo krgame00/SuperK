@@ -13,30 +13,41 @@ export interface NextTestServer {
   reused: boolean;
 }
 
-// Resolves the integration-test server: reuse an already-running dev server
-// when one answers (Next 16 allows only one dev server per directory, so a
-// user-launched `npm run dev` must not be fought over); otherwise boot a
-// private child-process dev server. Override the target with
-// SUPERK_TEST_SERVER_URL when the dev server runs on a non-default port.
-export async function startNextTestServer(): Promise<NextTestServer> {
-  const candidates = process.env.SUPERK_TEST_SERVER_URL
-    ? [process.env.SUPERK_TEST_SERVER_URL, "http://127.0.0.1:3000"]
-    : ["http://127.0.0.1:3000"];
-  for (const candidate of candidates) {
-    try {
-      const probe = await fetch(`${candidate}/api/extension/pair`, {
-        signal: AbortSignal.timeout(1500),
-      });
-      if (probe.ok) {
-        return {
-          url: candidate,
-          port: Number(new URL(candidate).port) || 80,
-          close: async () => {},
-          reused: true,
-        };
+export interface StartNextTestServerOptions {
+  /**
+   * When false (default unless SUPERK_REUSE_TEST_SERVER=1), always boot a
+   * private ephemeral Next server so sidecar proxy assertions never silently
+   * bypass against an unrelated server running on port 3000 (QA-F02).
+   */
+  allowReuse?: boolean;
+}
+
+export async function startNextTestServer(
+  options: StartNextTestServerOptions = {},
+): Promise<NextTestServer> {
+  const allowReuse =
+    options.allowReuse ??
+    (process.env.SUPERK_REUSE_TEST_SERVER === "1" || Boolean(process.env.SUPERK_TEST_SERVER_URL));
+  if (allowReuse) {
+    const candidates = process.env.SUPERK_TEST_SERVER_URL
+      ? [process.env.SUPERK_TEST_SERVER_URL, "http://127.0.0.1:3000"]
+      : ["http://127.0.0.1:3000"];
+    for (const candidate of candidates) {
+      try {
+        const probe = await fetch(`${candidate}/api/extension/pair`, {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (probe.ok) {
+          return {
+            url: candidate,
+            port: Number(new URL(candidate).port) || 80,
+            close: async () => {},
+            reused: true,
+          };
+        }
+      } catch {
+        // Not running — try the next candidate.
       }
-    } catch {
-      // Not running — try the next candidate.
     }
   }
   return spawnNextTestServer();

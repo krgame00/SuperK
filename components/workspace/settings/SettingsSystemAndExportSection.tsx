@@ -83,13 +83,20 @@ export function SettingsSystemAndExportSection({
 
   useEffect(() => {
     if (!isOpen) return;
+    let cancelled = false;
+    const controller = new AbortController();
 
-    void fetch("/api/extension/pair")
+    void fetch("/api/extension/pair", { signal: controller.signal })
       .then((res) => res.json())
       .then((data) => {
-        if (data.pairingToken) setPairingToken(data.pairingToken);
+        if (!cancelled && data.pairingToken) setPairingToken(data.pairingToken);
       })
       .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [isOpen]);
 
   const handlePurgeServerCache = async () => {

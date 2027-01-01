@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { undoManager, DEFAULT_MAX_RASTER_UNDO_STATES } from "@/lib/undoManager";
+import { getWarmPageIndices } from "@/lib/lifecycle/pageLifecycle";
 import { assessPageGeometry, type PageGeometryInput } from "@/lib/export/readabilityScan";
 import {
   formatTranscriptText,
@@ -161,36 +162,26 @@ describe("40-Page Manga Chapter Stress & Performance Test Suite", () => {
   });
 
   describe("2. Chapter Preloading Window Bounding (Memory Slump Test)", () => {
-    it("ensures sliding preloading window strictly restricts active images to currentPage ± 2 across 40 pages", () => {
-      // Simulate PageViewer preloading logic for 40 pages
-      const activeWindowPages = (currentPage: number, totalPages: number) => {
-        const windowIndices = new Set<number>();
-        for (let offset = -2; offset <= 2; offset++) {
-          const idx = currentPage + offset;
-          if (idx >= 0 && idx < totalPages) {
-            windowIndices.add(idx);
-          }
-        }
-        return windowIndices;
-      };
-
-      // Traverse through all 40 pages
+    it("ensures production getWarmPageIndices strictly bounds active warm pages to currentPage ± 1 across 40 pages (QA-F04)", () => {
+      // Exercises the real ADR-0013 pageLifecycle implementation instead of a local stub.
       for (let cur = 0; cur < TOTAL_PAGES; cur++) {
-        const activeSet = activeWindowPages(cur, TOTAL_PAGES);
+        const warmList = getWarmPageIndices(cur, TOTAL_PAGES);
+        const activeSet = new Set(warmList);
 
-        // Active window must never hold more than 5 pages
-        expect(activeSet.size).toBeLessThanOrEqual(5);
+        // Warm set must never hold more than 3 pages (prev, current, next)
+        expect(warmList.length).toBeLessThanOrEqual(3);
+        expect(activeSet.size).toBe(warmList.length);
 
-        // Current page must always be active
+        // Current page must always be warm
         expect(activeSet.has(cur)).toBe(true);
 
-        // Distant pages (e.g. > 2 pages away) must NOT be in the active preload set
-        if (cur >= 5) {
-          expect(activeSet.has(cur - 3)).toBe(false);
+        // Distant pages (>= 2 pages away) must NOT be in the warm set
+        if (cur >= 3) {
+          expect(activeSet.has(cur - 2)).toBe(false);
           expect(activeSet.has(0)).toBe(false);
         }
-        if (cur <= TOTAL_PAGES - 6) {
-          expect(activeSet.has(cur + 3)).toBe(false);
+        if (cur <= TOTAL_PAGES - 4) {
+          expect(activeSet.has(cur + 2)).toBe(false);
           expect(activeSet.has(TOTAL_PAGES - 1)).toBe(false);
         }
       }

@@ -12,6 +12,10 @@
 
 # testing
 /coverage
+/vitest-junit.xml
+/playwright-results.xml
+/ocr-service/pytest-junit.xml
+/ocr-service/.coverage
 
 # next.js
 /.next/

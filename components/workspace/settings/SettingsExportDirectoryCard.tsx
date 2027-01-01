@@ -34,17 +34,20 @@ export function SettingsExportDirectoryCard({
 
   useEffect(() => {
     if (!isOpen) return;
+    let cancelled = false;
 
     const refreshFrame = window.requestAnimationFrame(() => {
+      if (cancelled) return;
       setRememberedDirName(getRememberedDirectoryName());
       setAskExportDirectoryState(getAskExportDirectory());
       setIsDirSupported(isDirectoryPickerSupported());
     });
     void isBraveBrowser().then((brave) => {
-      if (brave) setIsBrave(true);
+      if (!cancelled && brave) setIsBrave(true);
     });
 
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(refreshFrame);
     };
   }, [isOpen]);

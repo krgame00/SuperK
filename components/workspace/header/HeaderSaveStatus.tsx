@@ -14,6 +14,7 @@ export function HeaderSaveStatus({
 }: HeaderSaveStatusProps) {
   return (
     <>
+        <span data-save-status={saveStatus} className="sr-only" aria-hidden="true" />
         {pages.length > 0 && saveStatus !== "idle" && (
           <div className="hidden sm:flex items-center ml-1 sm:ml-2">
             {saveStatus === "saving" && (

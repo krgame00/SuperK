@@ -12,6 +12,7 @@ import {
 } from "../../lib/cleaning/aiMaskInspector";
 import { getUnconfirmedPages } from "../../lib/export/reviewGate";
 import { LANGUAGE_POLICY_VERSION } from "../../lib/languagePolicy";
+import { POST as maskReviewPost } from "@/src/app/api/mask-review/route";
 
 interface WorkspaceExportPage {
   url: string;
@@ -116,39 +117,33 @@ describe("Real-World Workload: 6-Fixes Verification", () => {
     expect(suggested.stats.suggestedPixels).toBeLessThan(rw * rh * 0.1);
   });
 
-  // 3. Real live OCR Service connection on port 8765
-  it("interacts with live Python OCR service daemon on port 8765", async (ctx) => {
-    let healthRes: Response;
-    try {
-      healthRes = await fetch("http://127.0.0.1:8765/health");
-    } catch {
-      ctx.skip();
-      return;
-    }
-    expect(healthRes.ok).toBe(true);
-    const healthJson = await healthRes.json();
-    expect(healthJson.status).toBe("ok");
+  // 3. Opt-in live OCR Service daemon check (never touches live ports in default isolated runs — QA-F02)
+  it.runIf(process.env.SUPERK_LIVE_INTEGRATION === "1")(
+    "interacts with live Python OCR service daemon on port 8765",
+    async () => {
+      const healthRes = await fetch("http://127.0.0.1:8765/health");
+      expect(healthRes.ok).toBe(true);
+      const healthJson = await healthRes.json();
+      expect(healthJson.status).toBe("ok");
 
-    // Check models status
-    const modelsRes = await fetch("http://127.0.0.1:8765/v1/models/status");
-    expect(modelsRes.ok).toBe(true);
-    const modelsJson = await modelsRes.json();
-    expect(modelsJson.unloaded !== undefined || modelsJson.loaded !== undefined).toBe(true);
-  });
+      const modelsRes = await fetch("http://127.0.0.1:8765/v1/models/status");
+      expect(modelsRes.ok).toBe(true);
+      const modelsJson = await modelsRes.json();
+      expect(modelsJson.unloaded !== undefined || modelsJson.loaded !== undefined).toBe(true);
+    },
+  );
 
-  // 4. Real live Next.js /api/mask-review Route on port 3000
-  it("responds from live Next.js /api/mask-review route with prompt hardening", async (ctx) => {
-    let badRes: Response;
-    try {
-      badRes = await fetch("http://127.0.0.1:3000/api/mask-review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-    } catch {
-      ctx.skip();
-      return;
-    }
+  // 4. Isolated in-process /api/mask-review route validation (always executes without hitting port 3000 — QA-F02)
+  it("validates /api/mask-review payload in isolation with INVALID_REQUEST", async () => {
+    const badReq = new Request("http://127.0.0.1:3000/api/mask-review", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        host: "127.0.0.1:3000",
+      },
+      body: JSON.stringify({}),
+    });
+    const badRes = await maskReviewPost(badReq);
     expect(badRes.status).toBe(400);
     const badJson = await badRes.json();
     expect(badJson.code).toBe("INVALID_REQUEST");

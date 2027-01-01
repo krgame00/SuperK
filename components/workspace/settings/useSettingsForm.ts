@@ -62,14 +62,21 @@ export function useSettingsForm({
   const [isShutdownComplete, setIsShutdownComplete] = useState(false);
 
   useEffect(() => {
-    void hydrateStoredCustomFonts().then((fonts) => {
-      setCustomFonts(fonts);
+    let cancelled = false;
+    const applyFonts = (fonts: CustomUploadedFont[]) => {
+      if (cancelled) return;
+      setCustomFonts((prev) =>
+        prev.length === 0 && fonts.length === 0 ? prev : fonts,
+      );
+    };
+    void hydrateStoredCustomFonts().then(applyFonts);
+    const unsubscribe = subscribeCustomFonts(() => {
+      void listCustomFonts().then(applyFonts);
     });
-    return subscribeCustomFonts(() => {
-      void listCustomFonts().then((fonts) => {
-        setCustomFonts(fonts);
-      });
-    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {

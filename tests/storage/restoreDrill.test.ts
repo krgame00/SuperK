@@ -109,7 +109,7 @@ describe("Restore Drill & Large-Chapter Backup Continuity (PR-F02 / PR-C19)", ()
       height: 1800,
       regions: [],
       pipelineVersion: "2.3.1",
-      updatedAt: Date.now(),
+      updatedAt: 1798761599000,
     });
 
     // Simulate > 6 MB total raw image blobs in memory

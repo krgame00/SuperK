@@ -28,9 +28,17 @@ jobs:
         run: npx madge --circular --ts-config tsconfig.json --extensions ts,tsx lib hooks components src
       - name: Guard source file size (< 600 lines)
         run: node scripts/check-file-size.mjs
-      - run: npm test
+      - run: npx vitest run --root . --reporter=default --reporter=junit --outputFile=vitest-junit.xml
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
+      - name: Upload Vitest JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-junit-report
+          path: vitest-junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
       - run: npm run build
 
   backend:
@@ -48,7 +56,15 @@ jobs:
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install --require-hashes -r requirements.lock
       - run: pip install --no-cache-dir mypy
-      - run: pytest tests -q -m "not model"
+      - run: pytest tests -q -m "not model" --cov=app --cov-report=term-missing:skip-covered --junitxml=pytest-junit.xml
+      - name: Upload Pytest JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-junit-report
+          path: ocr-service/pytest-junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
       - run: ruff check app scripts tests modal_app.py
       - run: mypy --config-file pyproject.toml
 
@@ -67,16 +83,19 @@ jobs:
       - run: npm run test:e2e
         env:
           CI: "true"
-      - name: Upload Playwright report on failure
-        if: failure()
+      - name: Upload Playwright report and JUnit results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: playwright-report/
+          path: |
+            playwright-report/
+            playwright-results.xml
+          if-no-files-found: ignore
           retention-days: 7
 
   desktop:
-    name: Desktop (Tauri Rust cargo test)
+    name: Desktop (Tauri Rust + Windows scripts tests)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +104,13 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run Windows-only production supervisor, watchdog & ownership tests
+        run: npx vitest run tests/scripts/productionWatchdog.test.ts tests/scripts/productionLauncher.test.ts tests/scripts/serviceOwnership.test.ts
 
   docker:
     name: Docker (frontend + ocr-service images)

@@ -328,27 +328,33 @@ describe("Publish-Back Sync Resiliency & Epoch Recovery (Ticket PR-2)", () => {
   });
 
   it("backs off polling for 30s when server responds with 401 Unauthorized", async () => {
-    const checkUpdates = (globalThis as any).checkPublishedUpdates;
-    (globalThis as any).resetSyncAuthBackoff?.();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-31T23:59:59.000Z"));
+    try {
+      const checkUpdates = (globalThis as any).checkPublishedUpdates;
+      (globalThis as any).resetSyncAuthBackoff?.();
 
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 401,
-      statusText: "Unauthorized",
-    });
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: "Unauthorized",
+      });
 
-    const res1 = await checkUpdates();
-    expect(res1).toEqual([]);
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      const res1 = await checkUpdates();
+      expect(res1).toEqual([]);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
 
-    const backoffUntil = (globalThis as any).getSyncAuthBackoffUntil?.() ?? 0;
-    expect(backoffUntil).toBeGreaterThan(Date.now());
+      const backoffUntil = (globalThis as any).getSyncAuthBackoffUntil?.() ?? 0;
+      expect(backoffUntil).toBeGreaterThan(Date.now());
 
-    // Subsequent call while backoff is active should NOT trigger fetch
-    const res2 = await checkUpdates();
-    expect(res2).toEqual([]);
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      // Subsequent call while backoff is active should NOT trigger fetch
+      const res2 = await checkUpdates();
+      expect(res2).toEqual([]);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
 
-    (globalThis as any).resetSyncAuthBackoff?.();
+      (globalThis as any).resetSyncAuthBackoff?.();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
