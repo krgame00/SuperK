@@ -65,6 +65,13 @@ describe("DevOps Audit Remediation Guards (OPS-F01..OPS-F06)", () => {
     expect(ci).toMatch(/mypy==\d+\.\d+\.\d+/);
     expect(ci).toMatch(/pip-audit==\d+\.\d+\.\d+/);
     expect(ci).toContain("build-meta.json");
+    // Ensure GitHub Actions target Node 24-native major releases (no Node 20 deprecation warnings)
+    expect(ci).not.toMatch(/actions\/(?:checkout|setup-node|upload-artifact)@v4\b/);
+    expect(ci).not.toMatch(/actions\/setup-python@v5\b/);
+    expect(ci).toContain("actions/checkout@v7");
+    expect(ci).toContain("actions/setup-node@v7");
+    expect(ci).toContain("actions/setup-python@v7");
+    expect(ci).toContain("actions/upload-artifact@v7");
 
     const pushScript = readRepo("scripts/push-and-verify.ps1");
     expect(pushScript).not.toContain("git add -A");
