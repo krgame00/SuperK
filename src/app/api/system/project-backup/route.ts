@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 import {
   MAX_AUTO_BACKUP_SNAPSHOTS,
+  deleteAutoBackups,
   listAutoBackups,
   readAutoBackup,
   writeAtomicRollingBackup,
@@ -153,6 +154,26 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json(
       { error: "Failed to write project backup" },
+      { status: 500, headers: { "cache-control": "no-store" } },
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const cloudDenied = rejectIfCloudMode();
+  if (cloudDenied) return cloudDenied;
+  const denied = requireLocalRequest(request, { allowExtensionOrigins: false });
+  if (denied) return denied;
+
+  try {
+    const result = await deleteAutoBackups(resolveBackupDir());
+    return NextResponse.json(
+      { ok: true, ...result },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to delete project backups" },
       { status: 500, headers: { "cache-control": "no-store" } },
     );
   }

@@ -118,3 +118,24 @@ export async function readAutoBackup(
     return null;
   }
 }
+
+/**
+ * Deletes only managed rolling `auto-backup-*.superk` snapshots inside `backupDir`
+ * so user erasure requests remove secondary disk copies without touching manual `.superk` files (PRIV-F02).
+ */
+export async function deleteAutoBackups(
+  backupDir: string,
+): Promise<{ deleted: number }> {
+  const snapshots = await listAutoBackups(backupDir);
+  let deleted = 0;
+  for (const snap of snapshots) {
+    if (!isValidAutoBackupFilename(snap.filename)) continue;
+    try {
+      await unlink(path.join(backupDir, snap.filename));
+      deleted += 1;
+    } catch {
+      // Snapshot may have been removed concurrently.
+    }
+  }
+  return { deleted };
+}

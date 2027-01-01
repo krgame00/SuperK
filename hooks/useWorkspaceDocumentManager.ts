@@ -27,6 +27,9 @@ import {
   setActiveProjectId,
 } from "@/lib/storage/activeProjectScope";
 import { deleteCleaningProject } from "@/lib/cleaning/client";
+import { deleteRollingDiskBackups } from "@/lib/storage/projectBackupClient";
+import { getGlossaryStorageKey } from "@/lib/translation/glossary";
+import { getPronounMatrixStorageKey } from "@/lib/translation/pronounMatrix";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 import {
   fetchExtensionPairingToken,
@@ -376,6 +379,14 @@ export function useWorkspaceDocumentManager({
     workspaceResourceManager.clear();
     clearAllImageLayers();
     clearStoryContextStorage(previousProjectId);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage?.removeItem(getGlossaryStorageKey(previousProjectId));
+        window.localStorage?.removeItem(getPronounMatrixStorageKey(previousProjectId));
+      } catch {
+        // Ignore storage removal errors
+      }
+    }
     setActiveProjectId(createNewProjectId());
     setPages([]);
     setCurrentPage(0);
@@ -383,6 +394,7 @@ export function useWorkspaceDocumentManager({
     if (previousProjectId) {
       void deleteCleaningProject(previousProjectId);
     }
+    void deleteRollingDiskBackups();
   }, [exportSnapshotRef, setCurrentPage, sessionBridgeRef]);
 
   const handleImageError = useCallback((url: string) => {

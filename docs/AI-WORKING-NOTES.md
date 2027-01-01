@@ -1,5 +1,23 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Privacy & Data Protection Audit Remediation (`PRIV-F01`–`PRIV-F06`) — 2027-01-01
+
+### Status: VERIFIED WORKING (Vitest `10/10` (`80/80`) PASS, `chrome-extension/*.js` syntax PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`)
+
+1) **Consent Withdrawal Enforcement & Consent History (`PRIV-F01`, `PRIV-F05`):**
+   - Guarded `sendDesktopNotification()` in `lib/translation/runtimeHelpers.ts` with `if (!isDesktopNotificationsOptedIn()) return;` so revoking desktop notifications stops both Web `Notification` and `window.superkDesktop.notify` immediately.
+   - Added structured consent history (`superk:desktop-notifications-consent` with `policyVersion`, `purpose`, `granted`, `updatedAt`, `withdrawnAt`) via `getDesktopNotificationsConsentRecord()`.
+
+2) **Complete Project Erasure, Extension Cache TTL & Portable Bundle Parity (`PRIV-F02`, `PRIV-F05`):**
+   - Added `deleteAutoBackups()` (`lib/server/projectBackupStore.ts`, deleting only `auto-backup-*.superk`), `DELETE /api/system/project-backup` (local-only, fail-closed `403` in Cloud Mode), and `deleteRollingDiskBackups()` (`lib/storage/projectBackupClient.ts`).
+   - Updated `handleClearAllPages()` (`hooks/useWorkspaceDocumentManager.ts`) to also remove scoped `manga_glossary:<projectId>` & `superk:pronoun-matrix:<projectId>` keys and trigger `deleteRollingDiskBackups()`.
+   - Added 7-day TTL (`EXTENSION_CACHE_TTL_MS`) pruning to `chrome-extension/background.js:pruneTranslationCache()` and a **Clear Translated Cache (`#btnClearCache`)** button + privacy notice (`#privacyNotice`) in `chrome-extension/{popup.html,popup.js}`.
+   - Upgraded `exportPortableProjectBundle()` / `importPortableProjectBundle()` (`lib/projectStore.ts`, `lib/storage/projectStoreMigrations.ts`) to include scoped `pronounMatrix`, `glossary`, and `storyContext`.
+
+3) **Log Redaction Hardening & Privacy Governance (`PRIV-F03`, `PRIV-F04`, `PRIV-F06`):**
+   - Expanded `lib/logger/sanitize.ts` (`SENSITIVE_KEY_RE` now catches camelCase `*Token` like `pairingToken` without masking `*TokenCount`; `redactLogText` masks emails, Windows/POSIX user home paths, sensitive URL query parameters, and `SUPERK_ACCESS_PASSWORD`/`SUPERK_PAIRING_TOKEN`).
+   - Updated Settings Privacy Notice (`SettingsSystemAndExportSection.tsx`), authored `docs/PRIVACY.md` (inventory, retention, erasure, processor register, PDPA notes), and added `tests/server/privacyAuditRemediation.test.ts` (5 tests).
+
 ## Business Logic Audit Remediation (`BL-F01`–`BL-F05`) — 2027-01-01
 
 ### Status: VERIFIED WORKING (Vitest `12/12` (`101/101`) PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`; prior CI Run `53124382950` on `fd33c24` passed 6/6 jobs)

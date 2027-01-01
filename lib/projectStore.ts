@@ -45,6 +45,19 @@ import {
   getActiveProjectId,
   setActiveProjectId,
 } from "./storage/activeProjectScope";
+import {
+  PRONOUN_MATRIX_STORAGE_KEY,
+  getPronounMatrixStorageKey,
+} from "./translation/pronounMatrix";
+import {
+  GLOSSARY_STORAGE_KEY,
+  getGlossaryStorageKey,
+} from "./translation/glossary";
+import {
+  loadStoryContextState,
+  saveStoryContextState,
+  type StoryContextState,
+} from "./storyContextStore";
 
 export {
   appendPageToProjectSession,
@@ -174,11 +187,32 @@ export const exportPortableProjectBundle = async (
     }
   }
 
+  const effectiveProjectId = session.projectId ?? getActiveProjectId();
   let pronounMatrix: unknown[] | undefined = undefined;
+  let glossary: unknown[] | undefined = undefined;
+  let storyContext: StoryContextState | undefined = undefined;
   if (typeof window !== "undefined") {
     try {
-      const saved = localStorage.getItem("superk:pronoun-matrix");
-      if (saved) pronounMatrix = JSON.parse(saved);
+      const savedPronouns =
+        localStorage.getItem(getPronounMatrixStorageKey(effectiveProjectId)) ??
+        localStorage.getItem(PRONOUN_MATRIX_STORAGE_KEY);
+      if (savedPronouns) pronounMatrix = JSON.parse(savedPronouns);
+    } catch {}
+    try {
+      const savedGlossary =
+        localStorage.getItem(getGlossaryStorageKey(effectiveProjectId)) ??
+        localStorage.getItem(GLOSSARY_STORAGE_KEY);
+      if (savedGlossary) glossary = JSON.parse(savedGlossary);
+    } catch {}
+    try {
+      const loadedStory = loadStoryContextState(effectiveProjectId);
+      if (
+        loadedStory.enabled ||
+        loadedStory.storySummary.length > 0 ||
+        Object.keys(loadedStory.pages).length > 0
+      ) {
+        storyContext = loadedStory;
+      }
     } catch {}
   }
 
@@ -226,7 +260,7 @@ export const exportPortableProjectBundle = async (
 
   const bundle: PortableProjectBundle = {
     format: "superk-project-v1",
-    projectId: session.projectId ?? getActiveProjectId(),
+    projectId: effectiveProjectId,
     schemaVersion: CURRENT_BUNDLE_SCHEMA_VERSION,
     ...(metadataOnly ? { backupKind: "metadata-only" as const } : {}),
     exportedAt: Date.now(),
@@ -236,6 +270,8 @@ export const exportPortableProjectBundle = async (
     pageTargetCache,
     translatedImageCache,
     pronounMatrix,
+    ...(Array.isArray(glossary) && glossary.length > 0 ? { glossary } : {}),
+    ...(storyContext ? { storyContext } : {}),
     ...(cleaningResults.length > 0 ? { cleaningResults } : {}),
   };
 
@@ -250,12 +286,29 @@ export const importPortableProjectBundle = async (
   rawJson: string,
 ): Promise<LoadedProjectSession | null> => {
   const bundle = migratePortableBundle(JSON.parse(rawJson));
-  setActiveProjectId(bundle.projectId || createNewProjectId());
+  const resolvedProjectId = setActiveProjectId(bundle.projectId || createNewProjectId());
 
-  if (Array.isArray(bundle.pronounMatrix) && typeof window !== "undefined") {
-    try {
-      localStorage.setItem("superk:pronoun-matrix", JSON.stringify(bundle.pronounMatrix));
-    } catch {}
+  if (typeof window !== "undefined") {
+    if (Array.isArray(bundle.pronounMatrix)) {
+      try {
+        const serialized = JSON.stringify(bundle.pronounMatrix);
+        localStorage.setItem(getPronounMatrixStorageKey(resolvedProjectId), serialized);
+        localStorage.setItem(PRONOUN_MATRIX_STORAGE_KEY, serialized);
+      } catch {}
+    }
+    if (Array.isArray(bundle.glossary)) {
+      try {
+        localStorage.setItem(
+          getGlossaryStorageKey(resolvedProjectId),
+          JSON.stringify(bundle.glossary),
+        );
+      } catch {}
+    }
+    if (bundle.storyContext && typeof bundle.storyContext === "object") {
+      try {
+        saveStoryContextState(bundle.storyContext as StoryContextState, resolvedProjectId);
+      } catch {}
+    }
   }
 
   await saveProjectSession({

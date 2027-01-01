@@ -80,7 +80,9 @@ small { display:block; color:var(--muted); margin-top:6px; font-size:12px; }
 <p>คลิกขวาที่ภาพ → <strong>แปลภาพมังงะด้วย SuperK</strong></p>
 <small>ระบบคัดกรองเฉพาะภาพมังงะขนาด &ge; 500&times;500px อัตโนมัติ (ข้ามไอคอนและแบนเนอร์)</small>
 <button id="btnAutoTranslatePage" type="button" style="background:#38bdf8;color:#0f172a;border:0;font-weight:650;">⚡ แปลทั้งหน้าเว็บอัตโนมัติ (&ge;500px)</button>
+<button id="btnClearCache" type="button">🗑️ ล้างแคชภาพที่แปลแล้ว</button>
 <button id="btnOpen" type="button">เปิดระบบ SuperK</button>
+<small id="privacyNotice" style="margin-top:12px;line-height:1.45;">ความเป็นส่วนตัว: โหมดเซิร์ฟเวอร์ส่งภาพไปยัง SuperK ของคุณ โหมดตรงส่งภาพไปยัง Google Gemini API ผ่านคีย์ของคุณเอง คีย์ลับและแคชภาพ (สูงสุด 20 หน้า, หมดอายุ 7 วัน) เก็บเฉพาะใน <code>chrome.storage.local</code> ส่วนการตั้งค่าทั่วไปซิงก์ผ่าน <code>chrome.storage.sync</code></small>
 </div>
 <script src="policy.js"></script><script src="server.js"></script><script src="popup.js"></script>
 </body>

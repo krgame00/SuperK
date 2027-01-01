@@ -41,6 +41,8 @@ export interface PortableProjectBundle {
   pageTargetCache: [string, PageTargetIdentity][];
   translatedImageCache: [string, string][];
   pronounMatrix?: unknown[];
+  glossary?: unknown[];
+  storyContext?: unknown;
   cleaningResults?: [string, PortableCleaningResultEntry][];
 }
 
@@ -142,6 +144,11 @@ export function migratePortableBundle(raw: unknown): PortableProjectBundle {
       ? parsed.translatedImageCache
       : [],
     pronounMatrix: Array.isArray(parsed.pronounMatrix) ? parsed.pronounMatrix : undefined,
+    glossary: Array.isArray(parsed.glossary) ? parsed.glossary : undefined,
+    storyContext:
+      parsed.storyContext && typeof parsed.storyContext === "object" && !Array.isArray(parsed.storyContext)
+        ? parsed.storyContext
+        : undefined,
     cleaningResults: Array.isArray(parsed.cleaningResults) ? parsed.cleaningResults : undefined,
   };
 }

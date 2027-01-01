@@ -173,6 +173,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  const btnClearCache = document.getElementById('btnClearCache');
+  if (btnClearCache) {
+    btnClearCache.addEventListener('click', async () => {
+      try {
+        if (!chrome.storage?.local?.get || !chrome.storage?.local?.remove) {
+          report('ไม่สามารถเข้าถึงพื้นที่แคชของส่วนเสริมได้', true);
+          return;
+        }
+        const stored = await chrome.storage.local.get(null);
+        const cacheKeys = Object.keys(stored || {}).filter(key => key.startsWith('superk_trans_'));
+        if (cacheKeys.length === 0) {
+          report('ไม่มีแคชภาพที่แปลแล้วค้างอยู่');
+          return;
+        }
+        await chrome.storage.local.remove(cacheKeys);
+        report(`ล้างแคชภาพที่แปลแล้ว ${cacheKeys.length} หน้าเรียบร้อย`);
+      } catch (error) {
+        report(error.message || 'ล้างแคชไม่สำเร็จ', true);
+      }
+    });
+  }
+
   document.getElementById('btnOpen').addEventListener('click', async () => {
     try {
       await chrome.tabs.create({ url: SuperKServer.normalizeUrl(fields.serverUrl.value) });

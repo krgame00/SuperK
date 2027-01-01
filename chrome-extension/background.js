@@ -443,17 +443,33 @@ async function saveSyncCursor(normalizedUrl, cursor) {
 let isSyncInProgress = false;
 let syncAuthBackoffUntil = 0;
 
-async function pruneTranslationCache(storageKey) {
+const EXTENSION_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function pruneTranslationCache(storageKey, now = Date.now()) {
   if (!chrome.storage?.local?.get || !chrome.storage?.local?.remove) return;
   const stored = await chrome.storage.local.get(null);
-  const pageEntries = Object.entries(stored || {})
-    .filter(([key]) => key.startsWith("superk_trans_"))
-    .sort(([leftKey, left], [rightKey, right]) =>
-      (Number(left?.timestamp) || 0) - (Number(right?.timestamp) || 0) || leftKey.localeCompare(rightKey));
-  const overflow = pageEntries.length - 20;
-  const evicted = pageEntries.filter(([key]) => key !== storageKey)
-    .slice(0, Math.max(0, overflow))
-    .map(([key]) => key);
+  const allEntries = Object.entries(stored || {})
+    .filter(([key]) => key.startsWith("superk_trans_"));
+  const expired = new Set();
+  const active = [];
+  for (const [key, value] of allEntries) {
+    const ts = Number(value?.timestamp) || 0;
+    if (key !== storageKey && ts > 0 && now - ts > EXTENSION_CACHE_TTL_MS) {
+      expired.add(key);
+    } else {
+      active.push([key, value]);
+    }
+  }
+  active.sort(([leftKey, left], [rightKey, right]) =>
+    (Number(left?.timestamp) || 0) - (Number(right?.timestamp) || 0) || leftKey.localeCompare(rightKey));
+  const overflow = active.length - 20;
+  const evicted = [
+    ...expired,
+    ...active
+      .filter(([key]) => key !== storageKey)
+      .slice(0, Math.max(0, overflow))
+      .map(([key]) => key),
+  ];
   if (evicted.length) await chrome.storage.local.remove(evicted);
 }
 

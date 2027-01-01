@@ -44,6 +44,16 @@ export const deduplicateBubbleSFX = (
 };
 
 export const DESKTOP_NOTIFICATIONS_STORAGE_KEY = "superk:desktop-notifications";
+export const DESKTOP_NOTIFICATIONS_CONSENT_KEY = "superk:desktop-notifications-consent";
+export const PRIVACY_CONSENT_POLICY_VERSION = "2027-01-01";
+
+export interface NotificationConsentRecord {
+  policyVersion: string;
+  purpose: "desktop-batch-completion-notification";
+  granted: boolean;
+  updatedAt: number;
+  withdrawnAt?: number;
+}
 
 export function isDesktopNotificationsOptedIn(): boolean {
   if (typeof window === "undefined") return false;
@@ -54,10 +64,43 @@ export function isDesktopNotificationsOptedIn(): boolean {
   }
 }
 
-export function setDesktopNotificationsOptIn(enabled: boolean): void {
+export function getDesktopNotificationsConsentRecord(): NotificationConsentRecord | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage?.getItem(DESKTOP_NOTIFICATIONS_CONSENT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<NotificationConsentRecord>;
+    if (
+      typeof parsed?.policyVersion !== "string" ||
+      typeof parsed?.granted !== "boolean" ||
+      typeof parsed?.updatedAt !== "number"
+    ) {
+      return null;
+    }
+    return {
+      policyVersion: parsed.policyVersion,
+      purpose: "desktop-batch-completion-notification",
+      granted: parsed.granted,
+      updatedAt: parsed.updatedAt,
+      ...(typeof parsed.withdrawnAt === "number" ? { withdrawnAt: parsed.withdrawnAt } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function setDesktopNotificationsOptIn(enabled: boolean, now = Date.now()): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage?.setItem(DESKTOP_NOTIFICATIONS_STORAGE_KEY, enabled ? "1" : "0");
+    const record: NotificationConsentRecord = {
+      policyVersion: PRIVACY_CONSENT_POLICY_VERSION,
+      purpose: "desktop-batch-completion-notification",
+      granted: enabled,
+      updatedAt: now,
+      ...(!enabled ? { withdrawnAt: now } : {}),
+    };
+    window.localStorage?.setItem(DESKTOP_NOTIFICATIONS_CONSENT_KEY, JSON.stringify(record));
   } catch {
     // Ignore storage errors
   }
@@ -65,6 +108,8 @@ export function setDesktopNotificationsOptIn(enabled: boolean): void {
 
 export function sendDesktopNotification(title: string, body: string): void {
   if (typeof window === "undefined") return;
+  // Strictly enforce explicit opt-in and immediate withdrawal across both Web and Desktop IPC (PRIV-F01).
+  if (!isDesktopNotificationsOptedIn()) return;
 
   const desktopApi = window.superkDesktop;
 

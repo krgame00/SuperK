@@ -427,7 +427,7 @@ export function SettingsSystemAndExportSection({
           ความเป็นส่วนตัวและการส่งข้อมูล (Privacy Notice)
         </span>
         <p className="text-[10px] leading-relaxed text-muted">
-          การคลีนภาพและการเก็บโปรเจกต์ทำงานแบบ Local-First บนเครื่องของคุณ เมื่อกดแปลหรือตรวจคำแปล ภาพและข้อความที่เกี่ยวข้องจะถูกส่งไปยังผู้ให้บริการ AI ที่คุณใช้งาน (Google Gemini API, ผู้ให้บริการ OpenAI-Compatible ที่คุณตั้งค่า เช่น OpenRouter, Groq, Mistral, NVIDIA NIM หรือ custom proxy และ Remote Cleaner เช่น Modal/Colab) ผ่านคีย์ของคุณเอง (BYOK). คีย์บนโหมดเว็บและ log ระบบ (`superk_system_logs`, TTL 7 วัน) เก็บใน localStorage ของเบราว์เซอร์ (เดสก์ท็อป Tauri ใช้ OS Credential Store สำหรับ Gemini key), และส่วนเสริม Chrome แคชภาพ/คำแปลล่าสุดไม่เกิน 20 หน้าไว้ใน `chrome.storage.local`.
+          การคลีนภาพและการเก็บโปรเจกต์ทำงานแบบ Local-First บนเครื่องของคุณ (IndexedDB และไฟล์สำรองอัตโนมัติสูงสุด 3 รุ่นใน `saved_projects/` พร้อม log ระบบใน `logs/server.log` ไม่เกิน 20 MB และ `superk_system_logs` TTL 7 วัน — ไม่มี cookie หรือตัวติดตามวิเคราะห์). เมื่อกดแปลหรือตรวจคำแปล ภาพและข้อความจะถูกส่งไปยังผู้ให้บริการ AI ที่คุณเลือก (Google Gemini API, OpenAI-Compatible หรือ Remote Cleaner เช่น Modal/Colab) ผ่านคีย์ของคุณเอง (BYOK). เดสก์ท็อป Tauri เก็บ Gemini API key ใน OS Credential Store ส่วนโหมดเว็บและคีย์เสริม (Remote Cleaner / Local Engine) เก็บใน localStorage. ส่วนเสริม Chrome แคชภาพ/คำแปลไม่เกิน 20 หน้า (TTL 7 วัน, ล้างได้จากป๊อปอัปส่วนเสริม) ใน `chrome.storage.local` และซิงก์เฉพาะค่าตั้งค่าที่ไม่ใช่ความลับผ่าน `chrome.storage.sync`. ดูรายละเอียดและนโยบายการลบข้อมูลใน `docs/PRIVACY.md`.
         </p>
       </div>
 

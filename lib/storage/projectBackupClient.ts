@@ -152,3 +152,20 @@ export async function fetchLatestDiskBackupSummary(): Promise<DiskBackupSummary 
     return null;
   }
 }
+
+/**
+ * Deletes managed rolling `auto-backup-*.superk` snapshots on local disk when the user
+ * explicitly clears all workspace data (PRIV-F02). Never touches manual `.superk` exports.
+ */
+export async function deleteRollingDiskBackups(): Promise<boolean> {
+  if (typeof fetch !== "function") return false;
+  try {
+    const response = await fetch("/api/system/project-backup", {
+      method: "DELETE",
+      cache: "no-store",
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

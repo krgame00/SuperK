@@ -1470,6 +1470,7 @@ test("does not mark as saved when a new revision arrives while saving", async ()
 test("sendDesktopNotification forwards to superkDesktop.notify when running in Electron desktop app", () => {
   const notifyMock = vi.fn();
   (window as any).superkDesktop = { notify: notifyMock };
+  window.localStorage.setItem("superk:desktop-notifications", "1");
 
   sendDesktopNotification("SuperK — Manga Translator", "✅ แปลเสร็จเรียบร้อยแล้ว");
 
@@ -1478,6 +1479,7 @@ test("sendDesktopNotification forwards to superkDesktop.notify when running in E
     body: "✅ แปลเสร็จเรียบร้อยแล้ว",
   });
 
+  window.localStorage.removeItem("superk:desktop-notifications");
   delete (window as any).superkDesktop;
 });
 
@@ -1486,6 +1488,7 @@ test("sendDesktopNotification uses Web Notification when permission is granted",
   const mockNotification = vi.fn();
   (mockNotification as any).permission = "granted";
   globalThis.Notification = mockNotification as any;
+  window.localStorage.setItem("superk:desktop-notifications", "1");
 
   sendDesktopNotification("SuperK — Manga Translator", "✅ แปลเสร็จเรียบร้อยแล้ว");
 
@@ -1493,6 +1496,7 @@ test("sendDesktopNotification uses Web Notification when permission is granted",
     body: "✅ แปลเสร็จเรียบร้อยแล้ว",
   });
 
+  window.localStorage.removeItem("superk:desktop-notifications");
   globalThis.Notification = originalNotification;
 });
 
