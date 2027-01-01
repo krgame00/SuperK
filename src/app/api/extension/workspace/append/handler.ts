@@ -8,10 +8,12 @@ import { getServerEphemeralStore } from "@/lib/server/ephemeralStore";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { getAllowedCloudHosts, isCloudDeployMode } from "@/lib/server/localRequest";
 import { requirePairingAuth } from "@/lib/server/pairing";
+import { attachRequestId, resolveRequestId } from "@/lib/server/requestId";
 import type { PageTargetIdentity } from "@/lib/translation/pageEligibility";
 
 export const MAX_HANDOFF_BODY_BYTES = 32 * 1024 * 1024;
 export const MAX_HANDOFF_ENTRIES = 50;
+export const HANDOFF_ACK_GRACE_MS = 60_000;
 
 export interface WorkspaceHandoffPayload {
   pageUrl: string;
@@ -173,37 +175,86 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const requestId = resolveRequestId(request);
   const origin = request.headers.get("origin");
   const corsHeaders = buildExtensionCorsHeaders(origin);
   if (!isExtensionOriginAllowed(origin)) {
-    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+    return attachRequestId(NextResponse.json({ error: "Forbidden origin" }, { status: 403 }), requestId);
   }
 
   const unauthorized = requirePairingAuth(request, corsHeaders);
-  if (unauthorized) return unauthorized;
+  if (unauthorized) return attachRequestId(unauthorized, requestId);
 
   sweepExpiredHandoffs();
 
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
+  const manualAck =
+    url.searchParams.get("ack") === "manual" ||
+    request.headers.get("x-superk-handoff-ack")?.trim().toLowerCase() === "manual";
 
   if (!id) {
-    return NextResponse.json({ error: "Handoff ID required" }, { status: 400, headers: corsHeaders });
+    return attachRequestId(
+      NextResponse.json({ error: "Handoff ID required" }, { status: 400, headers: corsHeaders }),
+      requestId,
+    );
   }
 
   const store = getServerEphemeralStore();
   const key = `${HANDOFF_KEY_PREFIX}${id}`;
   const handoff = store.get<StoredHandoff>(key);
   if (!handoff) {
-    return NextResponse.json(
-      { error: "Handoff not found or expired" },
-      { status: 404, headers: { ...corsHeaders, "cache-control": "no-store" } },
+    return attachRequestId(
+      NextResponse.json(
+        { error: "Handoff not found or expired" },
+        { status: 404, headers: { ...corsHeaders, "cache-control": "no-store" } },
+      ),
+      requestId,
     );
   }
-  // One-shot invitation: consume on successful retrieval.
-  store.delete(key);
+  if (manualAck) {
+    // Two-phase ack (INT-F02): retain briefly (60s grace) so a lost response can
+    // be retried safely before explicit DELETE confirmation after IDB persistence.
+    store.set(key, handoff, Math.min(handoffTtlMs, HANDOFF_ACK_GRACE_MS));
+  } else {
+    // Default one-shot invitation (FND-05): consume on successful retrieval.
+    store.delete(key);
+  }
 
-  return NextResponse.json(handoff, {
-    headers: { ...corsHeaders, "cache-control": "no-store" },
-  });
+  return attachRequestId(
+    NextResponse.json(handoff, {
+      headers: { ...corsHeaders, "cache-control": "no-store" },
+    }),
+    requestId,
+  );
+}
+
+export async function DELETE(request: NextRequest) {
+  const requestId = resolveRequestId(request);
+  const origin = request.headers.get("origin");
+  const corsHeaders = buildExtensionCorsHeaders(origin);
+  if (!isExtensionOriginAllowed(origin)) {
+    return attachRequestId(NextResponse.json({ error: "Forbidden origin" }, { status: 403 }), requestId);
+  }
+
+  const unauthorized = requirePairingAuth(request, corsHeaders);
+  if (unauthorized) return attachRequestId(unauthorized, requestId);
+
+  const url = new URL(request.url);
+  const id = url.searchParams.get("id")?.trim();
+  if (!id) {
+    return attachRequestId(
+      NextResponse.json({ error: "Handoff ID required" }, { status: 400, headers: corsHeaders }),
+      requestId,
+    );
+  }
+
+  const deleted = getServerEphemeralStore().delete(`${HANDOFF_KEY_PREFIX}${id}`);
+  return attachRequestId(
+    NextResponse.json(
+      { success: true, consumed: deleted },
+      { headers: { ...corsHeaders, "cache-control": "no-store" } },
+    ),
+    requestId,
+  );
 }

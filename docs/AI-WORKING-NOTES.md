@@ -1,5 +1,22 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Integration Audit Remediation (`INT-F01`–`INT-F06`) — 2027-01-01
+
+### Status: VERIFIED WORKING (`458 passed` pytest + `39/39` reverify, `mypy` 14 files 0 errors, `ruff` PASS, Vitest `13/13` (`86/86`) PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`; prior CI Run `53111793765` on `d3d83b7` passed 6/6 jobs)
+
+1) **Durable Cross-Restart `Idempotency-Key` & Region Retry Dedup (`INT-F01`):**
+   - Upgraded SQLite metadata schema to **`SCHEMA_VERSION = 3`** (`v1 -> v3` rebuild and additive `v2 -> v3` migration) adding `idempotency_key TEXT` with a partial unique index (`WHERE idempotency_key IS NOT NULL AND status != 'failed'`) in `ocr-service/app/{job_store_io,job_store_sqlite,job_store_restore}.py`, rehydrating non-failed keys on startup.
+   - Extended `Idempotency-Key` support to `POST /v1/jobs/{job_id}/regions/{region_id}/retry` (`ocr-service/app/{jobs,api}.py`) and `lib/cleaning/client.ts:retryCleaningRegion()`, extracted `_lookup_idempotent_job()` / `_register_job_locked()` in `jobs.py` to stay under the `< 600` lines guard, and updated `user_version == 3` assertions in `test_database_remediation.py`, `test_api_contracts.py`, and `test_restore_drill.py`.
+
+2) **Two-Phase Extension Handoff Ack & Publish-Back Idempotency (`INT-F02`, `INT-F06`):**
+   - Added `?ack=manual` (`60s` grace TTL) + `DELETE /api/extension/workspace/append?id=...` in `src/app/api/extension/workspace/append/{handler,route}.ts`, `tests/server/routeExports.test.ts`, and `hooks/useWorkspaceSessionRecovery.ts` (preserving one-shot default for legacy callers), preventing handoff loss on lost acknowledgement.
+   - Added `Idempotency-Key` deduplication in `src/app/api/extension/publish-back/handler.ts` (`ext:pub:idem:` receipt cache) and `hooks/useExtensionWorkspaceBridge.ts`, plus `logWarn("network", ...)` diagnostics on failed `/api/extension/settings` syncs (`INT-F06`).
+
+3) **Pairing Rotation, Cross-Service `x-request-id` & Modal Lockfile Parity (`INT-F03`, `INT-F04`, `INT-F05`):**
+   - Moved ephemeral pairing token storage to `ServerEphemeralStore` (`24h` TTL) in `lib/server/pairing.ts`, added `rotatePairingToken()` + `POST /api/extension/pair` (`409` when `SUPERK_PAIRING_TOKEN` env-pinned), and surfaced `ephemeralTokenWarning` in Cloud Mode.
+   - Added shared `lib/server/requestId.ts` (`resolveRequestId`, `attachRequestId`) wired across `/api/clean/[...path]`, `/api/translate`, `/api/translation-review`, `/api/story-summary`, `/api/mask-review`, `/api/extension/*`, and client `web-*` IDs in `lib/cleaning/client.ts`.
+   - Synced `ocr-service/modal_app.py` pins (`fastapi==0.170.8`, `numpy==2.6.0`) to `ocr-service/requirements-prod.lock` with automated drift test in `ocr-service/tests/test_integration_remediation.py` (alongside `tests/server/integrationAuditRemediation.test.ts`).
+
 ## Fix Windows 8.3 Short Path Ownership Normalization (`scripts/service-ownership.ps1`) — 2027-01-01
 
 ### Status: VERIFIED WORKING (`18/18` Windows scripts Vitest PASS under simulated 8.3 short `TEMP=SUPERK~2`, `eslint=0`, `tsc=0`, `444 files < 600`)

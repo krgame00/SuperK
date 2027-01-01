@@ -17,6 +17,7 @@ import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
+import { attachRequestId, resolveRequestId } from "@/lib/server/requestId";
 import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
 import { ALLOWED_RASTER_IMAGE_MIME_TYPES } from "@/lib/server/translationPromptAndValidation";
 import { writeServerLog } from "@/lib/logger/serverLogger";
@@ -193,6 +194,11 @@ function extractGeminiText(data: GeminiData): string | undefined {
 }
 
 export async function POST(req: Request): Promise<Response> {
+  const requestId = resolveRequestId(req);
+  return attachRequestId(await handleMaskReviewPost(req), requestId);
+}
+
+async function handleMaskReviewPost(req: Request): Promise<Response> {
   const denial = requireLocalRequest(req);
   if (denial) return denial;
   const rateLimited = checkAiRouteRateLimit(req, "mask-review");

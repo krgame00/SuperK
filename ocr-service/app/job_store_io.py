@@ -110,6 +110,7 @@ class JobState:
     output: PipelineOutput | None = None
     asset_dir: Path | None = None
     error: str | None = None
+    idempotency_key: str | None = None
     submitted_at: float = field(default_factory=perf_counter)
     started_at: float | None = None
     lock: threading.RLock = field(default_factory=threading.RLock)

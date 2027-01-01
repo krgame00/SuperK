@@ -106,12 +106,13 @@ export function useWorkspaceSessionRecovery({
     (async () => {
       try {
         const pairingToken = await fetchExtensionPairingToken();
+        const authHeaders = pairingToken
+          ? { Authorization: `Bearer ${pairingToken}` }
+          : undefined;
         const res = await fetch(
-          `/api/extension/workspace/append?id=${encodeURIComponent(handoffId)}`,
+          `/api/extension/workspace/append?id=${encodeURIComponent(handoffId)}&ack=manual`,
           {
-            headers: pairingToken
-              ? { Authorization: `Bearer ${pairingToken}` }
-              : undefined,
+            headers: authHeaders,
           },
         );
         if (!res.ok) return;
@@ -133,6 +134,11 @@ export function useWorkspaceSessionRecovery({
           targetIdentity: verifiedHandoff.targetIdentity,
           sourceFingerprint: verifiedHandoff.sourceRevision,
         });
+        // Explicit ack (INT-F02): consume server handoff only after durable IDB append succeeds.
+        void fetch(
+          `/api/extension/workspace/append?id=${encodeURIComponent(handoffId)}`,
+          { method: "DELETE", headers: authHeaders },
+        ).catch(() => {});
 
         const restoreFn = sessionBridgeRef.current?.restoreSavedSession;
         const restored = restoreFn ? await restoreFn() : null;

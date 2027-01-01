@@ -543,6 +543,7 @@ def create_app(
         action: Annotated[ManualRegionAction, Form()] = (
             ManualRegionAction.AUTOMATIC
         ),
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     ) -> dict[str, str]:
         _job_or_404(store, job_id)
         if cleaner not in RETRY_CLEANERS:
@@ -567,6 +568,7 @@ def create_app(
                 mask_bytes,
                 cleaner,
                 action,
+                idempotency_key=idempotency_key,
             )
         except KeyError:
             raise HTTPException(status_code=404, detail="Job not found.") from None

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from app.job_store_io import JobState
 
 _DELETE_CHUNK_SIZE = 500
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _JOBS_TABLE_COLUMNS_SQL = """(
     id TEXT PRIMARY KEY,
@@ -40,7 +40,8 @@ _JOBS_TABLE_COLUMNS_SQL = """(
     asset_dir TEXT,
     result_json TEXT,
     created_at REAL NOT NULL, -- Unix UTC seconds
-    updated_at REAL NOT NULL  -- Unix UTC seconds
+    updated_at REAL NOT NULL, -- Unix UTC seconds
+    idempotency_key TEXT
 )"""
 
 _FRESH_SCHEMA_SQL = f"""
@@ -51,6 +52,8 @@ CREATE INDEX IF NOT EXISTS idx_jobs_created_at
     ON jobs(created_at, id);
 CREATE INDEX IF NOT EXISTS idx_jobs_parent_id
     ON jobs(parent_id) WHERE parent_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency_key
+    ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL AND status != 'failed';
 """
 
 _ENSURE_INDEXES_SQL = """
@@ -60,14 +63,16 @@ CREATE INDEX IF NOT EXISTS idx_jobs_created_at
     ON jobs(created_at, id);
 CREATE INDEX IF NOT EXISTS idx_jobs_parent_id
     ON jobs(parent_id) WHERE parent_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency_key
+    ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL AND status != 'failed';
 """
 
-_MIGRATE_V1_TO_V2_SQL = f"""
-CREATE TABLE jobs_v2 {_JOBS_TABLE_COLUMNS_SQL};
-INSERT INTO jobs_v2 (
+_MIGRATE_V1_TO_V3_SQL = f"""
+CREATE TABLE jobs_v3 {_JOBS_TABLE_COLUMNS_SQL};
+INSERT INTO jobs_v3 (
     id, filename, parent_id, project_id, cleaning_mode,
     status, stage, completed_regions, total_regions, elapsed_ms,
-    error, asset_dir, result_json, created_at, updated_at
+    error, asset_dir, result_json, created_at, updated_at, idempotency_key
 )
 SELECT
     id,
@@ -94,16 +99,19 @@ SELECT
     asset_dir,
     result_json,
     created_at,
-    updated_at
+    updated_at,
+    NULL
 FROM jobs;
 DROP TABLE jobs;
-ALTER TABLE jobs_v2 RENAME TO jobs;
+ALTER TABLE jobs_v3 RENAME TO jobs;
 CREATE INDEX IF NOT EXISTS idx_jobs_active_status
     ON jobs(status) WHERE status IN ('queued', 'running');
 CREATE INDEX IF NOT EXISTS idx_jobs_created_at
     ON jobs(created_at, id);
 CREATE INDEX IF NOT EXISTS idx_jobs_parent_id
     ON jobs(parent_id) WHERE parent_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_idempotency_key
+    ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL AND status != 'failed';
 """
 
 
@@ -163,14 +171,14 @@ class JobSqliteStore:
                 conn.executescript(_FRESH_SCHEMA_SQL)
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
                 conn.commit()
-            elif current_version < SCHEMA_VERSION:
+            elif current_version < 2:
                 # 12-step SQLite table rebuild: disable foreign keys outside tx,
                 # rebuild atomically, then re-enable foreign keys.
                 conn.commit()
                 conn.execute("PRAGMA foreign_keys=OFF;")
                 try:
                     conn.execute("BEGIN IMMEDIATE;")
-                    for stmt in _MIGRATE_V1_TO_V2_SQL.strip().split(";"):
+                    for stmt in _MIGRATE_V1_TO_V3_SQL.strip().split(";"):
                         s = stmt.strip()
                         if s:
                             conn.execute(s)
@@ -182,6 +190,26 @@ class JobSqliteStore:
                     raise
                 finally:
                     conn.execute("PRAGMA foreign_keys=ON;")
+            elif current_version < SCHEMA_VERSION:
+                # Additive v2 -> v3 migration: persist durable Idempotency-Key (INT-F01).
+                existing_cols = {
+                    str(r[1]) for r in conn.execute("PRAGMA table_info(jobs);").fetchall()
+                }
+                conn.commit()
+                try:
+                    conn.execute("BEGIN IMMEDIATE;")
+                    if "idempotency_key" not in existing_cols:
+                        conn.execute("ALTER TABLE jobs ADD COLUMN idempotency_key TEXT;")
+                    for stmt in _ENSURE_INDEXES_SQL.strip().split(";"):
+                        s = stmt.strip()
+                        if s:
+                            conn.execute(s)
+                    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
+                    conn.commit()
+                except Exception:
+                    with contextlib.suppress(sqlite3.Error):
+                        conn.rollback()
+                    raise
             else:
                 conn.executescript(_ENSURE_INDEXES_SQL)
                 conn.commit()
@@ -231,6 +259,7 @@ class JobSqliteStore:
                 result_json,
                 now,
                 now,
+                job.idempotency_key,
             )
         with self._lock:
             conn = self._get_conn()
@@ -239,8 +268,8 @@ class JobSqliteStore:
                 INSERT INTO jobs (
                     id, filename, parent_id, project_id, cleaning_mode,
                     status, stage, completed_regions, total_regions, elapsed_ms,
-                    error, asset_dir, result_json, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    error, asset_dir, result_json, created_at, updated_at, idempotency_key
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     filename = excluded.filename,
                     parent_id = excluded.parent_id,
@@ -254,7 +283,8 @@ class JobSqliteStore:
                     error = excluded.error,
                     asset_dir = excluded.asset_dir,
                     result_json = excluded.result_json,
-                    updated_at = excluded.updated_at
+                    updated_at = excluded.updated_at,
+                    idempotency_key = excluded.idempotency_key
                 """,
                 row,
             )

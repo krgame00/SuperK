@@ -12,7 +12,7 @@ test.each([
   ["local-models", localModels, ["POST"]],
   ["settings", settings, ["GET", "OPTIONS", "POST"]],
   ["publish-back", publishBack, ["GET", "OPTIONS", "POST"]],
-  ["append", append, ["GET", "OPTIONS", "POST"]],
+  ["append", append, ["DELETE", "GET", "OPTIONS", "POST"]],
 ])("%s exports only Next route handlers", (_name, module, allowed) => {
   expect(Object.keys(module).sort()).toEqual(allowed);
 });

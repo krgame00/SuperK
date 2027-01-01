@@ -4,7 +4,12 @@ import {
   isAuthorizedCloudRequest,
   isCloudDeployMode,
 } from "@/lib/server/localRequest";
-import { getOrCreatePairingToken } from "@/lib/server/pairing";
+import {
+  getOrCreatePairingToken,
+  isPairingTokenEnvPinned,
+  rotatePairingToken,
+} from "@/lib/server/pairing";
+import { attachRequestId, resolveRequestId } from "@/lib/server/requestId";
 
 const NO_STORE_HEADERS = { "cache-control": "no-store" } as const;
 
@@ -73,33 +78,100 @@ function isAuthorizedPairingOrigin(request: NextRequest, cloudMode: boolean): bo
 }
 
 export async function GET(request: NextRequest) {
+  const requestId = resolveRequestId(request);
   const cloudMode = isCloudDeployMode();
   if (!isAuthorizedPairingOrigin(request, cloudMode)) {
-    return NextResponse.json(
-      { error: "Forbidden origin" },
-      { status: 403, headers: NO_STORE_HEADERS },
+    return attachRequestId(
+      NextResponse.json(
+        { error: "Forbidden origin" },
+        { status: 403, headers: NO_STORE_HEADERS },
+      ),
+      requestId,
     );
   }
 
   if (cloudMode && !isAuthorizedCloudRequest(request)) {
-    return NextResponse.json(
-      { error: "Unauthorized: valid personal access password required." },
-      {
-        status: 401,
-        headers: {
-          ...NO_STORE_HEADERS,
-          "www-authenticate": 'Basic realm="SuperK"',
+    return attachRequestId(
+      NextResponse.json(
+        { error: "Unauthorized: valid personal access password required." },
+        {
+          status: 401,
+          headers: {
+            ...NO_STORE_HEADERS,
+            "www-authenticate": 'Basic realm="SuperK"',
+          },
         },
-      },
+      ),
+      requestId,
     );
   }
 
   const token = getOrCreatePairingToken();
-  return NextResponse.json(
-    {
-      success: true,
-      pairingToken: token,
-    },
-    { headers: NO_STORE_HEADERS },
+  const ephemeralWarning = cloudMode && !isPairingTokenEnvPinned();
+  return attachRequestId(
+    NextResponse.json(
+      {
+        success: true,
+        pairingToken: token,
+        ...(ephemeralWarning ? { ephemeralTokenWarning: true } : {}),
+      },
+      { headers: NO_STORE_HEADERS },
+    ),
+    requestId,
+  );
+}
+
+export async function POST(request: NextRequest) {
+  const requestId = resolveRequestId(request);
+  const cloudMode = isCloudDeployMode();
+  if (!isAuthorizedPairingOrigin(request, cloudMode)) {
+    return attachRequestId(
+      NextResponse.json(
+        { error: "Forbidden origin" },
+        { status: 403, headers: NO_STORE_HEADERS },
+      ),
+      requestId,
+    );
+  }
+
+  if (cloudMode && !isAuthorizedCloudRequest(request)) {
+    return attachRequestId(
+      NextResponse.json(
+        { error: "Unauthorized: valid personal access password required." },
+        {
+          status: 401,
+          headers: {
+            ...NO_STORE_HEADERS,
+            "www-authenticate": 'Basic realm="SuperK"',
+          },
+        },
+      ),
+      requestId,
+    );
+  }
+
+  const rotated = rotatePairingToken();
+  if (!rotated) {
+    return attachRequestId(
+      NextResponse.json(
+        {
+          error: "Pairing token is pinned by SUPERK_PAIRING_TOKEN environment variable.",
+          code: "PAIRING_TOKEN_ENV_PINNED",
+        },
+        { status: 409, headers: NO_STORE_HEADERS },
+      ),
+      requestId,
+    );
+  }
+  return attachRequestId(
+    NextResponse.json(
+      {
+        success: true,
+        pairingToken: rotated,
+        rotated: true,
+      },
+      { headers: NO_STORE_HEADERS },
+    ),
+    requestId,
   );
 }

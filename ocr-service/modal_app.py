@@ -23,17 +23,17 @@ cache_volume = modal.Volume.from_name("superk-ocr-cache", create_if_missing=True
 
 # NOTE: Baseline Modal image runs CTD + AotCleaner (`ctd.onnx` + `aot_folded.onnx`)
 # on T4 GPU without PaddleOCR, `text_vs_artwork.onnx`, or PyTorch Big LaMa.
-# Versions are pinned to match `ocr-service/requirements.lock` (PR-F01).
+# Versions are pinned to match `ocr-service/requirements-prod.lock` (PR-F01 / INT-F05).
 image = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("libgl1", "libglib2.0-0")
     .pip_install(
-        "fastapi==0.169.0",
+        "fastapi==0.170.8",
         "uvicorn[standard]==0.58.0",
         "python-multipart==0.0.37",
         "pydantic==2.14.4",
         "pydantic-settings==2.16.4",
-        "numpy==2.5.5",
+        "numpy==2.6.0",
         "opencv-python-headless==4.14.0.94",
         "pillow==13.0.0",
         "onnxruntime-gpu==1.24.4",

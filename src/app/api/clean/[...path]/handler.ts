@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import { isCloudDeployMode, requireLocalRequest } from "@/lib/server/localRequest";
 import { validateRemoteCleanerUrl } from "@/lib/server/cleanerUrlGuard";
 import {
@@ -10,25 +9,17 @@ import {
   withExtensionCors,
 } from "@/lib/server/extensionOrigin";
 import { getPinnedDispatcher, type PinnedRequestInit } from "@/lib/server/pinnedFetch";
+import { REQUEST_ID_HEADER, resolveRequestId } from "@/lib/server/requestId";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 
 export const MAX_PROXY_BODY_BYTES = 80 * 1024 * 1024;
 export const PROXY_UPSTREAM_TIMEOUT_MS = 120_000;
 export const CLEANER_URL_HEADER = "x-superk-cleaner-url";
-export { CLEANER_SECRET_HEADER };
+export { CLEANER_SECRET_HEADER, REQUEST_ID_HEADER };
 export const CLEANER_FALLBACK_HEADER = "x-superk-cleaner-fallback";
 export const CLEANER_FALLBACK_USED_HEADER = "x-superk-cleaner-fallback-used";
-export const REQUEST_ID_HEADER = "x-request-id";
 
 const FALLBACK_TRIGGER_STATUSES = new Set([502, 503, 504, 530]);
-
-function resolveRequestId(request: Request): string {
-  const incoming = request.headers.get(REQUEST_ID_HEADER)?.trim() ?? "";
-  if (incoming && /^[A-Za-z0-9._-]{1,64}$/.test(incoming)) {
-    return incoming;
-  }
-  return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-}
 
 function createUpstreamSignal(
   clientSignal: AbortSignal | undefined,

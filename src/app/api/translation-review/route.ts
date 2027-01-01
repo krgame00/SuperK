@@ -3,6 +3,7 @@ import {
   createExtensionPreflightResponse,
   withExtensionCors,
 } from "@/lib/server/extensionOrigin";
+import { attachRequestId, resolveRequestId } from "@/lib/server/requestId";
 import { GeminiRequestError, requestOpenAICompatible, throwIfRequestAborted, withGeminiDeadline } from "@/lib/server/geminiRequest";
 import { GeminiRoutingError } from "@/lib/server/geminiCatalog";
 import { executeGeminiTranslation, geminiRoutingHttpStatus } from "@/lib/server/geminiTranslationRouter";
@@ -127,13 +128,14 @@ export async function OPTIONS(req: Request): Promise<Response> {
 }
 
 export async function POST(req: Request): Promise<Response> {
+  const requestId = resolveRequestId(req);
   const origin = req.headers.get("origin");
   const denial = requireLocalRequest(req);
-  if (denial) return withExtensionCors(denial, origin);
+  if (denial) return attachRequestId(withExtensionCors(denial, origin), requestId);
   const rateLimited = checkAiRouteRateLimit(req, "translation-review");
-  if (rateLimited) return withExtensionCors(rateLimited, origin);
+  if (rateLimited) return attachRequestId(withExtensionCors(rateLimited, origin), requestId);
   const response = await handleTranslationReviewPost(req);
-  return withExtensionCors(response, origin);
+  return attachRequestId(withExtensionCors(response, origin), requestId);
 }
 
 async function handleTranslationReviewPost(req: Request): Promise<Response> {

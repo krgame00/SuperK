@@ -8,6 +8,7 @@ import type { WorkspaceTextStyle } from "@/components/workspace/SettingsModal";
 import type { GlossaryEntry } from "@/lib/translation/glossary";
 import { fetchExtensionPairingToken } from "@/hooks/useWorkspaceDocumentManager";
 import { extractResponseErrorMessage } from "@/lib/http/extractErrorMessage";
+import { logWarn } from "@/lib/logger/clientLogger";
 import {
   getPageOutputBlockers,
   type PageReviewInfo,
@@ -97,8 +98,25 @@ export function useExtensionWorkspaceBridge({
       }),
       signal: controller.signal,
     })
-      .then((res) => (typeof res?.text === "function" ? res.text() : undefined))
-      .catch(() => undefined);
+      .then(async (res) => {
+        if (!res) return;
+        if (!res.ok) {
+          const detail = await extractResponseErrorMessage(res, `HTTP ${res.status}`);
+          logWarn("network", "ซิงก์การตั้งค่าไปยัง Chrome Extension ไม่สำเร็จ", {
+            status: res.status,
+            detail,
+          });
+          return;
+        }
+        if (typeof res.text === "function") await res.text();
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof Error && err.name === "AbortError") return;
+        logWarn("network", "ไม่สามารถเชื่อมต่อเพื่อซิงก์การตั้งค่า Chrome Extension", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
     return () => controller.abort();
   }, [
     pairingToken,
@@ -190,10 +208,12 @@ export function useExtensionWorkspaceBridge({
       ) {
         throw new Error("หลักฐานเปลี่ยนระหว่างส่งกลับ กรุณาตรวจหน้าอีกครั้ง");
       }
+      const publishIdemKey = `pub-${publicationSignature.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 64)}`;
       const res = await fetch("/api/extension/publish-back", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": publishIdemKey,
           ...(pairingToken ? { Authorization: `Bearer ${pairingToken}` } : {}),
         },
         body: JSON.stringify({

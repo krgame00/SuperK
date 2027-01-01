@@ -8,6 +8,7 @@ import { getServerEphemeralStore } from "@/lib/server/ephemeralStore";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requirePairingAuth } from "@/lib/server/pairing";
 import { cleanAssetMatchesBackgroundProof } from "@/lib/extension/backgroundProof";
+import { attachRequestId, resolveRequestId } from "@/lib/server/requestId";
 
 export const MAX_PUBLISH_BACK_BODY_BYTES = 32 * 1024 * 1024;
 
@@ -25,9 +26,17 @@ interface StoredPublication extends PublishBackPayload {
   updatedAt: number;
 }
 
+interface PublishBackReceipt {
+  success: true;
+  epoch: string;
+  seq: number;
+  publishedAt: number;
+}
+
 const MAX_PUBLISHED_ENTRIES = 50;
 const PUBLISHED_TTL_MS = 30 * 60 * 1000;
 const PUBLISHED_KEY_PREFIX = "ext:pub:item:";
+const PUBLISHED_IDEM_PREFIX = "ext:pub:idem:";
 const PUBLISHED_SEQ_KEY = "ext:pub:meta:seq";
 const PUBLISHED_EPOCH_KEY = "ext:pub:meta:epoch";
 
@@ -76,6 +85,7 @@ function evictStalePublications(incomingKey: string, now = Date.now()) {
 export function _resetPublishedForTest() {
   const store = getServerEphemeralStore();
   store.clear(PUBLISHED_KEY_PREFIX);
+  store.clear(PUBLISHED_IDEM_PREFIX);
   store.delete(PUBLISHED_SEQ_KEY);
 }
 
@@ -102,32 +112,68 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const requestId = resolveRequestId(request);
   const origin = request.headers.get("origin");
   const corsHeaders = buildExtensionCorsHeaders(origin);
   if (!isExtensionOriginAllowed(origin)) {
-    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+    return attachRequestId(NextResponse.json({ error: "Forbidden origin" }, { status: 403 }), requestId);
   }
 
   const unauthorized = requirePairingAuth(request, corsHeaders);
-  if (unauthorized) return unauthorized;
+  if (unauthorized) return attachRequestId(unauthorized, requestId);
+
+  const rawIdemKey = request.headers.get("idempotency-key")?.trim().slice(0, 128) ?? "";
+  if (rawIdemKey) {
+    const cached = getServerEphemeralStore().get<PublishBackReceipt>(
+      `${PUBLISHED_IDEM_PREFIX}${rawIdemKey}`,
+    );
+    if (cached) {
+      return attachRequestId(
+        NextResponse.json({ ...cached, deduplicated: true }, { headers: corsHeaders }),
+        requestId,
+      );
+    }
+  }
 
   const parsedBody = await readJsonBodyWithLimit(request, MAX_PUBLISH_BACK_BODY_BYTES);
   if (!parsedBody.ok) {
-    return NextResponse.json(
-      { error: parsedBody.status === 413 ? "Publication payload is too large" : "Failed to parse body" },
-      { status: parsedBody.status, headers: { ...corsHeaders, "cache-control": "no-store" } },
+    return attachRequestId(
+      NextResponse.json(
+        { error: parsedBody.status === 413 ? "Publication payload is too large" : "Failed to parse body" },
+        { status: parsedBody.status, headers: { ...corsHeaders, "cache-control": "no-store" } },
+      ),
+      requestId,
     );
   }
   const body = parsedBody.data as PublishBackPayload;
 
   try {
     if (!body || typeof body !== "object" || typeof body.pageUrl !== "string" || !body.pageUrl.trim()) {
-      return NextResponse.json({ error: "Invalid payload: pageUrl required" }, { status: 400, headers: corsHeaders });
+      return attachRequestId(
+        NextResponse.json({ error: "Invalid payload: pageUrl required" }, { status: 400, headers: corsHeaders }),
+        requestId,
+      );
     }
 
     const eligibility = inspectExtensionOutput(body, true);
-    if (eligibility.status !== "eligible") return NextResponse.json({error:"Publication requires current source, target, contextual and background review",eligibility},{status:409,headers:corsHeaders});
-    if (!await cleanAssetMatchesBackgroundProof(body, body.cleanUrl)) return NextResponse.json({error:"Publication clean image does not match its current background inspection"},{status:409,headers:corsHeaders});
+    if (eligibility.status !== "eligible") {
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Publication requires current source, target, contextual and background review", eligibility },
+          { status: 409, headers: corsHeaders },
+        ),
+        requestId,
+      );
+    }
+    if (!await cleanAssetMatchesBackgroundProof(body, body.cleanUrl)) {
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Publication clean image does not match its current background inspection" },
+          { status: 409, headers: corsHeaders },
+        ),
+        requestId,
+      );
+    }
     const seq = nextSequenceId();
     const epoch = getOrCreateServerEpoch();
     const updatedAt = Date.now();
@@ -143,29 +189,38 @@ export async function POST(request: NextRequest) {
     store.delete(storeKey);
     store.set(storeKey, publication, PUBLISHED_TTL_MS, updatedAt);
 
-    return NextResponse.json(
-      {
-        success: true,
-        epoch,
-        seq,
-        publishedAt: updatedAt,
-      },
-      { headers: corsHeaders }
+    const receipt: PublishBackReceipt = {
+      success: true,
+      epoch,
+      seq,
+      publishedAt: updatedAt,
+    };
+    if (rawIdemKey) {
+      store.set(`${PUBLISHED_IDEM_PREFIX}${rawIdemKey}`, receipt, PUBLISHED_TTL_MS, updatedAt);
+    }
+
+    return attachRequestId(
+      NextResponse.json(receipt, { headers: corsHeaders }),
+      requestId,
     );
   } catch {
-    return NextResponse.json({ error: "Failed to publish translation" }, { status: 500, headers: corsHeaders });
+    return attachRequestId(
+      NextResponse.json({ error: "Failed to publish translation" }, { status: 500, headers: corsHeaders }),
+      requestId,
+    );
   }
 }
 
 export async function GET(request: NextRequest) {
+  const requestId = resolveRequestId(request);
   const origin = request.headers.get("origin");
   const corsHeaders = buildExtensionCorsHeaders(origin);
   if (!isExtensionOriginAllowed(origin)) {
-    return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+    return attachRequestId(NextResponse.json({ error: "Forbidden origin" }, { status: 403 }), requestId);
   }
 
   const unauthorized = requirePairingAuth(request, corsHeaders);
-  if (unauthorized) return unauthorized;
+  if (unauthorized) return attachRequestId(unauthorized, requestId);
 
   const url = new URL(request.url);
   const pageUrl = url.searchParams.get("pageUrl");
@@ -178,10 +233,18 @@ export async function GET(request: NextRequest) {
   if (pageUrl) {
     const record = store.get<StoredPublication>(`${PUBLISHED_KEY_PREFIX}${pageUrl}`);
     if (!record) {
-      return NextResponse.json({ error: "Published update not found" }, { status: 404, headers: corsHeaders });
+      return attachRequestId(
+        NextResponse.json({ error: "Published update not found" }, { status: 404, headers: corsHeaders }),
+        requestId,
+      );
     }
-    if (inspectExtensionOutput(record,true).status !== "eligible" || !await cleanAssetMatchesBackgroundProof(record, record.cleanUrl)) return NextResponse.json({error:"Publication review is stale"},{status:409,headers:corsHeaders});
-    return NextResponse.json({ ...record, epoch }, { headers: corsHeaders });
+    if (inspectExtensionOutput(record, true).status !== "eligible" || !await cleanAssetMatchesBackgroundProof(record, record.cleanUrl)) {
+      return attachRequestId(
+        NextResponse.json({ error: "Publication review is stale" }, { status: 409, headers: corsHeaders }),
+        requestId,
+      );
+    }
+    return attachRequestId(NextResponse.json({ ...record, epoch }, { headers: corsHeaders }), requestId);
   }
 
   const epochChanged = Boolean(sinceEpochParam && sinceEpochParam !== epoch);
@@ -190,7 +253,7 @@ export async function GET(request: NextRequest) {
   const updates = store
     .entries<StoredPublication>(PUBLISHED_KEY_PREFIX)
     .map(([, record]) => record)
-    .filter(record => inspectExtensionOutput(record,true).status === "eligible")
+    .filter(record => inspectExtensionOutput(record, true).status === "eligible")
     .filter((record) => {
       if (sinceSeq > 0) return record.seq > sinceSeq;
       if (since > 0) return record.updatedAt > since;
@@ -198,12 +261,15 @@ export async function GET(request: NextRequest) {
     })
     .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
 
-  return NextResponse.json(
-    {
-      epoch,
-      epochChanged,
-      updates,
-    },
-    { headers: corsHeaders }
+  return attachRequestId(
+    NextResponse.json(
+      {
+        epoch,
+        epochChanged,
+        updates,
+      },
+      { headers: corsHeaders },
+    ),
+    requestId,
   );
 }

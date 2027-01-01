@@ -308,7 +308,7 @@ def test_storage_deterministic_tie_breaker_and_sqlite_user_version(tmp_path) -> 
 
     with sqlite3.connect(str(tmp_path / "jobs.db")) as conn:
         user_version = conn.execute("PRAGMA user_version;").fetchone()[0]
-    assert user_version == 2
+    assert user_version == 3
 
 
 def test_resolve_manifest_path_falls_back_when_models_volume_is_empty(tmp_path) -> None:

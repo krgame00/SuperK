@@ -9,6 +9,7 @@ import { buildOrderedGeminiKeyPool } from "@/lib/server/geminiCatalogTypes";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
+import { attachRequestId, resolveRequestId } from "@/lib/server/requestId";
 import { validateLocalBaseUrl } from "@/lib/server/localBaseUrlGuard";
 import {
   localErrorBodyFrom,
@@ -225,6 +226,11 @@ export function parseStorySummaryResponse(raw: string): ParsedStorySummaryRespon
 }
 
 export async function POST(req: Request) {
+  const requestId = resolveRequestId(req);
+  return attachRequestId(await handleStorySummaryPost(req), requestId);
+}
+
+async function handleStorySummaryPost(req: Request) {
   const trackedSecrets: string[] = [];
   try {
     const denial = requireLocalRequest(req);

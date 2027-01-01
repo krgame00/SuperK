@@ -148,9 +148,27 @@ class JobStore:
             return self._restore_locks.setdefault(job_id, threading.Lock())
 
     def _forget_idempotency_for_job(self, job_id: str) -> None:
-        stale_keys = [k for k, v in self._idempotency_keys.items() if v == job_id]
-        for k in stale_keys:
+        for k in [k for k, v in self._idempotency_keys.items() if v == job_id]:
             self._idempotency_keys.pop(k, None)
+
+    def _lookup_idempotent_job(self, key: str | None) -> str | None:
+        if key is None:
+            return None
+        existing_id = self._idempotency_keys.get(key)
+        existing_job = self._jobs.get(existing_id) if existing_id is not None else None
+        if existing_job is not None and existing_job.status is not JobStatus.FAILED:
+            return existing_job.id
+        return None
+
+    def _register_job_locked(self, job: JobState) -> None:
+        if self._idle_timer is not None:
+            self._idle_timer.cancel()
+            self._idle_timer = None
+        self._jobs[job.id] = job
+        if job.idempotency_key is not None:
+            self._idempotency_keys[job.idempotency_key] = job.id
+            while len(self._idempotency_keys) > _MAX_IDEMPOTENCY_ENTRIES:
+                self._idempotency_keys.pop(next(iter(self._idempotency_keys)), None)
 
     def submit(
         self,
@@ -167,32 +185,23 @@ class JobStore:
             else None
         )
         with self._jobs_lock:
-            if norm_key is not None:
-                existing_id = self._idempotency_keys.get(norm_key)
-                if existing_id is not None and existing_id in self._jobs:
-                    return existing_id
+            existing_id = self._lookup_idempotent_job(norm_key)
+            if existing_id is not None:
+                return existing_id
             if len(self._active_job_ids()) >= self.max_queued_jobs:
                 raise QueueFullError(f"Cleaning queue is full ({self.max_queued_jobs} active jobs).")
-            job_id = uuid.uuid4().hex
             job = JobState(
-                id=job_id,
+                id=uuid.uuid4().hex,
                 filename=filename,
                 source_bytes=source_bytes,
                 project_id=project_id,
                 cleaning_mode=CleaningMode(cleaning_mode),
+                idempotency_key=norm_key,
             )
-            if self._idle_timer is not None:
-                self._idle_timer.cancel()
-                self._idle_timer = None
-            self._jobs[job_id] = job
-            if norm_key is not None:
-                self._idempotency_keys[norm_key] = job_id
-                while len(self._idempotency_keys) > _MAX_IDEMPOTENCY_ENTRIES:
-                    oldest_key = next(iter(self._idempotency_keys))
-                    self._idempotency_keys.pop(oldest_key, None)
+            self._register_job_locked(job)
         self._persist_job(job)
         self.executor.submit(self._run, job)
-        return job_id
+        return job.id
 
     def submit_retry(
         self,
@@ -201,6 +210,7 @@ class JobStore:
         mask_bytes: bytes,
         cleaner: str,
         action: ManualRegionAction,
+        idempotency_key: str | None = None,
     ) -> str:
         parent = self.get(parent_id)
         if parent is None:
@@ -209,31 +219,28 @@ class JobStore:
             if parent.status is not JobStatus.SUCCEEDED or parent.asset_dir is None:
                 raise RuntimeError("parent job is not complete")
             filename = parent.filename
-        job_id = uuid.uuid4().hex
-        job = JobState(
-            id=job_id,
-            filename=filename,
-            source_bytes=b"",
-            parent_id=parent_id,
-            project_id=parent.project_id,
-            cleaning_mode=parent.cleaning_mode,
+        scoped_key = (
+            f"retry:{parent_id[:12]}:{region_id[:24]}:{idempotency_key.strip()}"[:128]
+            if isinstance(idempotency_key, str) and idempotency_key.strip()
+            else None
         )
         with self._jobs_lock:
-            if self._idle_timer is not None:
-                self._idle_timer.cancel()
-                self._idle_timer = None
-            self._jobs[job_id] = job
+            existing_id = self._lookup_idempotent_job(scoped_key)
+            if existing_id is not None:
+                return existing_id
+            job = JobState(
+                id=uuid.uuid4().hex,
+                filename=filename,
+                source_bytes=b"",
+                parent_id=parent_id,
+                project_id=parent.project_id,
+                cleaning_mode=parent.cleaning_mode,
+                idempotency_key=scoped_key,
+            )
+            self._register_job_locked(job)
         self._persist_job(job)
-        self.executor.submit(
-            self._run_retry,
-            job,
-            parent,
-            region_id,
-            mask_bytes,
-            cleaner,
-            action,
-        )
-        return job_id
+        self.executor.submit(self._run_retry, job, parent, region_id, mask_bytes, cleaner, action)
+        return job.id
 
     def get(self, job_id: str) -> JobState | None:
         if not isinstance(job_id, str) or re.fullmatch(r"[0-9a-f]{32}", job_id) is None:
@@ -525,14 +532,7 @@ class JobStore:
         parent_asset_dir: Path | None = None,
         parent_output: PipelineOutput | None = None,
     ) -> None:
-        complete_job(
-            self,
-            job,
-            output,
-            image_shape,
-            parent_asset_dir=parent_asset_dir,
-            parent_output=parent_output,
-        )
+        complete_job(self, job, output, image_shape, parent_asset_dir=parent_asset_dir, parent_output=parent_output)
         with job.lock:
             succeeded = job.status is JobStatus.SUCCEEDED
         if succeeded:
@@ -550,9 +550,8 @@ class JobStore:
             job.status = JobStatus.FAILED
             if exc:
                 raw_msg = str(exc).strip()
-                import re
-                cleaned = re.sub(r'[A-Za-z]:\\[^\s"\'<>|]+', '[path]', raw_msg)
-                cleaned = re.sub(r'/[^\s"\'<>|]+/[^\s"\'<>|]*', '[path]', cleaned)
+                cleaned = re.sub(r'[A-Za-z]:\\[^\s"\'<>|]+', "[path]", raw_msg)
+                cleaned = re.sub(r"/[^\s\"'<>|]+/[^\s\"'<>|]*", "[path]", cleaned)
                 job.error = f"Image cleaning failed: {cleaned}" if cleaned else "Image cleaning failed."
             else:
                 job.error = "Image cleaning failed. Check the input and local models."
@@ -560,12 +559,7 @@ class JobStore:
             job.started_at = None
 
     @staticmethod
-    def _update_progress(
-        job: JobState,
-        stage: JobStage,
-        completed: int,
-        total: int,
-    ) -> None:
+    def _update_progress(job: JobState, stage: JobStage, completed: int, total: int) -> None:
         with job.lock:
             job.stage = stage
             job.completed_regions = completed
@@ -582,11 +576,6 @@ class JobStore:
         result_json: str | None = None,
     ) -> Path:
         return write_job_assets(
-            self,
-            job_id,
-            output,
-            project_id=project_id,
-            parent_asset_dir=parent_asset_dir,
-            parent_output=parent_output,
-            result_json=result_json,
+            self, job_id, output, project_id=project_id,
+            parent_asset_dir=parent_asset_dir, parent_output=parent_output, result_json=result_json,
         )

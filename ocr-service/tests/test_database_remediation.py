@@ -119,9 +119,9 @@ def test_db_f01_f06_fresh_and_upgraded_v1_to_v2_schemas_match_and_enforce_checks
 
         # Upgraded DB must enforce CHECK constraints identically to fresh DB
         for col_sql in (
-            "('00000000000000000000000000000001','x.png',NULL,NULL,'safe','bogus','queued',0,0,0,NULL,NULL,NULL,1,1)",
-            "('00000000000000000000000000000002','x.png',NULL,NULL,'safe','queued','badstage',0,0,0,NULL,NULL,NULL,1,1)",
-            "('00000000000000000000000000000003','x.png',NULL,NULL,'badmode','queued','queued',0,0,0,NULL,NULL,NULL,1,1)",
+            "('00000000000000000000000000000001','x.png',NULL,NULL,'safe','bogus','queued',0,0,0,NULL,NULL,NULL,1,1,NULL)",
+            "('00000000000000000000000000000002','x.png',NULL,NULL,'safe','queued','badstage',0,0,0,NULL,NULL,NULL,1,1,NULL)",
+            "('00000000000000000000000000000003','x.png',NULL,NULL,'badmode','queued','queued',0,0,0,NULL,NULL,NULL,1,1,NULL)",
         ):
             with pytest.raises(sqlite3.IntegrityError):
                 uc.execute(f"INSERT INTO jobs VALUES {col_sql}")
@@ -182,7 +182,7 @@ def test_db_f02_f07_partial_active_status_index_survives_analyze_and_no_drop_on_
     try:
         conn = db._get_conn()
         conn.executemany(
-            "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
                 (
                     f"{i:032x}",
@@ -200,6 +200,7 @@ def test_db_f02_f07_partial_active_status_index_survives_analyze_and_no_drop_on_
                     None,
                     1000.0 + i,
                     1000.0 + i,
+                    None,
                 )
                 for i in range(600)
             ],

@@ -1,17 +1,53 @@
 import crypto from "node:crypto";
-
 import { NextResponse } from "next/server";
+import { getServerEphemeralStore } from "@/lib/server/ephemeralStore";
 
-let cachedToken: string | null = null;
+const PAIRING_TOKEN_STORE_KEY = "ext:pairing:token";
+const PAIRING_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+interface StoredPairingToken {
+  token: string;
+  createdAt: number;
+}
+
+export function isPairingTokenEnvPinned(): boolean {
+  return Boolean(process.env.SUPERK_PAIRING_TOKEN?.trim());
+}
 
 export function getOrCreatePairingToken(): string {
-  if (process.env.SUPERK_PAIRING_TOKEN) {
-    return process.env.SUPERK_PAIRING_TOKEN.trim();
+  const envToken = process.env.SUPERK_PAIRING_TOKEN?.trim();
+  if (envToken) {
+    return envToken;
   }
-  if (!cachedToken) {
-    cachedToken = crypto.randomUUID();
+  const store = getServerEphemeralStore();
+  const existing = store.get<StoredPairingToken>(PAIRING_TOKEN_STORE_KEY);
+  if (existing?.token) {
+    return existing.token;
   }
-  return cachedToken;
+  const fresh: StoredPairingToken = {
+    token: crypto.randomUUID(),
+    createdAt: Date.now(),
+  };
+  store.set(PAIRING_TOKEN_STORE_KEY, fresh, PAIRING_TOKEN_TTL_MS);
+  return fresh.token;
+}
+
+/**
+ * Rotates the ephemeral pairing token in `ServerEphemeralStore` so compromised
+ * tokens can be revoked immediately without restarting the server (INT-F03).
+ * Returns null when `SUPERK_PAIRING_TOKEN` is pinned via environment variable.
+ */
+export function rotatePairingToken(): string | null {
+  if (isPairingTokenEnvPinned()) {
+    return null;
+  }
+  const store = getServerEphemeralStore();
+  const next: StoredPairingToken = {
+    token: crypto.randomUUID(),
+    createdAt: Date.now(),
+  };
+  store.set(PAIRING_TOKEN_STORE_KEY, next, PAIRING_TOKEN_TTL_MS);
+  return next.token;
 }
 
 export function verifyPairingToken(token: string | null | undefined): boolean {
@@ -51,5 +87,14 @@ export function requirePairingAuth(
 }
 
 export function _resetPairingTokenForTest(token?: string | null) {
-  cachedToken = token === undefined ? null : token;
+  const store = getServerEphemeralStore();
+  if (!token) {
+    store.delete(PAIRING_TOKEN_STORE_KEY);
+  } else {
+    store.set(
+      PAIRING_TOKEN_STORE_KEY,
+      { token, createdAt: Date.now() } satisfies StoredPairingToken,
+      PAIRING_TOKEN_TTL_MS,
+    );
+  }
 }

@@ -13,6 +13,7 @@ import {
 import { geminiCatalogManager } from "@/lib/server/geminiCatalog";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { extractPairingToken, verifyPairingToken } from "@/lib/server/pairing";
+import { attachRequestId, resolveRequestId } from "@/lib/server/requestId";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
 
 export {
@@ -40,6 +41,11 @@ export async function OPTIONS(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const requestId = resolveRequestId(request);
+  return attachRequestId(await handleExtensionSettingsGet(request), requestId);
+}
+
+async function handleExtensionSettingsGet(request: NextRequest) {
   const origin = request.headers.get("origin");
   if (!isExtensionOriginAllowed(origin)) {
     return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
@@ -93,6 +99,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const requestId = resolveRequestId(request);
+  return attachRequestId(await handleExtensionSettingsPost(request), requestId);
+}
+
+async function handleExtensionSettingsPost(request: NextRequest) {
   const origin = request.headers.get("origin");
   const corsHeaders = buildExtensionCorsHeaders(origin);
   if (!isExtensionOriginAllowed(origin)) {

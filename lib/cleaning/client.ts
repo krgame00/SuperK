@@ -174,10 +174,19 @@ export async function retryCleaningRegion(
   form.append("mask", typedMask, "mask.png");
   form.append("cleaner", cleaner);
   form.append("action", action);
+  const idempotencyKey = await computeCleaningIdempotencyKey(
+    typedMask,
+    `${cleaner}-${action}`,
+    `${jobId.slice(0, 12)}-${regionId.slice(0, 20)}`,
+  );
   return decodeJob(
     await requestJson(
       `${PROXY_BASE}/v1/jobs/${encodeURIComponent(jobId)}/regions/${encodeURIComponent(regionId)}/retry`,
-      { method: "POST", body: form },
+      {
+        method: "POST",
+        body: form,
+        ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
+      },
     ),
   );
 }
@@ -337,13 +346,27 @@ export async function restoreCleaningJob(params: {
   );
 }
 
+function generateClientRequestId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `web-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  }
+  return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 async function requestJson(
   input: string,
   init: RequestInit = {},
 ): Promise<unknown> {
   let response: Response;
+  const headers = new Headers(init.headers);
+  if (!headers.has("x-request-id")) {
+    headers.set("x-request-id", generateClientRequestId());
+  }
   try {
-    response = await fetch(input, withCleanerProxyHeaders({ ...init, cache: "no-store" }));
+    response = await fetch(
+      input,
+      withCleanerProxyHeaders({ ...init, headers, cache: "no-store" }),
+    );
   } catch (error) {
     if (init.signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
       throw new DOMException("Cleaning cancelled", "AbortError");

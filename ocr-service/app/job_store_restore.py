@@ -59,6 +59,12 @@ def hydrate_jobs_from_sqlite(store: JobStore) -> None:
                     stale_ids.append(job_id)
                     continue
 
+            raw_idem = row.get("idempotency_key")
+            idem_key = (
+                str(raw_idem).strip()[:128]
+                if isinstance(raw_idem, str) and raw_idem.strip()
+                else None
+            )
             job = JobState(
                 id=job_id,
                 filename=str(row["filename"]),
@@ -74,8 +80,11 @@ def hydrate_jobs_from_sqlite(store: JobStore) -> None:
                 result=result,
                 asset_dir=asset_dir,
                 error=row.get("error"),
+                idempotency_key=idem_key,
             )
             store._jobs[job_id] = job
+            if idem_key is not None and status is not JobStatus.FAILED:
+                store._idempotency_keys[idem_key] = job_id
         if stale_ids:
             store._sqlite.delete_many(stale_ids)
     except Exception:

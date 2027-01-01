@@ -16,6 +16,7 @@ import {
   createExtensionPreflightResponse,
   withExtensionCors,
 } from "@/lib/server/extensionOrigin";
+import { attachRequestId, resolveRequestId } from "@/lib/server/requestId";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 import { redactLogText } from "@/lib/logger/sanitize";
 import { sanitizeTranslationPayloadJson } from "@/lib/translation/sanitizer";
@@ -55,17 +56,18 @@ export async function OPTIONS(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const requestId = resolveRequestId(req);
   const origin = req.headers.get("origin");
   const denial = requireLocalRequest(req);
-  if (denial) return withExtensionCors(denial, origin);
+  if (denial) return attachRequestId(withExtensionCors(denial, origin), requestId);
   const rateLimited = checkAiRouteRateLimit(req, "translate");
-  if (rateLimited) return withExtensionCors(rateLimited, origin);
+  if (rateLimited) return attachRequestId(withExtensionCors(rateLimited, origin), requestId);
   if (req.headers.get("accept")?.includes("application/x-ndjson")) {
-    return withExtensionCors(streamTranslationResponse(req), origin);
+    return attachRequestId(withExtensionCors(streamTranslationResponse(req), origin), requestId);
   }
   // req.signal aborts when the client disconnects — Gemini calls stop too.
   const response = await handleTranslationRequest(req, undefined, req.signal);
-  return withExtensionCors(response, origin);
+  return attachRequestId(withExtensionCors(response, origin), requestId);
 }
 
 function streamTranslationResponse(req: Request): Response {
