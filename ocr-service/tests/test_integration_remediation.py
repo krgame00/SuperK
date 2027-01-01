@@ -81,6 +81,7 @@ class _CountingRetryPipeline:
         mask: np.ndarray,
         cleaner: str,
         action: ManualRegionAction,
+        root_text_mask: np.ndarray | None = None,
     ) -> PipelineOutput:
         self.retry_calls += 1
         return output
@@ -136,8 +137,9 @@ def test_int_f01_idempotency_key_persists_across_restart_and_deduplicates_region
         assert rr1.status_code == 202
         assert rr2.status_code == 202
         assert rr1.json()["job_id"] == rr2.json()["job_id"]
-        _wait_done(c1, rr1.json()["job_id"])
+        assert _wait_done(c1, rr1.json()["job_id"])["status"] == "succeeded"
         assert pipe1.run_calls == 1
+        assert pipe1.retry_calls == 1
 
     # Fresh process reading the same SQLite DB & disk cache (simulates restart / Modal cold start)
     pipe2 = _CountingRetryPipeline()

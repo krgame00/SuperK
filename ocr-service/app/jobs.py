@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
 import shutil
@@ -321,6 +322,12 @@ class JobStore:
                 if job.status in (JobStatus.QUEUED, JobStatus.RUNNING)
             }
 
+    def active_job_count(self) -> int:
+        return len(self._active_job_ids())
+
+    def is_sqlite_ready(self) -> bool:
+        return self._sqlite.ping()
+
     def sweep_completed(
         self,
         *,
@@ -496,7 +503,16 @@ class JobStore:
         # A timed-out job is discarded entirely (no assets, no result) — a
         # persisted row would resurrect it after a restart.
         self._forget_job(job.id)
-        LOGGER.error("cleaning job %s timed out", job.id)
+        LOGGER.error(
+            json.dumps(
+                {
+                    "event": "job_timeout",
+                    "job_id": job.id,
+                    "timeout_seconds": round(self.job_timeout_seconds, 2),
+                },
+                separators=(",", ":"),
+            )
+        )
 
     def _run(self, job: JobState) -> None:
         run_job_execution(self, job)

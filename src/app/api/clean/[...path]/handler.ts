@@ -10,6 +10,7 @@ import {
 } from "@/lib/server/extensionOrigin";
 import { getPinnedDispatcher, type PinnedRequestInit } from "@/lib/server/pinnedFetch";
 import { REQUEST_ID_HEADER, resolveRequestId } from "@/lib/server/requestId";
+import { computeJitteredDelayMs } from "@/lib/server/geminiRetryPolicy";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 
 export const MAX_PROXY_BODY_BYTES = 80 * 1024 * 1024;
@@ -95,7 +96,7 @@ function classifyCleanProxyRoute(method: string, path: readonly string[]): Clean
   const [, a, b, c, d, e] = path;
 
   if (m === "GET") {
-    if (path.length === 2 && a === "health") return "allowed";
+    if (path.length === 2 && (a === "health" || a === "ready")) return "allowed";
     if (path.length === 3 && a === "models" && b === "status") return "allowed";
     if (path.length === 3 && a === "system" && b === "storage") return "local_only";
     if (path.length === 3 && a === "jobs" && b) return "allowed";
@@ -332,7 +333,7 @@ async function forward(
       }
       lastTimedOut = upstreamGuard.didTimeout();
       if (!lastTimedOut && attempt < attempts - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await new Promise((resolve) => setTimeout(resolve, computeJitteredDelayMs(600)));
       }
     } finally {
       upstreamGuard.cleanup();

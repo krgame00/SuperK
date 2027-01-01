@@ -1,5 +1,24 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Reliability & Observability Audit Remediation (`REL-F01`–`REL-F06`) + CI Mock Fix — 2027-01-01
+
+### Status: VERIFIED WORKING (`460 passed, 3 deselected` pytest, `mypy` 14 files 0 errors, `ruff` PASS, Vitest `10/10` (`92/92`) PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`)
+
+1) **Worker Stall Fix & CI Mock Parity (`REL-F01`, `test_integration_remediation.py`):**
+   - Changed `_trim_process_memory()` in `ocr-service/app/job_store_io.py` from unconditional `import torch` to `sys.modules.get("torch")`, eliminating the `>3s` single-worker stall after job completion/timeout.
+   - Fixed `_CountingRetryPipeline.retry_region()` in `ocr-service/tests/test_integration_remediation.py` to accept the 6th `root_text_mask` argument passed by `job_worker.py` (resolving Linux CI Run `53113297710` Backend failure) and asserted `status == "succeeded"` and `retry_calls == 1`.
+
+2) **Readiness Probe, Saturation Signals & Docker Resilience (`REL-F02`, `REL-F06`):**
+   - Added `JobSqliteStore.ping()`, `JobStore.active_job_count()` / `is_sqlite_ready()`, and `GET /v1/ready` (`ReadinessResponse`, returning `200` or `503` + `Retry-After: 5` on SQLite failure or queue saturation) in `ocr-service/app/{job_store_sqlite,jobs,api_schemas,api_tools_routes}.py`, allowed `GET /api/clean/v1/ready` in `src/app/api/clean/[...path]/handler.ts`, and updated `ocr-service/tests/test_openapi_contract.py`.
+   - Exposed additive `active_jobs`, `max_queued_jobs`, and `neural_breaker_open` (`is_gpu_suspended()`) in `GET /v1/models/status`.
+   - Added `restart: unless-stopped` (both services) and a `frontend` healthcheck (`/robots.txt`) in `docker-compose.yml`, plus opt-in fail-open `SUPERK_WATCHDOG_WEBHOOK_URL` notification in `scripts/production-watchdog.ps1`.
+
+3) **Structured Logging, Retry Jitter, Runbook v3 & OCR Error Tail (`REL-F03`, `REL-F04`, `REL-F05`):**
+   - Wired `requestId` into `writeServerLog()` details across all 4 AI routes (`translate`, `translation-review`, `story-summary`, `mask-review`) and converted Python worker lifecycle logs (`job_timeout`, `job_failed`, `job_late_discard`) to structured JSON with `job_id`.
+   - Added bounded symmetric retry jitter (`computeJitteredDelayMs`, `±25%`) in `lib/server/geminiRetryPolicy.ts` and applied it in `geminiRequest.ts`, `geminiRouteRequest.ts`, and `clean/[...path]/handler.ts`.
+   - Updated `docs/RUNBOOK.md` to `user_version = 3` with formal internal SLI/SLO & Error Budget targets and `/v1/ready` docs; exposed redacted `ocrRecentErrors` tail from `.superk-runtime/ocr-error-*.log` in `GET /api/system/logs`.
+   - Added regression suites `ocr-service/tests/test_reliability_remediation.py` and `tests/server/reliabilityAuditRemediation.test.ts`.
+
 ## Integration Audit Remediation (`INT-F01`–`INT-F06`) — 2027-01-01
 
 ### Status: VERIFIED WORKING (`458 passed` pytest + `39/39` reverify, `mypy` 14 files 0 errors, `ruff` PASS, Vitest `13/13` (`86/86`) PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`; prior CI Run `53111793765` on `d3d83b7` passed 6/6 jobs)

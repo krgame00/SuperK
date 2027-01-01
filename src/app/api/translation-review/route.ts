@@ -134,11 +134,11 @@ export async function POST(req: Request): Promise<Response> {
   if (denial) return attachRequestId(withExtensionCors(denial, origin), requestId);
   const rateLimited = checkAiRouteRateLimit(req, "translation-review");
   if (rateLimited) return attachRequestId(withExtensionCors(rateLimited, origin), requestId);
-  const response = await handleTranslationReviewPost(req);
+  const response = await handleTranslationReviewPost(req, requestId);
   return attachRequestId(withExtensionCors(response, origin), requestId);
 }
 
-async function handleTranslationReviewPost(req: Request): Promise<Response> {
+async function handleTranslationReviewPost(req: Request, requestId: string): Promise<Response> {
   try {
     throwIfRequestAborted(req.signal);
     const parsedBody = await readJsonBodyWithLimit(req, MAX_BODY_BYTES);
@@ -201,6 +201,7 @@ async function handleTranslationReviewPost(req: Request): Promise<Response> {
           category: "translate",
           message: `Translation review succeeded using ${result.meta?.model || "openai_compatible"}`,
           details: {
+            requestId,
             route: "translation-review",
             promptVersion: QUALITY_REVIEW_PROMPT_VERSION,
             model: result.meta?.model,
@@ -232,6 +233,7 @@ async function handleTranslationReviewPost(req: Request): Promise<Response> {
         category: "translate",
         message: `Translation review succeeded using ${result.meta?.model || "gemini"}`,
         details: {
+          requestId,
           route: "translation-review",
           promptVersion: QUALITY_REVIEW_PROMPT_VERSION,
           model: result.meta?.model,

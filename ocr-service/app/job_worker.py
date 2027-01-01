@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 from time import perf_counter
 from typing import TYPE_CHECKING
@@ -70,7 +71,18 @@ def run_job_execution(store: JobStore, job: JobState) -> None:
         )
         store._complete(job, output, (int(image_rgb.shape[0]), int(image_rgb.shape[1])))
     except Exception as exc:
-        LOGGER.exception("cleaning job %s failed", job.id)
+        LOGGER.error(
+            json.dumps(
+                {
+                    "event": "job_failed",
+                    "job_id": job.id,
+                    "job_kind": "clean",
+                    "error_type": type(exc).__name__,
+                },
+                separators=(",", ":"),
+            ),
+            exc_info=True,
+        )
         store._fail(job, exc)
         store._persist_job(job)
     finally:
@@ -205,7 +217,18 @@ def run_retry_execution(
             parent_output=parent_output,
         )
     except Exception as exc:
-        LOGGER.exception("retry job %s failed", job.id)
+        LOGGER.error(
+            json.dumps(
+                {
+                    "event": "job_failed",
+                    "job_id": job.id,
+                    "job_kind": "retry",
+                    "error_type": type(exc).__name__,
+                },
+                separators=(",", ":"),
+            ),
+            exc_info=True,
+        )
         store._fail(job, exc)
         store._persist_job(job)
     finally:

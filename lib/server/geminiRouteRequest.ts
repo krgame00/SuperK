@@ -5,6 +5,7 @@ import {
   GeminiRequestError,
   TIMEOUT_MESSAGE,
   accumulateUsageMetadata,
+  computeJitteredDelayMs,
   defaultSleep,
   errorMessage,
   errorName,
@@ -312,7 +313,7 @@ export async function requestGeminiRoutes<T = unknown>(
             route,
           );
         }
-        await waitForGeminiRetry(sleep, 1_000, retryRemaining, signal, route);
+        await waitForGeminiRetry(sleep, computeJitteredDelayMs(1_000), retryRemaining, signal, route);
         continue;
       }
 

@@ -69,6 +69,20 @@ function Invoke-SuperKWatchdogCycle {
                 )
                 Write-SuperKWatchdogLog -ProjectRoot $rootPath -Message "give-up: $($service.Name) restarted $($state.restartTimestamps.Count) times within $WindowMinutes minutes"
                 $message = "SuperK watchdog stopped supervising: $($service.Name) restarted $($state.restartTimestamps.Count) times in $WindowMinutes minutes and its port is still free.`nServices were left stopped. Logs: $logDirectory"
+                if ($env:SUPERK_WATCHDOG_WEBHOOK_URL -and ($env:SUPERK_WATCHDOG_WEBHOOK_URL -match '^(https://|http://127\.0\.0\.1(:|/|$))')) {
+                    try {
+                        $webhookBody = @{
+                            event = 'watchdog_give_up'
+                            service = $service.Name
+                            restarts = $state.restartTimestamps.Count
+                            windowMinutes = $WindowMinutes
+                            timestamp = [DateTime]::UtcNow.ToString('o')
+                        } | ConvertTo-Json -Compress
+                        Invoke-RestMethod -Uri $env:SUPERK_WATCHDOG_WEBHOOK_URL -Method Post -ContentType 'application/json' -Body $webhookBody -TimeoutSec 5 | Out-Null
+                    } catch {
+                        Write-SuperKWatchdogLog -ProjectRoot $rootPath -Message "give-up webhook notification failed: $($_.Exception.Message)"
+                    }
+                }
                 $shell = New-Object -ComObject WScript.Shell
                 $shell.Popup($message, 0, 'SuperK', 16) | Out-Null
                 return ($actions + @('give-up'))

@@ -341,3 +341,13 @@ class JobSqliteStore:
             conn = self._get_conn()
             row = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()
             return int(row[0]) if row is not None else 0
+
+    def ping(self) -> bool:
+        """Lightweight readiness check confirming SQLite accepts reads (REL-F02)."""
+        try:
+            with self._lock:
+                conn = self._get_conn()
+                row = conn.execute("SELECT 1").fetchone()
+                return row is not None and int(row[0]) == 1
+        except sqlite3.Error:
+            return False

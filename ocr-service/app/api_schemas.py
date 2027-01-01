@@ -9,6 +9,15 @@ class HealthResponse(BaseModel):
     status: str
 
 
+class ReadinessResponse(BaseModel):
+    ready: bool
+    sqlite_ok: bool
+    queue_saturated: bool
+    active_jobs: int
+    max_queued_jobs: int
+    gpu_suspended: bool = False
+
+
 class ModelStatusResponse(BaseModel):
     loaded: bool
     idle_timeout_seconds: float
@@ -20,6 +29,9 @@ class ModelStatusResponse(BaseModel):
     ocr_gate_available: bool = False
     artwork_classifier_available: bool = False
     parity_warnings: list[str] = Field(default_factory=list)
+    active_jobs: int = 0
+    max_queued_jobs: int = 64
+    neural_breaker_open: bool = False
 
 
 class StorageLargestJob(BaseModel):

@@ -195,10 +195,10 @@ function extractGeminiText(data: GeminiData): string | undefined {
 
 export async function POST(req: Request): Promise<Response> {
   const requestId = resolveRequestId(req);
-  return attachRequestId(await handleMaskReviewPost(req), requestId);
+  return attachRequestId(await handleMaskReviewPost(req, requestId), requestId);
 }
 
-async function handleMaskReviewPost(req: Request): Promise<Response> {
+async function handleMaskReviewPost(req: Request, requestId: string): Promise<Response> {
   const denial = requireLocalRequest(req);
   if (denial) return denial;
   const rateLimited = checkAiRouteRateLimit(req, "mask-review");
@@ -361,6 +361,7 @@ async function handleMaskReviewPost(req: Request): Promise<Response> {
               category: "clean",
               message: `Mask review succeeded using ${compatResult.meta?.model || "openai_compatible"}`,
               details: {
+                requestId,
                 route: "mask-review",
                 promptVersion: MASK_REVIEW_PROMPT_VERSION,
                 model: compatResult.meta?.model,
@@ -436,6 +437,7 @@ async function handleMaskReviewPost(req: Request): Promise<Response> {
             category: "clean",
             message: `Mask review succeeded using ${res.meta?.model || "gemini"}`,
             details: {
+              requestId,
               route: "mask-review",
               promptVersion: MASK_REVIEW_PROMPT_VERSION,
               model: res.meta?.model,
@@ -465,6 +467,7 @@ async function handleMaskReviewPost(req: Request): Promise<Response> {
           category: "clean",
           message: `Mask review succeeded using ${res.meta?.model || "gemini"}`,
           details: {
+            requestId,
             route: "mask-review",
             promptVersion: MASK_REVIEW_PROMPT_VERSION,
             model: res.meta?.model,

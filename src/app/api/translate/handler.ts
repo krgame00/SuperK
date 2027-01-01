@@ -63,14 +63,14 @@ export async function POST(req: Request) {
   const rateLimited = checkAiRouteRateLimit(req, "translate");
   if (rateLimited) return attachRequestId(withExtensionCors(rateLimited, origin), requestId);
   if (req.headers.get("accept")?.includes("application/x-ndjson")) {
-    return attachRequestId(withExtensionCors(streamTranslationResponse(req), origin), requestId);
+    return attachRequestId(withExtensionCors(streamTranslationResponse(req, requestId), origin), requestId);
   }
   // req.signal aborts when the client disconnects — Gemini calls stop too.
-  const response = await handleTranslationRequest(req, undefined, req.signal);
+  const response = await handleTranslationRequest(req, undefined, req.signal, requestId);
   return attachRequestId(withExtensionCors(response, origin), requestId);
 }
 
-function streamTranslationResponse(req: Request): Response {
+function streamTranslationResponse(req: Request, requestId: string): Response {
   const encoder = new TextEncoder();
   let closed = false;
   const upstreamAbort = new AbortController();
@@ -99,6 +99,7 @@ function streamTranslationResponse(req: Request): Response {
             req,
             (event) => send({ type: "model-switch", ...event }),
             upstreamAbort.signal,
+            requestId,
           );
           send({
             type: "result",
@@ -136,6 +137,7 @@ async function handleTranslationRequest(
   req: Request,
   onModelSwitch?: (event: { model: string; fallbackCount: number }) => void,
   signal?: AbortSignal,
+  requestId?: string,
 ) {
   try {
     const parsedReq = await parseAndValidateTranslationRequest(req);
@@ -350,7 +352,7 @@ async function handleTranslationRequest(
           level: error.status >= 500 ? "error" : "warn",
           category: "translate",
           message: `Gemini API error [${error.status}]: ${safeMessage}`,
-          details: { code: error.code, model: error.model, retryable: error.retryable, retryAfterMs: error.retryAfterMs },
+          details: { requestId, code: error.code, model: error.model, retryable: error.retryable, retryAfterMs: error.retryAfterMs },
         });
         const headers: Record<string, string> = {};
         if ((error.status === 429 || error.status === 503) && error.retryAfterMs && error.retryAfterMs > 0) {
@@ -374,7 +376,7 @@ async function handleTranslationRequest(
           level: "warn",
           category: "translate",
           message: `Gemini routing error: ${safeMessage} (code: ${error.code})`,
-          details: { code: error.code, model: error.model, retryAfterMs: error.retryAfterMs },
+          details: { requestId, code: error.code, model: error.model, retryAfterMs: error.retryAfterMs },
         });
         const status = geminiRoutingHttpStatus(error);
         const headers: Record<string, string> = {};
@@ -402,7 +404,7 @@ async function handleTranslationRequest(
         level: "warn",
         category: "translate",
         message: `Prompt blocked by Gemini Safety: ${data.promptFeedback.blockReason}`,
-        details: data.promptFeedback,
+        details: { requestId, ...data.promptFeedback },
       });
       return NextResponse.json(
         {
@@ -422,7 +424,7 @@ async function handleTranslationRequest(
         level: "warn",
         category: "translate",
         message: `Translation candidate blocked by Safety filter (${candidate.finishReason})`,
-        details: { finishReason: candidate.finishReason },
+        details: { requestId, finishReason: candidate.finishReason },
       });
       return NextResponse.json(
         {
@@ -445,7 +447,7 @@ async function handleTranslationRequest(
         level: "error",
         category: "translate",
         message: "Gemini returned empty or unexpected format response",
-        details: safeMeta,
+        details: { requestId, ...safeMeta },
       });
       return NextResponse.json(
         { error: "AI ไม่สามารถอ่านข้อความจากภาพนี้ได้ หรือภาพถูกบล็อก" },
@@ -467,6 +469,7 @@ async function handleTranslationRequest(
       category: "translate",
       message: `Page translation succeeded using ${responseMeta?.model || "model"} [ladder: ${responseMeta?.ladderStep || "full"}]`,
       details: {
+        requestId,
         model: responseMeta?.model,
         promptVersion: TRANSLATION_PROMPT_VERSION,
         ladderStep: responseMeta?.ladderStep,
@@ -489,7 +492,10 @@ async function handleTranslationRequest(
       level: "error",
       category: "translate",
       message: safeErrorMessage,
-      details: error instanceof Error ? { stack: redactLogText(error.stack || "") } : undefined,
+      details: {
+        requestId,
+        ...(error instanceof Error ? { stack: redactLogText(error.stack || "") } : {}),
+      },
     });
     return NextResponse.json(
       { error: "Internal Server Error" },

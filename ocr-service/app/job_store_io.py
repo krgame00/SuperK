@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import logging
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 import uuid
@@ -57,10 +59,11 @@ def _trim_process_memory(aggressive: bool = True) -> None:
         else:
             gc.collect(1)
 
+        # Only clear PyTorch CUDA cache when torch is already imported in this process;
+        # importing torch unconditionally blocks the single worker thread for >3s (REL-F01).
         try:
-            import torch
-
-            if torch.cuda.is_available():
+            torch = sys.modules.get("torch")
+            if torch is not None and torch.cuda.is_available():
                 torch.cuda.empty_cache()
                 if hasattr(torch.cuda, "ipc_collect"):
                     torch.cuda.ipc_collect()
@@ -369,8 +372,14 @@ def complete_job(
             # result.json on disk would resurrect the job as SUCCEEDED
             # after a restart.
             LOGGER.warning(
-                "job %s completed after failing; discarding result",
-                job.id,
+                json.dumps(
+                    {
+                        "event": "job_late_discard",
+                        "job_id": job.id,
+                        "reason": "completed_after_failing",
+                    },
+                    separators=(",", ":"),
+                )
             )
             return
     self._update_progress(
@@ -425,8 +434,14 @@ def complete_job(
             # The watchdog fired while assets were being written — remove
             # the partial dir so nothing restorable is left behind.
             LOGGER.warning(
-                "job %s failed while completing; removing partial assets",
-                job.id,
+                json.dumps(
+                    {
+                        "event": "job_late_discard",
+                        "job_id": job.id,
+                        "reason": "failed_while_completing",
+                    },
+                    separators=(",", ":"),
+                )
             )
             shutil.rmtree(asset_dir, ignore_errors=True)
             return

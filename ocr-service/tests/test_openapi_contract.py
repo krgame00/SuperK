@@ -14,6 +14,7 @@ from app.settings import Settings
 EXPECTED_ENDPOINTS: dict[str, set[str]] = {
     "/health": {"get"},
     "/v1/health": {"get"},
+    "/v1/ready": {"get"},
     "/v1/models/status": {"get"},
     "/v1/models/unload": {"post"},
     "/v1/system/storage": {"get"},
@@ -33,6 +34,14 @@ EXPECTED_ENDPOINTS: dict[str, set[str]] = {
 
 REQUIRED_SCHEMAS: dict[str, set[str]] = {
     "HealthResponse": {"status"},
+    "ReadinessResponse": {
+        "ready",
+        "sqlite_ok",
+        "queue_saturated",
+        "active_jobs",
+        "max_queued_jobs",
+        "gpu_suspended",
+    },
     "ModelStatusResponse": {
         "loaded",
         "idle_timeout_seconds",
@@ -43,6 +52,9 @@ REQUIRED_SCHEMAS: dict[str, set[str]] = {
         "big_lama_available",
         "ocr_gate_available",
         "artwork_classifier_available",
+        "active_jobs",
+        "max_queued_jobs",
+        "neural_breaker_open",
     },
     "StorageReportResponse": {
         "cache_dir",

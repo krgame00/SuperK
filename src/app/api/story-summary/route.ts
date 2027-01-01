@@ -227,10 +227,10 @@ export function parseStorySummaryResponse(raw: string): ParsedStorySummaryRespon
 
 export async function POST(req: Request) {
   const requestId = resolveRequestId(req);
-  return attachRequestId(await handleStorySummaryPost(req), requestId);
+  return attachRequestId(await handleStorySummaryPost(req, requestId), requestId);
 }
 
-async function handleStorySummaryPost(req: Request) {
+async function handleStorySummaryPost(req: Request, requestId: string) {
   const trackedSecrets: string[] = [];
   try {
     const denial = requireLocalRequest(req);
@@ -347,6 +347,7 @@ async function handleStorySummaryPost(req: Request) {
           category: "translate",
           message: `Story summary succeeded using local model ${parsedPreference.model}`,
           details: {
+            requestId,
             route: "story-summary",
             promptVersion: STORY_SUMMARY_PROMPT_VERSION,
             model: result.meta?.model,
@@ -443,6 +444,7 @@ async function handleStorySummaryPost(req: Request) {
         category: "translate",
         message: `Story summary succeeded using ${result.meta?.model || "gemini"}`,
         details: {
+          requestId,
           route: "story-summary",
           promptVersion: STORY_SUMMARY_PROMPT_VERSION,
           model: result.meta?.model,

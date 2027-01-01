@@ -325,6 +325,22 @@ export function defaultSleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/**
+ * Applies symmetric bounded jitter (±jitterRatio, default ±25%) to retry delays
+ * to avoid synchronized retry herds across concurrent pages or clients (REL-F04).
+ */
+export function computeJitteredDelayMs(
+  baseMs: number,
+  jitterRatio = 0.25,
+  random: () => number = Math.random,
+): number {
+  const safeBase = Math.max(1, Number.isFinite(baseMs) ? baseMs : 1);
+  const clampedRatio = Math.min(0.5, Math.max(0, jitterRatio));
+  const sample = Math.min(1, Math.max(0, random()));
+  const factor = 1 - clampedRatio + sample * 2 * clampedRatio;
+  return Math.max(1, Math.round(safeBase * factor));
+}
+
 export async function waitForGeminiRetry(
   sleep: (milliseconds: number) => Promise<void>,
   delayMs: number,

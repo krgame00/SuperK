@@ -2,6 +2,7 @@ import {
   GeminiRequestError,
   TIMEOUT_MESSAGE,
   accumulateUsageMetadata,
+  computeJitteredDelayMs,
   defaultKeyCooldowns,
   defaultModelCooldowns,
   defaultSleep,
@@ -24,6 +25,7 @@ import { fetchGeminiAttempt } from "@/lib/server/geminiRouteRequest";
 
 export {
   GeminiRequestError,
+  computeJitteredDelayMs,
   defaultKeyCooldowns,
   defaultModelCooldowns,
   throwIfRequestAborted,
@@ -256,7 +258,12 @@ export async function requestGemini<T = unknown>(
           apiKeys.length === 1
         ) {
           serverRetry += 1;
-          await waitForGeminiRetry(sleep, 1_000, totalBudgetMs - (now() - startedAt), signal);
+          await waitForGeminiRetry(
+            sleep,
+            computeJitteredDelayMs(1_000),
+            totalBudgetMs - (now() - startedAt),
+            signal,
+          );
           continue;
         }
 

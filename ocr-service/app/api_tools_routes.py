@@ -10,11 +10,17 @@ from typing import Annotated
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import JSONResponse
 from PIL import Image
 
 from app.api_helpers import RETRY_CLEANERS, _validated_upload
-from app.api_schemas import BubbleProfilesResponse, TextlessPairResponse
+from app.api_schemas import (
+    BubbleProfilesResponse,
+    ReadinessResponse,
+    TextlessPairResponse,
+)
 from app.jobs import JobStore, _decode_mask, _decode_rgb
+from app.ort_utils import is_gpu_suspended
 from app.protected import RETRY_CLEANER_ALIASES
 from app.settings import Settings
 
@@ -28,6 +34,30 @@ def register_tool_routes(
     store: JobStore,
     runtime_settings: Settings,
 ) -> None:
+    @app.get("/v1/ready", response_model=ReadinessResponse)
+    def readiness() -> Response:
+        """Readiness probe separating SQLite/queue health from /health liveness (REL-F02)."""
+        sqlite_ok = store.is_sqlite_ready()
+        active_jobs = store.active_job_count()
+        queue_saturated = active_jobs >= store.max_queued_jobs
+        ready = sqlite_ok and not queue_saturated
+        payload = {
+            "ready": ready,
+            "sqlite_ok": sqlite_ok,
+            "queue_saturated": queue_saturated,
+            "active_jobs": active_jobs,
+            "max_queued_jobs": store.max_queued_jobs,
+            "gpu_suspended": is_gpu_suspended(),
+        }
+        headers = {"Cache-Control": "no-store"}
+        if not ready:
+            headers["Retry-After"] = "5"
+        return JSONResponse(
+            status_code=200 if ready else 503,
+            content=payload,
+            headers=headers,
+        )
+
     @app.post(
         "/v1/clean/crop",
         status_code=200,

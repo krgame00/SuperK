@@ -42,7 +42,7 @@ from app.api_schemas import (
 )
 from app.api_tools_routes import register_tool_routes
 from app.jobs import JobState, JobStore, PipelineFactory, QueueFullError
-from app.ort_utils import is_gpu_available, preferred_providers
+from app.ort_utils import is_gpu_available, is_gpu_suspended, preferred_providers
 from app.schemas import (
     CleaningMode,
     CleaningResult,
@@ -242,6 +242,9 @@ def create_app(
             "ocr_gate_available": ocr_gate_available,
             "artwork_classifier_available": artwork_classifier_available,
             "parity_warnings": parity_warnings,
+            "active_jobs": store.active_job_count(),
+            "max_queued_jobs": store.max_queued_jobs,
+            "neural_breaker_open": is_gpu_suspended(),
         }
 
     @app.get("/v1/system/storage", response_model=StorageReportResponse)
