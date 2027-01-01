@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 1g
     ports:
       - "127.0.0.1:3000:3000"
     environment:
@@ -34,6 +35,7 @@ services:
       context: ./ocr-service
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 4g
     ports:
       - "127.0.0.1:8765:8765"
     environment:
@@ -48,7 +50,7 @@ services:
           "CMD",
           "python",
           "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=2)",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/v1/ready', timeout=2)",
         ]
       interval: 10s
       timeout: 5s

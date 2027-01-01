@@ -1,5 +1,23 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## DevOps Audit Remediation (`OPS-F01`–`OPS-F06`) — 2027-01-01
+
+### Status: VERIFIED WORKING (Tauri `cargo test` `11/11` PASS, Python `mypy`/`ruff`/`pytest` PASS, Vitest `7/7` (`33/33`) PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`; prior CI Run `53117551534` on `f815a92` passed 6/6 jobs)
+
+1) **Version/Tag Parity, Runtime Pinning & Build Provenance (`OPS-F01`, `OPS-F06`):**
+   - Bumped version cleanly to **`0.2.1`** across `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` (+ `Cargo.lock`) to avoid colliding with the historical `v0.2.0` tag (`8925736`); added `engines.node` (`>=22 <27`) and `.nvmrc` (`22`).
+   - Updated `scripts/sync-standalone-assets.mjs` to emit `.next/standalone/build-meta.json` (`version`, `gitSha`, `buildId`, `nodeVersion`, `builtAt`).
+   - Added `vercel.json` (`maxDuration: 60` for all 5 AI/cleaner routes), completed `.env.example` with all runtime/retention/watchdog variables, and recorded `f815a92` (CI Run `53117551534` 6/6 green) in `docs/plans/release-plan-v0.2.md` Release Sign-Offs.
+
+2) **Tauri Env Parity, Rollback Artifact & `/v1/ready` Probes (`OPS-F02`, `OPS-F03`):**
+   - Removed forced `SUPERK_ENABLE_ADAPTIVE_ROI_V2="1"` and hardcoded `F:\` drive detection in `src-tauri/src/services.rs`, replacing them with opt-in `SUPERK_CACHE_ROOT` via `resolve_runtime_cache_env()` (+ Rust unit test).
+   - Added automatic `.next/standalone` -> `.next/standalone.prev` rollback snapshotting in `scripts/prebuild-check.mjs` (skipped on CI / `SUPERK_SKIP_STANDALONE_PREV=1`), wired `prebuild-check.mjs` + `build-extension-policy.mjs` into `scripts/start-production.ps1`, exempted `/v1/ready` in `ocr-service/app/api.py:verify_cleaner_secret`, and switched `start-production.ps1`, `ocr-service/Dockerfile`, and `docker-compose.yml` healthchecks to `/v1/ready`.
+
+3) **Multi-Stage Frontend Image, CI Governance & Safe Push (`OPS-F04`, `OPS-F05`):**
+   - Converted root `Dockerfile` to a 2-stage (`builder` + `runner`) standalone runtime image (`CMD ["node", "server.js"]`) excluding devDependencies, and added `mem_limit` caps (`1g` frontend / `4g` backend) in `docker-compose.yml`.
+   - Hardened `.github/workflows/ci.yml` with top-level `permissions: contents: read`, `concurrency:` (PR cancel-in-progress), pinned `mypy==2.5.0` & `pip-audit==2.10.1`, and a frontend Docker smoke check verifying `server.js`, `build-meta.json`, and absence of `vitest`/`@playwright/test`.
+   - Changed `git add -A` to `git add -u` in `scripts/push-and-verify.ps1` and added `tests/server/devopsRemediation.test.ts`.
+
 ## Reliability & Observability Audit Remediation (`REL-F01`–`REL-F06`) + CI Mock Fix — 2027-01-01
 
 ### Status: VERIFIED WORKING (`460 passed, 3 deselected` pytest, `mypy` 14 files 0 errors, `ruff` PASS, Vitest `10/10` (`92/92`) PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`)

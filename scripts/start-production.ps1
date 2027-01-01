@@ -100,14 +100,14 @@ function Start-SuperKProduction {
         if (-not $webOwner) {
             if (-not $SkipBuild) {
                 if ($needsBuild) {
-                    $standaloneDir = Join-Path $rootPath '.next\standalone'
-                    $prevStandaloneDir = Join-Path $rootPath '.next\standalone.prev'
-                    if (Test-Path -LiteralPath (Join-Path $standaloneDir 'server.js')) {
-                        if (Test-Path -LiteralPath $prevStandaloneDir) {
-                            Remove-Item -LiteralPath $prevStandaloneDir -Recurse -Force -ErrorAction SilentlyContinue
-                        }
-                        Copy-Item -LiteralPath $standaloneDir -Destination $prevStandaloneDir -Recurse -Force -ErrorAction SilentlyContinue
-                    }
+                    $prebuildPath = Join-Path $rootPath 'scripts\prebuild-check.mjs'
+                    $prebuild = Start-Process -FilePath $nodeExe -ArgumentList "`"$prebuildPath`"" -WorkingDirectory $rootPath -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'prebuild' -RunStamp $runStamp) -RedirectStandardError (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'prebuild-error' -RunStamp $runStamp)
+                    if ($prebuild.ExitCode -ne 0) { throw 'Prebuild check failed. See prebuild-error.log.' }
+
+                    $policyPath = Join-Path $rootPath 'scripts\build-extension-policy.mjs'
+                    $policyBuild = Start-Process -FilePath $nodeExe -ArgumentList "`"$policyPath`"" -WorkingDirectory $rootPath -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'policy' -RunStamp $runStamp) -RedirectStandardError (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'policy-error' -RunStamp $runStamp)
+                    if ($policyBuild.ExitCode -ne 0) { throw 'Extension policy build failed. See policy-error.log.' }
+
                     $nextCli = Join-Path $rootPath 'node_modules\next\dist\bin\next'
                     $build = Start-Process -FilePath $nodeExe -ArgumentList @("`"$nextCli`"", 'build') -WorkingDirectory $rootPath -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'build' -RunStamp $runStamp) -RedirectStandardError (Get-SuperKRunLog -LogDirectory $logDirectory -BaseName 'build-error' -RunStamp $runStamp)
                     if ($build.ExitCode -ne 0) { throw 'Production build failed. See build-error.log.' }
@@ -133,7 +133,7 @@ function Start-SuperKProduction {
                 throw 'A SuperK service exited during startup. See the service error logs.'
             }
             $webReady = Test-SuperKHealth -Url 'http://127.0.0.1:3000'
-            $ocrReady = Test-SuperKHealth -Url 'http://127.0.0.1:8765/health'
+            $ocrReady = Test-SuperKHealth -Url 'http://127.0.0.1:8765/v1/ready'
             if ($webReady -and $ocrReady) {
                 if (-not $webWasRunning) {
                     Open-SuperKBrowser -Url 'http://127.0.0.1:3000'

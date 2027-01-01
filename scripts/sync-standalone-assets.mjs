@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -44,6 +45,48 @@ if (fs.existsSync(standaloneDir)) {
       fs.writeFileSync(serverJsPath, serverContent, 'utf8');
       console.log('[Env] Injected loadEnvConfig into .next/standalone/server.js');
     }
+
+    // Write build provenance metadata (OPS-F01) so running standalone/Docker artifacts
+    // can be traced directly to their git revision, Next.js BUILD_ID, and Node runtime.
+    let version = '0.0.0';
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
+      if (typeof pkg.version === 'string' && pkg.version) version = pkg.version;
+    } catch {
+      // keep fallback version
+    }
+    let buildId = 'unknown';
+    try {
+      const rawBuildId = fs.readFileSync(path.join(projectRoot, '.next', 'BUILD_ID'), 'utf8').trim();
+      if (rawBuildId) buildId = rawBuildId;
+    } catch {
+      // keep fallback buildId
+    }
+    let gitSha = (process.env.GITHUB_SHA || process.env.VERCEL_GIT_COMMIT_SHA || '').trim();
+    if (!gitSha) {
+      try {
+        gitSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+          cwd: projectRoot,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+      } catch {
+        gitSha = 'unknown';
+      }
+    }
+    const buildMeta = {
+      version,
+      gitSha,
+      buildId,
+      nodeVersion: process.version,
+      builtAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(
+      path.join(standaloneDir, 'build-meta.json'),
+      JSON.stringify(buildMeta, null, 2) + '\n',
+      'utf8',
+    );
+    console.log(`[Provenance] Wrote .next/standalone/build-meta.json (v${version}, buildId=${buildId})`);
   }
 }
 

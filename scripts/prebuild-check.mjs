@@ -21,6 +21,25 @@ if (fs.existsSync(standaloneDir)) {
       process.exit(1);
     }
   }
+
+  // Preserve the last known good standalone artifact for fast rollback (OPS-F03).
+  const skipPrevSnapshot =
+    process.env.CI === 'true' || process.env.SUPERK_SKIP_STANDALONE_PREV === '1';
+  if (!skipPrevSnapshot && fs.existsSync(path.join(standaloneDir, 'server.js'))) {
+    const prevStandaloneDir = path.join(projectRoot, '.next', 'standalone.prev');
+    try {
+      if (fs.existsSync(prevStandaloneDir)) {
+        fs.rmSync(prevStandaloneDir, { recursive: true, force: true });
+      }
+      fs.cpSync(standaloneDir, prevStandaloneDir, { recursive: true });
+      console.log('[Prebuild] Snapshotted .next/standalone -> .next/standalone.prev for rollback');
+    } catch (err) {
+      console.warn(
+        '[Prebuild] Warning: failed to snapshot .next/standalone.prev:',
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
 }
 
 const extensionDir = path.join(projectRoot, 'chrome-extension');

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "functions": {
+    "src/app/api/translate/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/clean/[...path]/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/translation-review/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/story-summary/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/mask-review/route.ts": {
+      "maxDuration": 60
+    }
+  }
+}

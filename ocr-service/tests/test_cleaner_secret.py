@@ -16,6 +16,8 @@ def test_cleaner_secret_protects_v1_routes_and_keeps_health_open(tmp_path) -> No
     )
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
+        assert client.get("/v1/health").status_code == 200
+        assert client.get("/v1/ready").status_code == 200
         assert client.get("/v1/models/status").status_code == 401
         assert (
             client.get(

@@ -6,6 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   frontend:
     name: Frontend (tsc + eslint + vitest)
@@ -55,7 +62,7 @@ jobs:
           cache: pip
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install --require-hashes -r requirements.lock
-      - run: pip install --no-cache-dir mypy
+      - run: pip install --no-cache-dir mypy==2.5.0
       - run: pytest tests -q -m "not model" --cov=app --cov-report=term-missing:skip-covered --junitxml=pytest-junit.xml
       - name: Upload Pytest JUnit report
         if: always()
@@ -118,6 +125,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t superk-ci:check .
+      - name: Verify frontend standalone image excludes dev tools & keeps build-meta.json
+        run: |
+          docker run --rm superk-ci:check node -e "const fs=require('fs'); if(!fs.existsSync('/app/server.js')) process.exit(1); const meta=JSON.parse(fs.readFileSync('/app/build-meta.json','utf8')); if(!meta.buildId||!meta.version) process.exit(1); if(fs.existsSync('/app/node_modules/vitest')||fs.existsSync('/app/node_modules/@playwright/test')) process.exit(1);"
       - run: docker build -t superk-ocr-ci:check ./ocr-service
       - name: Verify ocr-service production image excludes dev tools & keeps manifest
         run: |
@@ -138,8 +148,8 @@ jobs:
         with:
           python-version: "3.12"
       - uses: taiki-e/install-action@cargo-audit
-      - name: Install pip-audit (isolated audit runner)
-        run: python -m pip install --no-cache-dir pip-audit
+      - name: Install pip-audit (isolated pinned audit runner)
+        run: python -m pip install --no-cache-dir pip-audit==2.10.1
       - name: Audit Node.js production dependencies (npm audit --omit=dev)
         if: ${{ !cancelled() }}
         run: |

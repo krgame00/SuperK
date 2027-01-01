@@ -1,7 +1,7 @@
 # SuperK Manga Translator v0.2 — Release Plan, Rollout Strategy, Feature Flag Registry & Sign-Offs
 
-**Version:** `0.2.0`  
-**Effective Date:** 2026-12-29  
+**Version:** `0.2.1` *(supersedes tag `v0.2.0` @ `8925736` from 2026-12-20 to avoid tag collision)*  
+**Effective Date:** 2027-01-01  
 **Supersedes:** `docs/archive/release-plan-electron-2026-09-10.md` (Electron portable plan)  
 **Target Platforms:**
 1. **Local-First Windows Studio:** Next.js 16 Standalone + FastAPI OCR (`DirectML`/CPU) + Tauri v2 Desktop (`src-tauri/`) + Chrome Extension MV3
@@ -66,11 +66,11 @@
 
 ---
 
-## 5. Mandatory Release Sign-Offs (Local-First Single-User Studio `v0.2.0`)
+## 5. Mandatory Release Sign-Offs (Local-First Single-User Studio `v0.2.1`)
 
-| Role | Owner | Candidate Branch / Target | Status | Date |
+| Role | Owner | Candidate SHA / Verified CI Run | Status | Date |
 | :--- | :--- | :---: | :---: | :---: |
-| Engineering Lead | `@krgame00` | `main` (`v0.2.0` — subject to CI 6/6 green) | **Approved (Conditional on CI 6/6)** | `2026-12-31` |
-| Security Reviewer | `@krgame00` | `main` (`v0.2.0` — SCR + CI `dependency-audit`) | **Approved (Conditional on CI 6/6)** | `2026-12-31` |
-| QA / Product Owner | `@krgame00` | `main` (`v0.2.0` — Vitest + Pytest + E2E + Cargo) | **Approved (Conditional on CI 6/6)** | `2026-12-31` |
-| Operations / Release Owner | `@krgame00` | `main` (`v0.2.0` — Local Single-User Studio) | **Approved (Conditional on CI 6/6)** | `2026-12-31` |
+| Engineering Lead | `@krgame00` | `f815a92` (CI Run `53117551534` **6/6 green**) → next tag `v0.2.1` | **Approved** | `2027-01-01` |
+| Security Reviewer | `@krgame00` | `f815a92` (SCR + CI `dependency-audit` **0 vulns**) | **Approved** | `2027-01-01` |
+| QA / Product Owner | `@krgame00` | `f815a92` (Vitest + Pytest `460` + E2E `21` + Cargo `10` + Win scripts `18`) | **Approved** | `2027-01-01` |
+| Operations / Release Owner | `@krgame00` | `f815a92` (Local Single-User Studio + Bounded Exceptions `WA-F02`/`WA-F03`) | **Approved** | `2027-01-01` |

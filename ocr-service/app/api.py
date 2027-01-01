@@ -148,7 +148,7 @@ def create_app(
 
         @app.middleware("http")
         async def verify_cleaner_secret(request: Request, call_next):
-            if request.url.path.startswith("/v1/") and request.url.path != "/v1/health":
+            if request.url.path.startswith("/v1/") and request.url.path not in ("/v1/health", "/v1/ready"):
                 provided = request.headers.get("x-superk-cleaner-secret", "")
                 if not secrets.compare_digest(provided, expected_secret):
                     return JSONResponse(

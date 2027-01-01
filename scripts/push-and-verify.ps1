@@ -11,10 +11,10 @@ Write-Host "`n========================================================" -Foregro
 Write-Host " [SuperK] Push & Remote CI Automated Verification" -ForegroundColor Cyan
 Write-Host "========================================================`n" -ForegroundColor Cyan
 
-# 1. Staging and commit if message provided
+# 1. Staging tracked updates and commit if message provided (use -u to avoid sweeping untracked audit/temp files — OPS-F05)
 if ($CommitMessage) {
-    Write-Host "[1/3] Staging all files and committing..." -ForegroundColor Yellow
-    git add -A
+    Write-Host "[1/3] Staging modified tracked files and committing..." -ForegroundColor Yellow
+    git add -u
     git commit -m $CommitMessage
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "Nothing new to commit or commit failed."

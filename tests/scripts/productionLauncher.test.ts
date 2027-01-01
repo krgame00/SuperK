@@ -91,7 +91,9 @@ test.skipIf(process.platform !== "win32")("hidden production supervisor waits fo
   expect(processes[0].args).toContain("app.api:app");
   expect(processes[1].args).toContain('"C:\\SuperK Test\\.next\\standalone\\server.js"');
   expect(result.fresh.at(-1)).toMatchObject({ kind: "browser", url: "http://127.0.0.1:3000" });
-  expect(result.fresh.filter((event: { kind: string }) => event.kind === "health").length).toBeGreaterThan(2);
+  const freshHealth = result.fresh.filter((event: { kind: string; url?: string }) => event.kind === "health");
+  expect(freshHealth.length).toBeGreaterThan(2);
+  expect(freshHealth.some((event: { url?: string }) => event.url === "http://127.0.0.1:8765/v1/ready")).toBe(true);
   expect(result.reuse.some((event: { kind: string }) => event.kind === "process")).toBe(false);
   expect(result.reuse.some((event: { kind: string }) => event.kind === "browser")).toBe(false);
   expect(result.reuse.at(-1).kind).toBe("health");
@@ -101,21 +103,23 @@ test.skipIf(process.platform !== "win32")("hidden production supervisor waits fo
   expect(result.exited.some((event: { kind: string }) => event.kind === "browser")).toBe(false);
   expect(result.buildRejected).toBe(true);
   expect(result.build).toHaveLength(1);
-  expect(result.build[0].args).toContain("build");
+  expect(String(result.build[0].args)).toContain("prebuild-check");
   // Stale source with an owned web: the supervisor stops the running web,
-  // rebuilds and brings both services back.
+  // runs prebuild-check + build-extension-policy + next build, and brings both services back (OPS-F03).
   expect(result.stale.some((event: { kind: string }) => event.kind === "stop")).toBe(true);
-  const staleBuild = result.stale.find((event: { kind: string; args: string | string[] }) => event.kind === "process" && String(event.args).includes("build"));
+  const staleBuild = result.stale.find((event: { kind: string; args: string | string[] }) => event.kind === "process" && String(event.args).includes("prebuild-check"));
   expect(staleBuild).toBeTruthy();
   const staleStopIndex = result.stale.findIndex((event: { kind: string }) => event.kind === "stop");
   const staleBuildIndex = result.stale.indexOf(staleBuild);
   expect(staleStopIndex).toBeGreaterThanOrEqual(0);
   expect(staleBuildIndex).toBeGreaterThan(staleStopIndex);
   const staleProcesses = result.stale.filter((event: { kind: string; args: string | string[] }) => event.kind === "process" && !String(event.args).includes("sync-standalone-assets"));
-  expect(staleProcesses).toHaveLength(3);
-  expect(staleProcesses[0].args).toContain("build");
-  expect(staleProcesses[1].args).toContain("app.api:app");
-  expect(staleProcesses[2].args).toContain("standalone\\server.js");
+  expect(staleProcesses).toHaveLength(5);
+  expect(String(staleProcesses[0].args)).toContain("prebuild-check");
+  expect(String(staleProcesses[1].args)).toContain("build-extension-policy");
+  expect(String(staleProcesses[2].args)).toContain("build");
+  expect(String(staleProcesses[3].args)).toContain("app.api:app");
+  expect(String(staleProcesses[4].args)).toContain("standalone\\server.js");
   expect(result.stale.some((event: { kind: string }) => event.kind === "browser")).toBe(false);
   expect(result.stale.at(-1).kind).toBe("health");
 });

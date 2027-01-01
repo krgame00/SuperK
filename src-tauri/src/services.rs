@@ -332,22 +332,34 @@ fn open_log_stdio(path: &Path) -> Stdio {
         .unwrap_or_else(|_| Stdio::null())
 }
 
+fn resolve_runtime_cache_env(cache_root_opt: Option<&str>) -> Vec<(&'static str, PathBuf)> {
+    let Some(raw) = cache_root_opt else {
+        return Vec::new();
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let cache_root = PathBuf::from(trimmed);
+    vec![
+        ("SUPERK_CACHE_DIR", cache_root.join("ocr-jobs")),
+        ("PADDLE_HOME", cache_root.join("paddle")),
+        ("TORCH_HOME", cache_root.join("torch")),
+        ("HF_HOME", cache_root.join("huggingface")),
+        ("TEMP", cache_root.join("temp")),
+    ]
+}
+
 fn apply_runtime_cache_env(cmd: &mut Command) {
-    cmd.env("SUPERK_ENABLE_ADAPTIVE_ROI_V2", "1");
+    // Opt-in external cache root (OPS-F02): never auto-detect host-specific drives
+    // like F:\ or force experimental flags (SUPERK_ENABLE_ADAPTIVE_ROI_V2 stays default off).
+    let cache_root_env = std::env::var("SUPERK_CACHE_ROOT").ok();
+    for (key, dir) in resolve_runtime_cache_env(cache_root_env.as_deref()) {
+        let _ = fs::create_dir_all(&dir);
+        cmd.env(key, dir);
+    }
     #[cfg(target_os = "windows")]
     {
-        let drive_f = Path::new("F:\\");
-        if drive_f.exists() {
-            let cache_root = PathBuf::from("F:\\manga-cache");
-            for sub in ["ocr-jobs", "paddle", "torch", "huggingface", "temp"] {
-                let _ = fs::create_dir_all(cache_root.join(sub));
-            }
-            cmd.env("SUPERK_CACHE_DIR", cache_root.join("ocr-jobs"));
-            cmd.env("PADDLE_HOME", cache_root.join("paddle"));
-            cmd.env("TORCH_HOME", cache_root.join("torch"));
-            cmd.env("HF_HOME", cache_root.join("huggingface"));
-            cmd.env("TEMP", cache_root.join("temp"));
-        }
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 }
@@ -491,5 +503,16 @@ mod tests {
         ));
         assert!(!is_superk_ocr_commandline(r#"node index.js"#));
         assert!(!is_superk_ocr_commandline(r#"python other_server.py --port 8765"#));
+    }
+
+    #[test]
+    fn runtime_cache_env_is_opt_in_and_never_forces_experimental_flags() {
+        assert!(resolve_runtime_cache_env(None).is_empty());
+        assert!(resolve_runtime_cache_env(Some("   ")).is_empty());
+
+        let entries = resolve_runtime_cache_env(Some("D:\\CustomCache"));
+        assert_eq!(entries.len(), 5);
+        assert!(entries.iter().any(|(k, v)| *k == "SUPERK_CACHE_DIR" && v.ends_with("ocr-jobs")));
+        assert!(entries.iter().all(|(k, _)| *k != "SUPERK_ENABLE_ADAPTIVE_ROI_V2"));
     }
 }

@@ -1,7 +1,10 @@
 {
   "name": "manga-translator",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
+  "engines": {
+    "node": ">=22 <27"
+  },
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
     "build": "node scripts/prebuild-check.mjs && node scripts/build-extension-policy.mjs && next build && node scripts/sync-standalone-assets.mjs",
