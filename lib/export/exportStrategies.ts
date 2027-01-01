@@ -39,7 +39,10 @@ export async function exportLayeredPack({
   destDir,
   excludedNote,
   exportableTotal,
+  failedExportPages,
+  exportErrors,
   assertCurrentOutput,
+  reportRenderFailures,
   cleaningResultsByPage,
   getPageBubbles,
   setTranslationResult,
@@ -61,8 +64,9 @@ export async function exportLayeredPack({
       let origBlob: Blob | null = null;
       try {
         origBlob = await exportImageBlob(p.url);
-      } catch {
+      } catch (err) {
         failedAssetPages.add(i + 1);
+        exportErrors.push(err instanceof Error ? err.message : String(err));
       }
       const origMime = origBlob?.type?.toLowerCase().split(";")[0] ?? "";
       const origExt =
@@ -83,8 +87,9 @@ export async function exportLayeredPack({
       if (cleanUrl) {
         try {
           cleanBlob = await exportImageBlob(cleanUrl);
-        } catch {
+        } catch (err) {
           failedAssetPages.add(i + 1);
+          exportErrors.push(err instanceof Error ? err.message : String(err));
         }
       }
       assertCurrentOutput();
@@ -105,18 +110,19 @@ export async function exportLayeredPack({
       exportProcessedCount++;
       setExportRenderProgress({ completed: exportProcessedCount, total: exportableTotal });
     }
+    if (failedAssetPages.size > 0) {
+      // Abort before saving an incomplete layered pack (consistent with ZIP/CBZ/PDF — BL-F03).
+      for (const pageNum of [...failedAssetPages].sort((a, b) => a - b)) {
+        failedExportPages.push(pageNum);
+      }
+      reportRenderFailures();
+      return;
+    }
     const content = await layeredZip.generateAsync({ type: "blob", compression: "STORE" });
     assertCurrentOutput();
     await saveBlob(content, "SuperK_Layered_Photoshop_Pack.zip", destDir);
-    if (failedAssetPages.size > 0) {
-      const failedList = [...failedAssetPages].sort((a, b) => a - b).join(", ");
-      setTranslationResult(
-        `⚠️ สร้างแพ็กเกจแยกเลเยอร์แล้ว (${layeredCount} หน้า) แต่โหลดไฟล์ภาพไม่สำเร็จบางหน้า: ${failedList}${excludedNote}`,
-      );
-    } else {
-      setTranslationResult(`✅ ดาวน์โหลดแพ็กเกจแยกเลเยอร์สำเร็จ! (${layeredCount} หน้า)${excludedNote}`);
-    }
-    setTimeout(() => setTranslationResult(null), failedAssetPages.size > 0 ? 5000 : 3000);
+    setTranslationResult(`✅ ดาวน์โหลดแพ็กเกจแยกเลเยอร์สำเร็จ! (${layeredCount} หน้า)${excludedNote}`);
+    setTimeout(() => setTranslationResult(null), 3000);
   } catch (err) {
     console.error("Failed to export layered pack", err);
     setTranslationResult("❌ เกิดข้อผิดพลาดในการสร้างแพ็กเกจแยกเลเยอร์");
@@ -499,12 +505,14 @@ export async function exportArchiveZipCbz({
   try {
     if (zipAddedCount > 0) {
       if (format === "cbz") {
+        // Compute CBZ metadata strictly from exported pages (never include exportExcluded pages — BL-F04).
+        const exportedPages = activePages.filter((page) => !page.exportExcluded);
         const xml = generateComicInfoXml({
-          title: activePages[0]?.name?.replace(/\.[^/.]+$/, "") || "Manga Translation",
+          title: exportedPages[0]?.name?.replace(/\.[^/.]+$/, "") || "Manga Translation",
           pageCount: zipAddedCount,
           languageISO: (() => {
-            const targets = activePages.map((page) => getPageTargetLanguage(page.url));
-            if (targets.some((target) => !target)) return "und";
+            const targets = exportedPages.map((page) => getPageTargetLanguage(page.url));
+            if (targets.length === 0 || targets.some((target) => !target)) return "und";
             const languages = [...new Set(targets.map((target) => target!.split("-")[0]))];
             return languages.length === 1 ? languages[0] : "mul";
           })(),

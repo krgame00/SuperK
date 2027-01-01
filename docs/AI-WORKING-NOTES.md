@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Business Logic Audit Remediation (`BL-F01`–`BL-F05`) — 2027-01-01
+
+### Status: VERIFIED WORKING (Vitest `12/12` (`101/101`) PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`; prior CI Run `53124382950` on `fd33c24` passed 6/6 jobs)
+
+1) **Canonical Duplicate-Page Sync & Revision-Bound Export Approvals (`BL-F01`, `BL-F02`):**
+   - Updated `lib/workspace/duplicateImageDetector.ts` (`getCanonicalBubbleText`, `normalizeBubbleTexts`, `computeBubbleTextSignature`) to read canonical `b.t ?? b.translated ?? b.translated_text`, skip deleted bubbles in drift detection, and include `deleted` status in change signatures so shared duplicate pages sync reliably on edits.
+   - Converted `explicitlyApprovedExportPagesRef` from `Set<string>` to revision-bound `Map<string, string>` (`computePageApprovalRevision()` in `lib/export/exportReviewCollector.ts`) across `hooks/useExportReviewGate.ts`, `hooks/useExportOrchestrator.ts`, and `hooks/useExportExecution.ts`, auto-invalidating stale approvals upon any text/cleaning/target change and clearing approvals on cancel or export completion (`ADR-0002`).
+
+2) **Export Atomicity, CBZ Metadata Parity & Anti-Spoof Rate Limiting (`BL-F03`, `BL-F04`, `BL-F05`):**
+   - Updated `exportLayeredPack()` in `lib/export/exportStrategies.ts` to abort before `saveBlob()` and call `reportRenderFailures()` whenever any page asset fails to load (matching ZIP/CBZ/PDF/Strip semantics).
+   - Filtered `exportExcluded` pages out of CBZ `ComicInfo.xml` `<Title>` and `<LanguageISO>` computation in `exportArchiveZipCbz()`.
+   - Gated `x-real-ip` trust in `lib/server/authRateLimit.ts:extractRateLimitClientKey()` behind explicit `SUPERK_TRUST_PROXY_HEADERS=1`, documented it in `.env.example`, and added Section 5 Fair-Use Rate Limits & Lockout Recovery Policy (`PD-01`) to `docs/RUNBOOK.md`.
+   - Added regression suite `tests/workflow/businessLogicRemediation.test.ts` (5 tests).
+
 ## DevOps Audit Remediation (`OPS-F01`–`OPS-F06`) — 2027-01-01
 
 ### Status: VERIFIED WORKING (Tauri `cargo test` `11/11` PASS, Python `mypy`/`ruff`/`pytest` PASS, Vitest `7/7` (`33/33`) PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`; prior CI Run `53117551534` on `f815a92` passed 6/6 jobs)

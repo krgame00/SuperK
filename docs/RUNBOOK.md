@@ -81,3 +81,15 @@
 - **Vercel:** Re-assign production alias to the previous immutable Deployment ID in Vercel Dashboard.
 - **Modal:** Run `modal app rollback superk-ocr-service` (or deploy previous tagged commit; `jobs.db` v3 additive columns and `models_volume` remain backwards-compatible).
 - **Docker Compose:** `git checkout <prev-tag> && docker compose up -d --build` (named volumes preserve `saved_projects`, `.cache`, and `models`).
+
+---
+
+## 5. Fair-Use Rate Limits & Lockout Recovery Policy (`PD-01` / `BL-F05`)
+
+- **Default Limits:**
+  - `/api/translate`, `/api/translation-review`: `60` req/min per client key (override via `SUPERK_AI_RATE_LIMIT_MAX` / `SUPERK_AI_RATE_LIMIT_WINDOW_MS`)
+  - `/api/mask-review`, `/api/translate/models`, `/api/translate/local-models`, `/api/translate/validate-key`: `30` req/min
+  - `/api/story-summary`: `20` req/min
+  - Cloud Mode Auth (`src/proxy.ts`): `20` failed attempts per `5`-minute sliding window (`429 AUTH_RATE_LIMITED` + `Retry-After`)
+- **Trusted Proxy Rule:** Client identity uses `x-vercel-forwarded-for` / `cf-connecting-ip` / rightmost `x-forwarded-for`. `x-real-ip` is ignored unless `SUPERK_TRUST_PROXY_HEADERS=1` is set on self-hosted reverse proxies.
+- **Reviewer & False-Block Recovery:** `@krgame00` owns rate-limit review. If a legitimate single-user burst hits `429`, wait for the `Retry-After` seconds header (max `60s` for AI routes, `300s` for auth lockout), or restart the local Next.js server / raise `SUPERK_AI_RATE_LIMIT_MAX` in `.env.local` for large chapters.

@@ -65,6 +65,7 @@ export interface UseExportExecutionOptions {
   dirtyExportPagesRef: React.MutableRefObject<Set<string>>;
   exportSnapshotRef: React.MutableRefObject<{ pages: WorkspaceExportPage[]; currentPage: number } | null>;
   allowUnreviewedExportRef: React.MutableRefObject<boolean>;
+  explicitlyApprovedExportPagesRef: React.MutableRefObject<Map<string, string>>;
   pendingReviewIndicesRef: React.MutableRefObject<number[] | undefined>;
   exportImageFormatRef: React.MutableRefObject<ExportImageFormat>;
   exportFormatExplicitRef: React.MutableRefObject<boolean>;
@@ -113,6 +114,7 @@ export function useExportExecution({
   dirtyExportPagesRef,
   exportSnapshotRef,
   allowUnreviewedExportRef,
+  explicitlyApprovedExportPagesRef,
   pendingReviewIndicesRef,
   exportImageFormatRef,
   exportFormatExplicitRef,
@@ -308,12 +310,14 @@ export function useExportExecution({
       } finally {
         setIsZipping(false);
         allowUnreviewedExportRef.current = false;
+        explicitlyApprovedExportPagesRef.current.clear();
         exportSnapshotRef.current = null;
       }
     },
     [
       allowUnreviewedExportRef,
       bubbleCacheRef,
+      explicitlyApprovedExportPagesRef,
       exportInputSignature,
       exportSnapshotRef,
       collectExportReviewPages,
@@ -377,11 +381,13 @@ export function useExportExecution({
     } finally {
       setIsZipping(false);
       allowUnreviewedExportRef.current = false;
+      explicitlyApprovedExportPagesRef.current.clear();
       exportSnapshotRef.current = null;
     }
   }, [
     allowUnreviewedExportRef,
     collectExportReviewPages,
+    explicitlyApprovedExportPagesRef,
     exportInputSignature,
     exportSnapshotRef,
     cleaningResultsByPage,

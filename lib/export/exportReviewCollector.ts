@@ -11,7 +11,8 @@ export interface CollectExportReviewPagesParams {
   targetIndices?: number[];
   allowUnreviewedExport?: boolean;
   cleaningResultsByPage: Map<string, PageCleaningResult>;
-  explicitlyApprovedExportPages: Set<string>;
+  /** Revision-bound explicit approvals (`pageUrl -> revisionSignature`) per ADR-0002 (BL-F02). */
+  explicitlyApprovedExportPages: Map<string, string>;
   confirmedPages: Set<string>;
   bubbleCache: Map<string, TranslatedBubble[]>;
   confirmedMissingTranslations: Map<string, string>;
@@ -22,6 +23,42 @@ export interface CollectExportReviewPagesParams {
     evidence: PageRemnantTextEvidence,
   ) => { inspection: BackgroundInspectionResult } | undefined;
   getExpectedRemnantEvidence: (pageUrl: string) => PageRemnantTextEvidence;
+}
+
+export function computePageApprovalRevision(
+  pageUrl: string,
+  params: Pick<
+    CollectExportReviewPagesParams,
+    | "cleaningResultsByPage"
+    | "bubbleCache"
+    | "pageTargetCache"
+    | "getPageSourceRevision"
+    | "getCurrentRemnantReview"
+    | "getExpectedRemnantEvidence"
+  >,
+): string {
+  const cleaning = params.cleaningResultsByPage.get(pageUrl);
+  const bubbles = params.bubbleCache.get(pageUrl);
+  const target = params.pageTargetCache.get(pageUrl);
+  const remnantRev = params.getCurrentRemnantReview?.(
+    pageUrl,
+    params.getExpectedRemnantEvidence(pageUrl),
+  )?.inspection.revisionKey;
+  return JSON.stringify([
+    params.getPageSourceRevision?.(pageUrl) ?? null,
+    target?.targetId ?? null,
+    target?.policyVersion ?? null,
+    cleaning?.jobId ?? null,
+    cleaning?.cleanUrl ?? null,
+    cleaning?.sourceFingerprint ?? null,
+    remnantRev ?? null,
+    (bubbles ?? []).map((b) => [
+      b.id ?? null,
+      b.t ?? b.translated ?? b.translated_text ?? "",
+      Boolean(b.deleted),
+      b.box ?? null,
+    ]),
+  ]);
 }
 
 export function collectExportReviewPagesData({
@@ -38,10 +75,29 @@ export function collectExportReviewPagesData({
   getCurrentRemnantReview,
   getExpectedRemnantEvidence,
 }: CollectExportReviewPagesParams): PageReviewInfo[] {
+  const revisionParams = {
+    cleaningResultsByPage,
+    bubbleCache,
+    pageTargetCache,
+    getPageSourceRevision,
+    getCurrentRemnantReview,
+    getExpectedRemnantEvidence,
+  };
+  const isRevisionApproved = (pageUrl: string): boolean => {
+    const approvedRev = explicitlyApprovedExportPages.get(pageUrl);
+    if (!approvedRev) return false;
+    const currentRev = computePageApprovalRevision(pageUrl, revisionParams);
+    if (approvedRev !== currentRev) {
+      explicitlyApprovedExportPages.delete(pageUrl);
+      return false;
+    }
+    return true;
+  };
+
   const effectiveCleaningMap = new Map(cleaningResultsByPage);
   for (const page of snapshotPages) {
     if (
-      explicitlyApprovedExportPages.has(page.url) &&
+      isRevisionApproved(page.url) &&
       !effectiveCleaningMap.get(page.url)?.cleanUrl &&
       normalizePageExportSource(page.exportSource) === "translated"
     ) {
@@ -80,7 +136,7 @@ export function collectExportReviewPagesData({
         snapshotPages.flatMap((page) => {
           const review = getCurrentRemnantReview?.(page.url, getExpectedRemnantEvidence(page.url));
           if (review) return [[page.url, review.inspection] as const];
-          if (explicitlyApprovedExportPages.has(page.url)) {
+          if (isRevisionApproved(page.url)) {
             const approvedInspection: BackgroundInspectionResult = {
               status: "inspected",
               revisionKey: "approved-export-background",

@@ -72,7 +72,7 @@ export interface UseExportOrchestratorOptions {
   exportSnapshotRef?: React.MutableRefObject<{ pages: WorkspaceExportPage[]; currentPage: number } | null>;
   allowUnreviewedExportRef?: React.MutableRefObject<boolean>;
   pendingReviewIndicesRef?: React.MutableRefObject<number[] | undefined>;
-  explicitlyApprovedExportPagesRef?: React.MutableRefObject<Set<string>>;
+  explicitlyApprovedExportPagesRef?: React.MutableRefObject<Map<string, string>>;
 }
 
 function resetExportSnapshotRef(
@@ -128,7 +128,7 @@ export function useExportOrchestrator({
   const internalAllowUnreviewedExportRef = useRef(false);
   const allowUnreviewedExportRef = externalAllowUnreviewedExportRef ?? internalAllowUnreviewedExportRef;
 
-  const internalExplicitlyApprovedExportPagesRef = useRef<Set<string>>(new Set());
+  const internalExplicitlyApprovedExportPagesRef = useRef<Map<string, string>>(new Map());
   const explicitlyApprovedExportPagesRef = externalExplicitlyApprovedExportPagesRef ?? internalExplicitlyApprovedExportPagesRef;
 
   const [exportImageFormat, setExportImageFormatStore] = useWorkspaceSetting("exportImageFormat");
@@ -249,6 +249,7 @@ export function useExportOrchestrator({
     dirtyExportPagesRef,
     exportSnapshotRef,
     allowUnreviewedExportRef,
+    explicitlyApprovedExportPagesRef,
     pendingReviewIndicesRef,
     exportImageFormatRef,
     exportFormatExplicitRef,

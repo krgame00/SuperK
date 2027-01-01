@@ -91,12 +91,17 @@ export function findDuplicatePageGroups(
   return groups;
 }
 
+function getCanonicalBubbleText(bubble: TranslatedBubble): string {
+  return (bubble.t ?? bubble.translated ?? bubble.translated_text ?? "").trim();
+}
+
 function normalizeBubbleTexts(
   bubbles: readonly TranslatedBubble[] | undefined,
 ): string[] {
   if (!bubbles || bubbles.length === 0) return [];
   return bubbles
-    .map((b) => (b.translated_text ?? "").trim().replace(/\s+/g, " "))
+    .filter((b) => !b.deleted)
+    .map((b) => getCanonicalBubbleText(b).replace(/\s+/g, " "))
     .filter((text) => text.length > 0);
 }
 
@@ -191,7 +196,7 @@ export function computeBubbleTextSignature(
   return bubbles
     .map(
       (b) =>
-        `${b.id ?? ""}|${(b.translated_text ?? "").trim()}|${Array.isArray(b.box) ? b.box.join(",") : ""}`,
+        `${b.id ?? ""}|${b.deleted ? "1" : "0"}|${getCanonicalBubbleText(b)}|${Array.isArray(b.box) ? b.box.join(",") : ""}`,
     )
     .join("||");
 }

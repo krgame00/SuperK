@@ -15,8 +15,11 @@ export function extractRateLimitClientKey(request: Request): string {
   if (vercelIp) return vercelIp.slice(0, 128);
   const cfIp = request.headers.get("cf-connecting-ip")?.trim();
   if (cfIp) return cfIp.slice(0, 128);
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp.slice(0, 128);
+  // Trust x-real-ip only when explicitly deployed behind a reverse proxy that strips client-sent values (BL-F05).
+  if (typeof process !== "undefined" && process.env.SUPERK_TRUST_PROXY_HEADERS === "1") {
+    const realIp = request.headers.get("x-real-ip")?.trim();
+    if (realIp) return realIp.slice(0, 128);
+  }
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
     // Use rightmost hop appended by the trusted reverse proxy rather than leftmost client-spoofed entry.

@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { collectExportReviewPagesData } from "@/lib/export/exportReviewCollector";
+import {
+  collectExportReviewPagesData,
+  computePageApprovalRevision,
+} from "@/lib/export/exportReviewCollector";
 import { missingTranslationSignature, type PageReviewInfo } from "@/lib/export/reviewGate";
 import type { BackgroundInspectionResult } from "@/lib/cleaning/backgroundRemnantInspection";
 import type { PageTargetIdentity } from "@/lib/translation/pageEligibility";
@@ -35,7 +38,7 @@ export interface UseExportReviewGateOptions {
   exportSnapshotRef: React.MutableRefObject<{ pages: WorkspaceExportPage[]; currentPage: number } | null>;
   allowUnreviewedExportRef: React.MutableRefObject<boolean>;
   pendingReviewIndicesRef: React.MutableRefObject<number[] | undefined>;
-  explicitlyApprovedExportPagesRef: React.MutableRefObject<Set<string>>;
+  explicitlyApprovedExportPagesRef: React.MutableRefObject<Map<string, string>>;
 }
 
 export function useExportReviewGate({
@@ -119,11 +122,34 @@ export function useExportReviewGate({
     [collectExportReviewPages, exportSnapshotRef, pendingReviewIndicesRef],
   );
 
+  const recordRevisionBoundApproval = useCallback(
+    (pageUrl: string) => {
+      const rev = computePageApprovalRevision(pageUrl, {
+        cleaningResultsByPage,
+        bubbleCache: bubbleCacheRef.current,
+        pageTargetCache: pageTargetCacheRef.current,
+        getPageSourceRevision,
+        getCurrentRemnantReview,
+        getExpectedRemnantEvidence,
+      });
+      explicitlyApprovedExportPagesRef.current.set(pageUrl, rev);
+    },
+    [
+      bubbleCacheRef,
+      cleaningResultsByPage,
+      explicitlyApprovedExportPagesRef,
+      getCurrentRemnantReview,
+      getExpectedRemnantEvidence,
+      getPageSourceRevision,
+      pageTargetCacheRef,
+    ],
+  );
+
   const approveExportPageInPlace = useCallback(
     (pageUrl: string) => {
-      explicitlyApprovedExportPagesRef.current.add(pageUrl);
       confirmAllPageReviews?.(pageUrl);
       confirmAllPageRemnants?.(pageUrl, getExpectedRemnantEvidence(pageUrl));
+      recordRevisionBoundApproval(pageUrl);
       const missingSig = missingTranslationSignature(
         cleaningResultsByPage?.get?.(pageUrl),
         bubbleCacheRef.current.get(pageUrl),
@@ -146,11 +172,11 @@ export function useExportReviewGate({
       confirmAllPageReviews,
       confirmedMissingTranslationsRef,
       confirmedPagesRef,
-      explicitlyApprovedExportPagesRef,
       exportSnapshotRef,
       getExpectedRemnantEvidence,
       pages,
       pendingReviewIndicesRef,
+      recordRevisionBoundApproval,
       setConfirmedPages,
     ],
   );
@@ -158,9 +184,9 @@ export function useExportReviewGate({
   const approveAllExportPagesInPlace = useCallback(() => {
     if (!unconfirmedReviewPages || unconfirmedReviewPages.length === 0) return;
     for (const p of unconfirmedReviewPages) {
-      explicitlyApprovedExportPagesRef.current.add(p.pageUrl);
       confirmAllPageReviews?.(p.pageUrl);
       confirmAllPageRemnants?.(p.pageUrl, getExpectedRemnantEvidence(p.pageUrl));
+      recordRevisionBoundApproval(p.pageUrl);
       const missingSig = missingTranslationSignature(
         cleaningResultsByPage?.get?.(p.pageUrl),
         bubbleCacheRef.current.get(p.pageUrl),
@@ -185,11 +211,11 @@ export function useExportReviewGate({
     confirmAllPageReviews,
     confirmedMissingTranslationsRef,
     confirmedPagesRef,
-    explicitlyApprovedExportPagesRef,
     exportSnapshotRef,
     getExpectedRemnantEvidence,
     pages,
     pendingReviewIndicesRef,
+    recordRevisionBoundApproval,
     setConfirmedPages,
     unconfirmedReviewPages,
   ]);
@@ -215,8 +241,9 @@ export function useExportReviewGate({
     setPendingExportAction(null);
     setIsChoosingExport(false);
     allowUnreviewedExportRef.current = false;
+    explicitlyApprovedExportPagesRef.current.clear();
     exportSnapshotRef.current = null;
-  }, [allowUnreviewedExportRef, exportSnapshotRef, setIsChoosingExport]);
+  }, [allowUnreviewedExportRef, explicitlyApprovedExportPagesRef, exportSnapshotRef, setIsChoosingExport]);
 
   const handleProceedWithHold = useCallback(() => {
     const action = pendingExportAction;
@@ -251,9 +278,9 @@ export function useExportReviewGate({
       return;
     }
     unconfirmedReviewPages?.forEach((p) => {
-      explicitlyApprovedExportPagesRef.current.add(p.pageUrl);
       confirmAllPageReviews?.(p.pageUrl);
       confirmAllPageRemnants?.(p.pageUrl, getExpectedRemnantEvidence(p.pageUrl));
+      recordRevisionBoundApproval(p.pageUrl);
       confirmedMissingTranslationsRef.current.set(p.pageUrl, p.missingTranslationSignature);
       confirmedPagesRef.current.add(p.pageUrl);
     });
@@ -275,9 +302,9 @@ export function useExportReviewGate({
     getExpectedRemnantEvidence,
     confirmedMissingTranslationsRef,
     confirmedPagesRef,
-    explicitlyApprovedExportPagesRef,
     exportSnapshotRef,
     pendingReviewIndicesRef,
+    recordRevisionBoundApproval,
     setConfirmedPages,
     pendingExportAction,
   ]);
