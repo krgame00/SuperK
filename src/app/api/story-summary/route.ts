@@ -18,7 +18,7 @@ import {
   localNotConfiguredBody,
   redactLocalSecrets,
 } from "@/lib/server/localEngine";
-import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
+import { getAutoFallbackImageModels } from "@/lib/translation/imageModelChoices";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { clampStorySummary } from "@/lib/storyContextStore";
 import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
@@ -389,7 +389,7 @@ async function handleStorySummaryPost(req: Request, requestId: string) {
     }
 
     const modelPreference = parsedPreference.engine === "gemini" ? parsedPreference.model : "auto";
-    const models = modelPreference !== "auto" ? [modelPreference] : [...FIXED_IMAGE_MODELS];
+    const models = modelPreference !== "auto" ? [modelPreference] : getAutoFallbackImageModels();
 
     try {
       const result = await requestGemini<GeminiResponseData>({

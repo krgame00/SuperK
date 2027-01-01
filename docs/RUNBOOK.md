@@ -93,3 +93,22 @@
   - Cloud Mode Auth (`src/proxy.ts`): `20` failed attempts per `5`-minute sliding window (`429 AUTH_RATE_LIMITED` + `Retry-After`)
 - **Trusted Proxy Rule:** Client identity uses `x-vercel-forwarded-for` / `cf-connecting-ip` / rightmost `x-forwarded-for`. `x-real-ip` is ignored unless `SUPERK_TRUST_PROXY_HEADERS=1` is set on self-hosted reverse proxies.
 - **Reviewer & False-Block Recovery:** `@krgame00` owns rate-limit review. If a legitimate single-user burst hits `429`, wait for the `Retry-After` seconds header (max `60s` for AI routes, `300s` for auth lockout), or restart the local Next.js server / raise `SUPERK_AI_RATE_LIMIT_MAX` in `.env.local` for large chapters.
+
+---
+
+## 6. Security Incident, Emergency Credential Rotation & Closure Checklist (`SEC-F02`, `SEC-F04`)
+
+### Incident D: Suspected Credential Leak or Unauthorized Access
+1. **Immediate Forensic Preservation (Before Restart/Rotation):**
+   - Copy `logs/server.log` and `logs/server.log.1` (and `.superk-runtime/*.log`) to a timestamped offline folder before the 20 MB rotation overwrites evidence.
+2. **Emergency Credential Rotation Order:**
+   - **`SUPERK_ACCESS_PASSWORD` (Cloud Auth):** Rotate in Vercel Environment Variables, trigger an immediate redeploy, then update `cloudAccessToken` in Chrome Extension local storage.
+   - **`SUPERK_CLEANER_SECRET` (Modal <-> Vercel Bridge):** Update Modal secret (`modal secret create --force superk-cleaner-secret SUPERK_CLEANER_SECRET=<new>`), redeploy Modal, then immediately update `SUPERK_CLEANER_SECRET` in Vercel and redeploy (and revoke any leaked Colab tunnel).
+   - **`GEMINI_API_KEY` / OpenAI-Compatible Keys:** Revoke compromised keys immediately in Google AI Studio / provider console, issue replacements, and update `.env.local` / Tauri OS Credential Store / Vercel env vars.
+   - **`SUPERK_PAIRING_TOKEN` (Chrome Extension Bridge):** Rotate live via `POST /api/extension/pair` (`127.0.0.1:3000`, Local-only) or restart Next.js, then re-pair the extension popup.
+3. **Verified Revocation & Incident Closure Criteria (Mandatory Before Closing Ticket):**
+   - Confirm old `SUPERK_ACCESS_PASSWORD` returns **`HTTP 401`** on Cloud `/`.
+   - Confirm old `SUPERK_CLEANER_SECRET` returns **`HTTP 401`** on Modal `/v1/models/status`.
+   - Confirm old `SUPERK_PAIRING_TOKEN` returns **`HTTP 401`** on `/api/extension/settings`.
+   - Confirm old `GEMINI_API_KEY` is deleted in provider console and returns `401`/`403` on `POST /api/translate/validate-key`.
+   - Record root cause, timeline, and follow-up actions in `docs/postmortems/YYYY-MM-DD-<incident>.md`.

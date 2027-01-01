@@ -6,8 +6,19 @@ import {
 import { executeGeminiTranslation } from "@/lib/server/geminiTranslationRouter";
 import { getSyncedExtensionSettings } from "@/lib/server/extensionSettingsStore";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
+import { isCloudDeployMode } from "@/lib/server/localRequest";
 import type { FlexibleGlossaryEntry } from "@/lib/translation/glossary";
 import type { TranslationObservabilityMeta } from "@/lib/translation/requestError";
+
+/** Caps upstream request budgets under Vercel's 60s maxDuration in Cloud Mode (COST-F03). */
+export const CLOUD_SERVERLESS_BUDGET_CAP_MS = 55_000;
+
+export function resolveCloudSafeBudgetMs(
+  localBudgetMs: number,
+  cloudCapMs = CLOUD_SERVERLESS_BUDGET_CAP_MS,
+): number {
+  return isCloudDeployMode() ? Math.min(localBudgetMs, cloudCapMs) : localBudgetMs;
+}
 
 export interface EffectiveTranslationContextInput<TGlossary = FlexibleGlossaryEntry> {
   apiKey?: string;
@@ -111,7 +122,7 @@ export async function dispatchGeminiImage<T>(
       payload: options.payload,
       initialKeyIndex: options.initialKeyIndex,
       attemptTimeoutMs: 28_000,
-      totalBudgetMs: 120_000,
+      totalBudgetMs: resolveCloudSafeBudgetMs(120_000),
       signal: options.signal,
       onModelSwitch: options.onModelSwitch,
       validateResponse: (data) => options.validateFixed(data as T),
@@ -129,7 +140,7 @@ export async function dispatchGeminiImage<T>(
     allowPreview: options.allowPreview,
     payload: options.payload,
     attemptTimeoutMs: 25_000,
-    totalBudgetMs: 60_000,
+    totalBudgetMs: resolveCloudSafeBudgetMs(60_000),
     onModelSwitch: options.onModelSwitch,
     validateSuccess: (response) => {
       const check = options.validateFixed(response);

@@ -1,18 +1,27 @@
 import { NextResponse } from "next/server";
-import { getGeminiKeyLimit } from "@/lib/server/geminiCatalog";
 import {
-  GeminiRequestError,
-  requestGemini,
-} from "@/lib/server/geminiRequest";
+  GeminiDiscoveryError,
+  geminiCatalogManager,
+  getGeminiKeyLimit,
+} from "@/lib/server/geminiCatalog";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
-import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 
 const MAX_VALIDATE_KEY_BODY_BYTES = 64 * 1024;
+const VALIDATE_KEY_TIMEOUT_MS = 10_000;
 
 interface ValidationRequestBody {
   apiKey?: string;
+}
+
+function httpStatusFromDiscoveryError(error: unknown): number {
+  if (!(error instanceof GeminiDiscoveryError)) return 502;
+  if (error.code === "UNAUTHORIZED") return 403;
+  if (error.code === "NO_GENERATE_CONTENT_MODEL") return 403;
+  const match = error.code.match(/^HTTP_(\d{3})$/);
+  if (match) return Number(match[1]);
+  return 502;
 }
 
 export async function POST(req: Request) {
@@ -57,38 +66,41 @@ export async function POST(req: Request) {
     );
   }
 
-  try {
-    await requestGemini({
-      apiKeys,
-      models: [...new Set(["gemini-3.8-flash", ...FIXED_IMAGE_MODELS])],
-      payload: {
-        contents: [{ parts: [{ text: "Reply only with OK." }] }],
-        generationConfig: { maxOutputTokens: 1, temperature: 0 },
-      },
-      attemptTimeoutMs: 10_000,
-      totalBudgetMs: 12_000,
-    });
+  // Validate keys via free metadata listing (GET /v1beta/models) rather than billable generateContent (COST-F01).
+  let sawQuota = false;
+  let lastStatus = 502;
 
-    return NextResponse.json({
-      valid: true,
-      message: "API Key พร้อมใช้งาน",
-    });
-  } catch (error) {
-    if (error instanceof GeminiRequestError && error.status === 429) {
+  for (const key of apiKeys) {
+    try {
+      await geminiCatalogManager.validateKey(key, AbortSignal.timeout(VALIDATE_KEY_TIMEOUT_MS));
       return NextResponse.json({
         valid: true,
-        message: "API Key ถูกต้อง แต่โควต้ากำลังอยู่ในช่วงคูลดาวน์",
+        message: "API Key พร้อมใช้งาน",
       });
+    } catch (error) {
+      const status = httpStatusFromDiscoveryError(error);
+      if (status === 429) {
+        sawQuota = true;
+        continue;
+      }
+      lastStatus = status;
     }
-
-    const message =
-      error instanceof GeminiRequestError && (error.status === 400 || error.status === 401 || error.status === 403)
-        ? "API Key ใช้งานไม่ได้หรือไม่มีสิทธิ์เรียก Gemini API"
-        : "ไม่สามารถตรวจสอบ API Key ได้ในขณะนี้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง";
-
-    return NextResponse.json(
-      { valid: false, message },
-      { status: error instanceof GeminiRequestError ? error.status : 502 },
-    );
   }
+
+  if (sawQuota) {
+    return NextResponse.json({
+      valid: true,
+      message: "API Key ถูกต้อง แต่โควต้ากำลังอยู่ในช่วงคูลดาวน์",
+    });
+  }
+
+  const message =
+    lastStatus === 400 || lastStatus === 401 || lastStatus === 403
+      ? "API Key ใช้งานไม่ได้หรือไม่มีสิทธิ์เรียก Gemini API"
+      : "ไม่สามารถตรวจสอบ API Key ได้ในขณะนี้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง";
+
+  return NextResponse.json(
+    { valid: false, message },
+    { status: lastStatus },
+  );
 }

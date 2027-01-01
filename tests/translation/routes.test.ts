@@ -18,7 +18,11 @@ vi.mock("@/lib/server/geminiTranslationRouter", async (importOriginal) => {
   };
 });
 
-import { GeminiRoutingError } from "@/lib/server/geminiCatalog";
+import {
+  GeminiDiscoveryError,
+  GeminiRoutingError,
+  geminiCatalogManager,
+} from "@/lib/server/geminiCatalog";
 import {
   GeminiRequestError,
   requestGemini,
@@ -403,19 +407,11 @@ test("image route propagates fail-fast retry timing from the shared router", asy
   });
 });
 
-test("API key validation accepts a working Gemini key", async () => {
-  requestGeminiMock.mockResolvedValue({
-    data: { candidates: [{ content: { parts: [{ text: "OK" }] } }] },
-    keyIndex: 0,
-    model: "gemini-2.5-flash-lite",
-    meta: {
-      provider: "gemini",
-      model: "gemini-2.5-flash-lite",
-      attemptCount: 1,
-      elapsedMs: 10,
-      fallbackCount: 0,
-    },
-  });
+test("API key validation accepts a working Gemini key via free metadata discovery", async () => {
+  const validateKeySpy = vi
+    .spyOn(geminiCatalogManager, "validateKey")
+    .mockResolvedValue({ valid: true, modelCount: 5 });
+
   const response = await validateGeminiKey(new Request("http://localhost/api/translate/validate-key", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -424,18 +420,15 @@ test("API key validation accepts a working Gemini key", async () => {
 
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ valid: true });
-  expect(requestGeminiMock).toHaveBeenCalledWith(
-    expect.objectContaining({ apiKeys: ["good-key"] }),
-  );
+  expect(validateKeySpy).toHaveBeenCalledWith("good-key", expect.anything());
+  expect(requestGeminiMock).not.toHaveBeenCalled();
 });
 
 test("API key validation splits comma-separated multi-key pools", async () => {
-  requestGeminiMock.mockResolvedValue({
-    data: { candidates: [{ content: { parts: [{ text: "OK" }] } }] },
-    keyIndex: 0,
-    model: "gemini-3.8-flash",
-    meta: { provider: "gemini", model: "gemini-3.8-flash", attemptCount: 1, elapsedMs: 1, fallbackCount: 0 },
-  });
+  const validateKeySpy = vi
+    .spyOn(geminiCatalogManager, "validateKey")
+    .mockRejectedValueOnce(new GeminiDiscoveryError("bad", "UNAUTHORIZED"))
+    .mockResolvedValueOnce({ valid: true, modelCount: 3 });
 
   const response = await validateGeminiKey(
     new Request("http://localhost/api/translate/validate-key", {
@@ -446,14 +439,13 @@ test("API key validation splits comma-separated multi-key pools", async () => {
   );
 
   expect(response.status).toBe(200);
-  expect(requestGeminiMock).toHaveBeenCalledWith(
-    expect.objectContaining({ apiKeys: ["key-1", "key-2", "key-3"] }),
-  );
+  expect(validateKeySpy).toHaveBeenNthCalledWith(1, "key-1", expect.anything());
+  expect(validateKeySpy).toHaveBeenNthCalledWith(2, "key-2", expect.anything());
 });
 
 test("API key validation keeps a quota-limited but valid key usable", async () => {
-  requestGeminiMock.mockRejectedValue(
-    new GeminiRequestError("quota", "GEMINI_QUOTA", 429, true, 5_000),
+  vi.spyOn(geminiCatalogManager, "validateKey").mockRejectedValue(
+    new GeminiDiscoveryError("quota", "HTTP_429"),
   );
   const response = await validateGeminiKey(new Request("http://localhost/api/translate/validate-key", {
     method: "POST",
@@ -469,8 +461,8 @@ test("API key validation keeps a quota-limited but valid key usable", async () =
 });
 
 test("API key validation rejects an unauthorized key", async () => {
-  requestGeminiMock.mockRejectedValue(
-    new GeminiRequestError("invalid key", "GEMINI_UPSTREAM", 403, false),
+  vi.spyOn(geminiCatalogManager, "validateKey").mockRejectedValue(
+    new GeminiDiscoveryError("invalid key", "UNAUTHORIZED"),
   );
   const response = await validateGeminiKey(new Request("http://localhost/api/translate/validate-key", {
     method: "POST",

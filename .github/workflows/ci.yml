@@ -3,7 +3,15 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE"
   workflow_dispatch:
 
 permissions:
@@ -163,6 +171,7 @@ jobs:
           status=0
           # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): unpatched in pillow==13.0.0 (fix_versions=[]);
           # affects only PIL.ImageMath divide/modulo on mode-I images, which is never imported in ocr-service.
+          # Exception Owner: @krgame00 | Next Review: 2027-02-01 (monthly cadence; remove once upstream fix ships — SEC-F03).
           pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements.lock -f json -o audit-reports/pip-audit-base.json || status=1
           pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements-prod.lock -f json -o audit-reports/pip-audit-prod.json || status=1
           pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r ocr-service/requirements-lama.lock -f json -o audit-reports/pip-audit-lama.json || status=1

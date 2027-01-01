@@ -9,7 +9,8 @@ import {
   resolveEffectiveTranslationContext,
 } from "@/lib/server/geminiDispatch";
 import type { TranslationObservabilityMeta } from "@/lib/translation/requestError";
-import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
+import { getAutoFallbackImageModels } from "@/lib/translation/imageModelChoices";
+import { recordSessionTokenUsage } from "@/lib/translation/sessionTokenUsage";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 import {
@@ -310,16 +311,17 @@ async function handleTranslationRequest(
           code: "GEMINI_API_KEY_MISSING",
         }, { status: 500 });
       }
+      const autoModels = getAutoFallbackImageModels();
       const retryModels = [
         "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
-        ...FIXED_IMAGE_MODELS.filter((m) => m !== "gemini-3.8-flash" && m !== "gemini-3.5-flash-lite"),
+        ...autoModels.filter((m) => m !== "gemini-3.8-flash" && m !== "gemini-3.5-flash-lite"),
       ];
       const models = modelPreference && modelPreference !== "auto"
         ? [modelPreference]
         : isRetry
           ? retryModels
-          : [...FIXED_IMAGE_MODELS];
+          : autoModels;
       let initialKeyIndex = 0;
       if (useFixedRouter && rotationLength > 0) {
         initialKeyIndex = fixedImageKeyIndex % rotationLength;
@@ -464,6 +466,9 @@ async function handleTranslationRequest(
           ...(cropPackCrops ? { ladderStep: "crop" as const } : {}),
         }
       : undefined;
+    if (responseMeta) {
+      recordSessionTokenUsage(responseMeta);
+    }
     writeServerLog({
       level: "info",
       category: "translate",

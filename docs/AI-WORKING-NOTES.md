@@ -1,5 +1,19 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Cost & Security Governance Audit Remediation (`COST-F01`–`COST-F04`, `SEC-F01`–`SEC-F05`) — 2027-01-01
+
+### Status: VERIFIED WORKING (Vitest `7/7` (`122/122`) PASS, `ruff check modal_app.py` PASS, `447 files < 600`, `tsc=0`, `eslint=0`, `madge 393 files / 0 cycles`; prior CI Run `53145656933` on `7397f38` passed 6/6 jobs)
+
+1) **AI Cost Safeguards, Zero-Token Key Check & Cloud Timeout Parity (`COST-F01`–`COST-F04`):**
+   - Added `PAID_ONLY_IMAGE_MODELS` & `getAutoFallbackImageModels()` in `lib/translation/imageModelChoices.ts`, excluding Tier 3 paid-only models (`gemini-4-carbon`, `gemini-3.1-pro-preview`) from Auto fallback in `src/app/api/translate/handler.ts` and `src/app/api/story-summary/route.ts` unless `SUPERK_ALLOW_PAID_TIER_AUTO=1` (manual selection preserved).
+   - Switched `POST /api/translate/validate-key` (`route.ts`) from billable `generateContent` to free metadata discovery via `geminiCatalogManager.validateKey()` (`GET /v1beta/models`), updating `tests/translation/routes.test.ts`.
+   - Added `lib/translation/sessionTokenUsage.ts` (per-model & cumulative token/retry accumulator + `checkSessionTokenBudget()`) wired into `src/app/api/translate/handler.ts`, plus `docs/COST-BASELINE.md`.
+   - Added `resolveCloudSafeBudgetMs()` (`<= 55_000 ms` under `SUPERK_DEPLOY_MODE=cloud` matching `vercel.json` `60s`) in `lib/server/geminiDispatch.ts` & `lib/server/translationProviders.ts`, configurable `SUPERK_MODAL_SCALEDOWN_SECONDS` (default `60s`) in `ocr-service/modal_app.py`, and `paths-ignore` for docs-only commits in `.github/workflows/ci.yml`.
+
+2) **Security Controls Governance & Delta SCR Round 2 (`SEC-F01`–`SEC-F05`):**
+   - Recorded Delta Security Code Review Round 2 (`4d36cb6..7397f38`) in `SECURITY-CODE-AUDIT.md` §12 and updated `docs/plans/release-plan-v0.2.md` Release Sign-Offs to `7397f38` (CI Run `53145656933` 6/6 green) + §6 Security Evidence Renewal Schedule.
+   - Created root `SECURITY.md` (supported versions, vulnerability reporting, active CVE exception register with `Next Review: 2027-02-01`, `MIT` vs runtime `GPL-3.0-only` weights notice, renewal schedule), added §6 Security Incident, Emergency Credential Rotation & Verified Revocation Closure Checklist to `docs/RUNBOOK.md`, annotated `CVE-2026-137940` review date in `.github/workflows/ci.yml`, and added `tests/server/costAndSecurityGovernance.test.ts` (5 tests).
+
 ## Accessibility Audit Remediation (`ACC-F01`–`ACC-F06`) + CI `53137062812` Fix — 2027-01-01
 
 ### Status: VERIFIED WORKING (Vitest `8/8` (`48/48`) PASS, `chrome-extension/background.js` syntax PASS, `446 files < 600`, `tsc=0`, `eslint=0`, `madge 392 files / 0 cycles`)

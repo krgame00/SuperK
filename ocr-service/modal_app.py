@@ -16,6 +16,8 @@ import modal
 APP_NAME = "superk-ocr-service"
 MODELS_MOUNT = "/vol/models"
 CACHE_MOUNT = "/vol/cache"
+# Configurable idle GPU hold (default 60s, clamped 30..300s) to curb idle T4 billing (COST-F03).
+MODAL_SCALEDOWN_SECONDS = max(30, min(300, int(os.environ.get("SUPERK_MODAL_SCALEDOWN_SECONDS", "60"))))
 
 app = modal.App(APP_NAME)
 models_volume = modal.Volume.from_name("superk-ocr-models", create_if_missing=True)
@@ -67,7 +69,7 @@ def _ensure_baseline_models(model_dir: Path, manifest_path: Path) -> None:
     gpu="T4",
     memory=8192,
     timeout=600,
-    scaledown_window=120,
+    scaledown_window=MODAL_SCALEDOWN_SECONDS,
     max_containers=1,
     volumes={
         MODELS_MOUNT: models_volume,

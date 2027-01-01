@@ -14,6 +14,7 @@ import {
   localNotConfiguredBody,
   redactLocalSecrets,
 } from "@/lib/server/localEngine";
+import { resolveCloudSafeBudgetMs } from "@/lib/server/geminiDispatch";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 import { redactLogText } from "@/lib/logger/sanitize";
 import { sanitizeTranslationPayloadJson } from "@/lib/translation/sanitizer";
@@ -104,8 +105,8 @@ export async function handleOpenAICompatible({
       apiKey: translateApiKey,
       model,
       payload,
-      attemptTimeoutMs: 60_000,
-      totalBudgetMs: 180_000,
+      attemptTimeoutMs: resolveCloudSafeBudgetMs(60_000, 50_000),
+      totalBudgetMs: resolveCloudSafeBudgetMs(180_000),
       signal,
     });
 
@@ -307,8 +308,8 @@ export async function handleLocalTranslate({
       payload,
       // A cold daemon must load a multi-GB vision model into VRAM before the
       // first token, so the local budget sits far above the 9router's.
-      attemptTimeoutMs: 300_000,
-      totalBudgetMs: 400_000,
+      attemptTimeoutMs: resolveCloudSafeBudgetMs(300_000, 50_000),
+      totalBudgetMs: resolveCloudSafeBudgetMs(400_000),
       signal,
       pinnedHostname: validation.hostname,
       resolvedIps: validation.resolvedIps,

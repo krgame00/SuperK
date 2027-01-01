@@ -22,6 +22,25 @@ export const FIXED_IMAGE_MODELS = [
   "gemini-3.1-pro-preview",
 ] as const;
 
+// Tier 3 models have 0 free-tier RPD (paid billing only) — excluded from Auto
+// fallback unless explicitly opted in via `allowPaidTier` or `SUPERK_ALLOW_PAID_TIER_AUTO=1` (COST-F01).
+export const PAID_ONLY_IMAGE_MODELS: ReadonlySet<string> = new Set([
+  "gemini-4-carbon",
+  "gemini-3.1-pro-preview",
+]);
+
+export function getAutoFallbackImageModels(options?: {
+  allowPaidTier?: boolean;
+}): string[] {
+  const allowPaid =
+    options?.allowPaidTier === true ||
+    (typeof process !== "undefined" &&
+      process.env?.SUPERK_ALLOW_PAID_TIER_AUTO === "1");
+  return allowPaid
+    ? [...FIXED_IMAGE_MODELS]
+    : FIXED_IMAGE_MODELS.filter((id) => !PAID_ONLY_IMAGE_MODELS.has(id));
+}
+
 // This fixed fallback remains in Auto for rollback compatibility, but should
 // not be recommended as a Manual choice: it failed the real image workload in
 // prior verification.
