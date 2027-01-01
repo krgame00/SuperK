@@ -70,10 +70,10 @@
 
 | Role | Owner | Candidate SHA / Verified CI Run | Status | Date |
 | :--- | :--- | :---: | :---: | :---: |
-| Engineering Lead | `@krgame00` | `7397f38` (CI Run `53145656933` **6/6 green**) → next tag `v0.2.1` | **Approved** | `2027-01-01` |
-| Security Reviewer | `@krgame00` | `7397f38` (Delta SCR §12 + CI `dependency-audit` **0 vulns**) | **Approved** | `2027-01-01` |
-| QA / Product Owner | `@krgame00` | `7397f38` (Vitest + Pytest + E2E + Cargo + Win scripts + A11y/Privacy/BL) | **Approved** | `2027-01-01` |
-| Operations / Release Owner | `@krgame00` | `7397f38` (Local Single-User Studio + Bounded Exceptions `WA-F02`/`WA-F03`) | **Approved** | `2027-01-01` |
+| Engineering Lead | `@krgame00` | `4990525` (CI Run `53147247625` **6/6 green**, tag `v0.2.1` published) | **Approved** | `2027-01-01` |
+| Security Reviewer | `@krgame00` | `4990525` (Delta SCR §12 + `SECURITY.md` + CI `dependency-audit` **0 vulns**) | **Approved** | `2027-01-01` |
+| QA / Product Owner | `@krgame00` | `4990525` (Vitest + Pytest + E2E + Cargo + Win scripts + A11y/Privacy/BL/Cost) | **Approved** | `2027-01-01` |
+| Operations / Release Owner | `@krgame00` | `4990525` (tag `v0.2.1` Latest Release + Bounded Exceptions `WA-F02`/`WA-F03`) | **Approved** | `2027-01-01` |
 
 ---
 
@@ -81,8 +81,8 @@
 
 | Control / Evidence | Owner | Latest Verified Date | Renewal Cadence / Trigger | Next Scheduled Review |
 | :--- | :---: | :---: | :--- | :---: |
-| **Security Code Review / Delta SCR** (`SECURITY-CODE-AUDIT.md`) | `@krgame00` | `2027-01-01` (`7397f38`) | Every minor release or security-boundary PR | Next minor release |
-| **3-Ecosystem Dependency Audit** (`ci.yml` + `CVE-2026-137940` exception) | `@krgame00` | `2027-01-01` (CI `53145656933`) | Every code push + monthly exception review | **`2027-02-01`** |
+| **Security Code Review / Delta SCR** (`SECURITY-CODE-AUDIT.md`) | `@krgame00` | `2027-01-01` (`4990525` / `v0.2.1`) | Every minor release or security-boundary PR | Next minor release |
+| **3-Ecosystem Dependency Audit** (`ci.yml` + `CVE-2026-137940` exception) | `@krgame00` | `2027-01-01` (CI `53147247625`) | Every code push + monthly exception review | **`2027-02-01`** |
 | **Backup & Restore Drill** (`restoreDrill.test.ts` + `test_restore_drill.py`) | `@krgame00` | `2027-01-01` | Every minor release & schema change | Next minor release |
 | **Bounded Exceptions (`WA-F02`, `WA-F03`)** | `@krgame00` | `2026-12-31` | Hard max `30` days (renew or remediate) | **`2027-01-30`** |
 | **Credential Rotation Tabletop (`docs/RUNBOOK.md` §6)** | `@krgame00` | `2027-01-01` | Semi-annual or post-incident | **`2027-07-01`** |

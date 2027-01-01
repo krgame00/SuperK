@@ -136,7 +136,8 @@ describe("Cost & Security Controls Governance Remediation (COST-F01..F04 & SEC-F
     expect(runbook).toContain("Verified Revocation");
 
     const releasePlan = readRepo("docs/plans/release-plan-v0.2.md");
-    expect(releasePlan).toContain("53145656933");
+    expect(releasePlan).toContain("4990525");
+    expect(releasePlan).toContain("53147247625");
     expect(releasePlan).toContain("Evidence Renewal Schedule");
   });
 });
