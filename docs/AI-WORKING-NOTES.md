@@ -1,5 +1,13 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Fix Windows 8.3 Short Path Ownership Normalization (`scripts/service-ownership.ps1`) — 2027-01-01
+
+### Status: VERIFIED WORKING (`18/18` Windows scripts Vitest PASS under simulated 8.3 short `TEMP=SUPERK~2`, `eslint=0`, `tsc=0`, `444 files < 600`)
+
+- **Root Cause (surfaced on `windows-latest` CI Run `53110150208`):** On GitHub Actions `windows-latest`, `os.tmpdir()` returns 8.3 short paths (`C:\Users\RUNNER~1\AppData\Local\Temp\...`). In Windows PowerShell 5.1, `[IO.Path]::GetFullPath($ProjectRoot)` expanded `$rootPath`, while process `CommandLine`/`ExecutablePath` were compared raw — and `.NET Framework` `GetFullPath()` also failed to expand nested 8.3 short segments when the leaf file (`.next\standalone\server.js`) did not yet exist on disk, causing `Test-SuperKServiceProcess` to return `$false` and `productionWatchdog.test.ts` to emit `skip-foreign`.
+- **Fix:** Added `Resolve-SuperKNormalizedPath` in `scripts/service-ownership.ps1` (normalizing rooted paths via `[IO.Path]::GetFullPath` and expanding the deepest existing ancestor via `[IO.File]::Exists`/`[IO.Directory]::Exists` when `~` segments remain on non-existent leaves) and wired it across `$rootPath`, `$nodeEntrypoint`, `$entrypoint`, and `$ProcessInfo.ExecutablePath`.
+- **Regression Test:** Added `ownership matches Windows 8.3 short paths against expanded project root` in `tests/scripts/serviceOwnership.test.ts` using `[char]34` quoting (`3/3` files, `18/18` tests passed under `TEMP=SUPERK~2`).
+
 ## Testing & QA Audit Remediation (`QA-F01`–`QA-F07`) — 2027-01-01
 
 ### Status: VERIFIED WORKING (Vitest 9 suites `47 passed | 1 skipped` `ACT_WARNS=0`, `nextServer.integration` `5/5` PASS, Playwright E2E `21 passed | 1 skipped | 0 failed` in `25.19s`, Python `pytest --cov=app` `455 passed, 3 deselected` `88%` cov, `ruff`/`mypy`/`tsc`/`eslint`/`check-file-size`/`madge` PASS)

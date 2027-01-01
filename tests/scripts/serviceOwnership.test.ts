@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
 
@@ -84,4 +85,52 @@ test.skipIf(process.platform !== "win32")("shutdown terminates entire process tr
   expect(result.success).toBe(true);
   const stoppedChildren = result.stopped.filter((s: any) => s.Id === 201 || s.Tree === true);
   expect(stoppedChildren.length).toBeGreaterThan(0);
+});
+
+test.skipIf(process.platform !== "win32")("ownership matches Windows 8.3 short paths against expanded project root", () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "superk-short-path-ownership-"));
+  fs.mkdirSync(path.join(tempRoot, "ocr-service", ".venv", "Scripts"), { recursive: true });
+  try {
+    const scriptPath = ownershipScript.replaceAll("'", "''");
+    const safeTempRoot = tempRoot.replaceAll("'", "''");
+    const command = `
+      $ErrorActionPreference = 'Stop'
+      . '${scriptPath}'
+      $q = [char]34
+      $fso = New-Object -ComObject Scripting.FileSystemObject
+      $shortRoot = $fso.GetFolder('${safeTempRoot}').ShortPath
+      $webShort = [pscustomobject]@{
+        ExecutablePath = 'C:\\Node\\node.exe'
+        CommandLine = ('node.exe ' + $q + (Join-Path $shortRoot '.next\\standalone\\server.js') + $q)
+      }
+      $ocrShort = [pscustomobject]@{
+        ExecutablePath = (Join-Path $shortRoot 'ocr-service\\.venv\\Scripts\\uvicorn.exe')
+        CommandLine = 'uvicorn.exe app.api:app --port 8765'
+      }
+      $pythonShortEntry = [pscustomobject]@{
+        ExecutablePath = 'C:\\Python\\python.exe'
+        CommandLine = ('python.exe ' + $q + (Join-Path $shortRoot 'ocr-service\\.venv\\Scripts\\uvicorn.exe') + $q + ' app.api:app --port 8765')
+      }
+      $foreignTraversal = [pscustomobject]@{
+        ExecutablePath = 'C:\\Node\\node.exe'
+        CommandLine = ('node.exe ' + $q + (Join-Path $shortRoot '..\\other\\.next\\standalone\\server.js') + $q)
+      }
+      ConvertTo-Json -Compress -InputObject @(
+        (Test-SuperKServiceProcess -ProcessInfo $webShort -ProjectRoot $shortRoot),
+        (Test-SuperKServiceProcess -ProcessInfo $ocrShort -ProjectRoot $shortRoot),
+        (Test-SuperKServiceProcess -ProcessInfo $pythonShortEntry -ProjectRoot $shortRoot),
+        (Test-SuperKServiceProcess -ProcessInfo $foreignTraversal -ProjectRoot $shortRoot)
+      )
+    `;
+    const result = JSON.parse(
+      execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command],
+        { encoding: "utf8", windowsHide: true, timeout: 15000 },
+      ).trim(),
+    );
+    expect(result).toEqual([true, true, true, false]);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
 });
