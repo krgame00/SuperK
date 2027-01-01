@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { AlertTriangle, CheckCircle2, ClipboardCheck, X } from "lucide-react";
+import { useModalDialogA11y } from "@/hooks/useModalDialogA11y";
 import {
   PAGE_READINESS_META,
   PAGE_READINESS_ORDER,
@@ -23,6 +24,8 @@ export function BookReadinessSummaryModal({
   onJumpToPage,
 }: BookReadinessSummaryModalProps): ReactElement | null {
   const [filterStatus, setFilterStatus] = useState<PageReadinessStatus | "all" | "pending">("pending");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y(isOpen, onClose, dialogRef);
 
   if (!isOpen) return null;
 
@@ -36,10 +39,11 @@ export function BookReadinessSummaryModal({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[105] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="สรุปความสมบูรณ์ทั้งเล่ม"
+      aria-labelledby="book-readiness-modal-title"
       onClick={onClose}
     >
       <div
@@ -48,13 +52,13 @@ export function BookReadinessSummaryModal({
       >
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-border/60">
           <div className="flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-primary/15 text-primary flex-shrink-0">
+            <div className="p-2 rounded-xl bg-primary/15 text-primary-text flex-shrink-0">
               <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-foreground">
+              <h2 id="book-readiness-modal-title" className="text-base font-bold text-foreground">
                 สรุปความสมบูรณ์ทั้งเล่ม ({summary.totalPages} หน้า)
-              </h3>
+              </h2>
               <p className="text-xs text-muted mt-0.5">
                 {pendingCount === 0
                   ? "ทุกหน้าพร้อมส่งออกแล้ว"
@@ -175,7 +179,7 @@ export function BookReadinessSummaryModal({
                       {page.pendingSummary}
                     </p>
                   </div>
-                  <span className="flex-shrink-0 text-[11px] font-semibold text-primary">
+                  <span className="flex-shrink-0 text-[11px] font-semibold text-primary-text">
                     ไปที่หน้านี้ →
                   </span>
                 </button>

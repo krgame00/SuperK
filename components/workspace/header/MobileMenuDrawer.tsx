@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   BookOpen,
   Clock,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import type { WorkspaceHeaderHostProps } from "./types";
 import { normalizePageExportSource } from "@/lib/export/pageSource";
+import { useModalDialogA11y } from "@/hooks/useModalDialogA11y";
 
 export function formatStopwatchTime(elapsedMs: number): string {
   const safeMs = Math.max(0, Number.isFinite(elapsedMs) ? elapsedMs : 0);
@@ -121,6 +123,9 @@ export function MobileMenuDrawer({
   handleUndo,
   handleRedo,
 }: MobileMenuDrawerProps) {
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y(true, onCloseMobileMenu, drawerRef);
+
   return (
         <>
           <div
@@ -129,6 +134,7 @@ export function MobileMenuDrawer({
             onClick={onCloseMobileMenu}
           />
           <div
+            ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-label="เมนูหลัก SuperK"

@@ -229,7 +229,7 @@ export function ColabMagicConnectHost(): ReactElement | null {
           autoFocus
           disabled={isConnecting}
           onClick={() => void handleConfirmConnect()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-content transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-60"
         >
           {isConnecting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
           <span>{isConnecting ? "กำลังเชื่อมต่อ..." : "เชื่อมต่อและทดสอบเลย"}</span>

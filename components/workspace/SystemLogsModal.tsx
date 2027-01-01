@@ -5,9 +5,10 @@ import {
   useEffect,
   useMemo,
   useCallback,
+  useRef,
   type ReactElement,
 } from "react";
-import { useDismissable } from "@/hooks/useDismissable";
+import { useModalDialogA11y } from "@/hooks/useModalDialogA11y";
 import {
   X,
   ScrollText,
@@ -287,12 +288,14 @@ export function SystemLogsModal({
     });
   };
 
-  useDismissable(isOpen, onClose);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y(isOpen, onClose, dialogRef);
 
   if (!isOpen) return null;
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="system-logs-modal-title"

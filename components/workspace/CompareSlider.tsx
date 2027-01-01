@@ -269,7 +269,7 @@ export function CompareSlider({
             data-testid="compare-slider-handle"
             onKeyDown={handleKeyDown}
             onDoubleClick={handleDoubleClick}
-            className={`pointer-events-auto absolute top-1/2 left-1/2 w-9 h-9 rounded-full bg-surface border-2 border-primary text-primary-foreground flex items-center justify-center shadow-xl cursor-ew-resize hover:scale-110 active:scale-95 transition-transform focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
+            className={`pointer-events-auto absolute top-1/2 left-1/2 w-9 h-9 rounded-full bg-surface border-2 border-primary text-primary-content flex items-center justify-center shadow-xl cursor-ew-resize hover:scale-110 active:scale-95 transition-transform focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
               isDragging ? "ring-2 ring-primary scale-110 bg-primary/20 text-white" : "bg-neutral-900 text-neutral-200"
             }`}
             style={{

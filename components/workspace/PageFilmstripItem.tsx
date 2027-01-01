@@ -1,7 +1,7 @@
 "use client";
 
 import type { DragEvent, ReactElement } from "react";
-import { AlertCircle, Check, Circle, Copy, Sparkles, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, Check, Circle, Copy, Sparkles, Trash2 } from "lucide-react";
 import type {
   PageTranslationFailure,
   PageTranslationSuccess,
@@ -36,6 +36,7 @@ export interface PageFilmstripItemProps {
   duplicateInfo?: PageDuplicateInfo;
   onSelect: (index: number) => void;
   onDelete: (index: number) => void;
+  onMovePage?: (fromIndex: number, toIndex: number) => void;
   onDragStart: (index: number, event: DragEvent<HTMLButtonElement>) => void;
   onDragOver: (index: number, event: DragEvent<HTMLButtonElement>) => void;
   onDragLeave: () => void;
@@ -60,6 +61,7 @@ export function PageFilmstripItem({
   duplicateInfo,
   onSelect,
   onDelete,
+  onMovePage,
   onDragStart,
   onDragOver,
   onDragLeave,
@@ -222,7 +224,39 @@ export function PageFilmstripItem({
         </span>
       </button>
 
-      <div className="flex min-h-6 w-full items-center justify-center">
+      <div className="flex min-h-6 w-full items-center justify-center gap-0.5">
+        {onMovePage && totalPages > 1 && (
+          <>
+            <button
+              type="button"
+              disabled={index === 0}
+              data-testid={`page-move-prev-${index}`}
+              aria-label={`ย้ายหน้า ${index + 1} ขึ้น`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMovePage(index, index - 1);
+              }}
+              className="inline-flex min-h-6 min-w-6 items-center justify-center rounded text-muted opacity-0 [@media(hover:none)]:opacity-100 transition-opacity duration-150 hover:bg-surface-hover hover:text-foreground disabled:opacity-20 disabled:cursor-not-allowed group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transition-none cursor-pointer"
+              title={`ย้ายหน้า ${index + 1} ขึ้น`}
+            >
+              <ArrowUp className="h-3 w-3" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={index >= totalPages - 1}
+              data-testid={`page-move-next-${index}`}
+              aria-label={`ย้ายหน้า ${index + 1} ลง`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMovePage(index, index + 1);
+              }}
+              className="inline-flex min-h-6 min-w-6 items-center justify-center rounded text-muted opacity-0 [@media(hover:none)]:opacity-100 transition-opacity duration-150 hover:bg-surface-hover hover:text-foreground disabled:opacity-20 disabled:cursor-not-allowed group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary motion-reduce:transition-none cursor-pointer"
+              title={`ย้ายหน้า ${index + 1} ลง`}
+            >
+              <ArrowDown className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </>
+        )}
         <button
           type="button"
           data-testid={`page-delete-btn-${index}`}

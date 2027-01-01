@@ -271,13 +271,13 @@ export function SettingsSystemAndExportSection({
             aria-checked={autoProceedOnReview}
             aria-label="เปิด/ปิดการแปลต่อเนื่องอัตโนมัติ"
             onClick={() => onAutoProceedOnReviewChange?.(!autoProceedOnReview)}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               autoProceedOnReview ? "bg-amber-500" : "bg-surface-hover"
             }`}
           >
             <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                autoProceedOnReview ? "translate-x-4" : "translate-x-0"
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                autoProceedOnReview ? "translate-x-5" : "translate-x-0"
               }`}
             />
           </button>
@@ -301,13 +301,13 @@ export function SettingsSystemAndExportSection({
             aria-checked={nsfwBypassMode}
             aria-label="เปิด/ปิดโหมด 18+ หั่นภาพหลบเซนเซอร์"
             onClick={() => onNsfwBypassModeChange?.(!nsfwBypassMode)}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               nsfwBypassMode ? "bg-red-500" : "bg-surface-hover"
             }`}
           >
             <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                nsfwBypassMode ? "translate-x-4" : "translate-x-0"
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                nsfwBypassMode ? "translate-x-5" : "translate-x-0"
               }`}
             />
           </button>
@@ -409,13 +409,13 @@ export function SettingsSystemAndExportSection({
                 }
               }
             }}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               desktopNotifyOptIn ? "bg-primary" : "bg-surface-hover"
             }`}
           >
             <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                desktopNotifyOptIn ? "translate-x-4" : "translate-x-0"
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                desktopNotifyOptIn ? "translate-x-5" : "translate-x-0"
               }`}
             />
           </button>

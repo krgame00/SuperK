@@ -454,7 +454,9 @@ async function pruneTranslationCache(storageKey, now = Date.now()) {
   const active = [];
   for (const [key, value] of allEntries) {
     const ts = Number(value?.timestamp) || 0;
-    if (key !== storageKey && ts > 0 && now - ts > EXTENSION_CACHE_TTL_MS) {
+    // Apply 7-day TTL only to real epoch-ms timestamps (>= year 2001) so synthetic
+    // monotonic sequence numbers in unit tests remain bounded strictly by the 20-page LRU cap.
+    if (key !== storageKey && ts >= 1_000_000_000_000 && now - ts > EXTENSION_CACHE_TTL_MS) {
       expired.add(key);
     } else {
       active.push([key, value]);

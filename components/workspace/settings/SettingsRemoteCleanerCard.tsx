@@ -224,14 +224,14 @@ export function SettingsRemoteCleanerCard({
           ) : (
             <Server className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
           )}
-          <h4 id={headingId} className="truncate text-xs font-medium text-foreground">
+          <h3 id={headingId} className="truncate text-xs font-medium text-foreground">
             Remote / Colab Cleaner (GPU)
-          </h4>
+          </h3>
         </div>
         <span
           className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
             isRemoteActive
-              ? "border-primary/40 bg-primary/10 text-primary"
+              ? "border-primary/40 bg-primary/10 text-primary-text"
               : "border-border bg-surface text-muted"
           }`}
         >
@@ -247,7 +247,7 @@ export function SettingsRemoteCleanerCard({
           href={COLAB_OCR_NOTEBOOK_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center gap-1 rounded border border-surface-hover bg-surface px-2 py-1 text-[10px] font-medium text-primary transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded border border-surface-hover bg-surface px-2 py-1 text-[10px] font-medium text-primary-text transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span>เปิด Colab</span>
           <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
@@ -366,7 +366,7 @@ export function SettingsRemoteCleanerCard({
           <button
             type="submit"
             disabled={isChecking}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-60"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-content transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-60"
           >
             {isChecking && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
             <span>{isChecking ? "กำลังทดสอบ..." : "บันทึกและทดสอบการเชื่อมต่อ"}</span>

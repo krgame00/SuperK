@@ -197,10 +197,43 @@ export function OcrAreaTool({
     target.addEventListener("pointercancel", onPointerUp);
   };
 
+  const handleSelectionBoxKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.altKey ? 30 : 10;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopPropagation();
+      setRect((prev) => {
+        if (e.shiftKey) {
+          const nextW = e.key === "ArrowRight" ? prev.width + step : e.key === "ArrowLeft" ? prev.width - step : prev.width;
+          const nextH = e.key === "ArrowDown" ? prev.height + step : e.key === "ArrowUp" ? prev.height - step : prev.height;
+          return {
+            ...prev,
+            width: Math.max(40, Math.min(nw - prev.x, nextW)),
+            height: Math.max(30, Math.min(nh - prev.y, nextH)),
+          };
+        }
+        const nextX = e.key === "ArrowRight" ? prev.x + step : e.key === "ArrowLeft" ? prev.x - step : prev.x;
+        const nextY = e.key === "ArrowDown" ? prev.y + step : e.key === "ArrowUp" ? prev.y - step : prev.y;
+        return {
+          ...prev,
+          x: Math.max(0, Math.min(nw - prev.width, nextX)),
+          y: Math.max(0, Math.min(nh - prev.height, nextY)),
+        };
+      });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (!loading) void onDetectRegion(rect);
+    }
+  };
+
   const portalBox = activeContainer
     ? createPortal(
         <div
           data-ocr-selection-box="true"
+          tabIndex={0}
+          role="application"
+          aria-label="กรอบเลือกพื้นที่ OCR ใช้ปุ่มลูกศรเพื่อย้ายกรอบ หรือ Shift+ลูกศรเพื่อปรับขนาด กด Enter เพื่อตรวจจับ"
+          onKeyDown={handleSelectionBoxKeyDown}
           style={{
             position: "absolute",
             left: `${rect.x}px`,
@@ -210,13 +243,13 @@ export function OcrAreaTool({
             zIndex: 48,
             cursor: "move",
           }}
-          className="border-2 border-dashed border-primary bg-primary/15 backdrop-blur-[0.5px] rounded-lg shadow-[0_0_24px_rgba(var(--primary-rgb),0.55)] flex flex-col justify-between p-1.5 select-none pointer-events-auto"
+          className="border-2 border-dashed border-primary bg-primary/15 backdrop-blur-[0.5px] rounded-lg shadow-[0_0_24px_rgba(var(--primary-rgb),0.55)] flex flex-col justify-between p-1.5 select-none pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           onPointerDown={handleBoxPointerDown}
         >
           {/* Top Label & Move icon */}
           <div className="flex items-center gap-1.5 pointer-events-none text-[11px] font-bold text-primary-content bg-primary/95 px-2 py-0.5 rounded-md shadow-xs w-fit">
-            <Move className="w-3 h-3" />
-            <span>ลากย้ายกรอบ / ย่อ-ขยายที่มุม</span>
+            <Move className="w-3 h-3" aria-hidden="true" />
+            <span>ลากย้ายกรอบ / ย่อ-ขยายที่มุม (หรือใช้ลูกศร)</span>
           </div>
 
           {/* Bottom Dimensions badge */}
@@ -224,31 +257,39 @@ export function OcrAreaTool({
             {Math.round(rect.width)} × {Math.round(rect.height)} px
           </div>
 
-          {/* 4 Corner Resize Handles */}
+          {/* 4 Corner Resize Handles (>= 24x24px per WCAG 2.5.8 / ACC-F02) */}
           <div
             data-handle="nw"
             onPointerDown={(e) => handleResizePointerDown(e, "nw")}
-            className="absolute -top-2 -left-2 w-4 h-4 bg-surface border-2 border-primary rounded-sm cursor-nwse-resize shadow-lg hover:scale-125 transition-transform"
+            className="absolute -top-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize"
             title="ปรับขนาด (บน-ซ้าย)"
-          />
+          >
+            <span className="w-4 h-4 bg-surface border-2 border-primary rounded-sm shadow-lg" />
+          </div>
           <div
             data-handle="ne"
             onPointerDown={(e) => handleResizePointerDown(e, "ne")}
-            className="absolute -top-2 -right-2 w-4 h-4 bg-surface border-2 border-primary rounded-sm cursor-nesw-resize shadow-lg hover:scale-125 transition-transform"
+            className="absolute -top-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize"
             title="ปรับขนาด (บน-ขวา)"
-          />
+          >
+            <span className="w-4 h-4 bg-surface border-2 border-primary rounded-sm shadow-lg" />
+          </div>
           <div
             data-handle="sw"
             onPointerDown={(e) => handleResizePointerDown(e, "sw")}
-            className="absolute -bottom-2 -left-2 w-4 h-4 bg-surface border-2 border-primary rounded-sm cursor-nesw-resize shadow-lg hover:scale-125 transition-transform"
+            className="absolute -bottom-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize"
             title="ปรับขนาด (ล่าง-ซ้าย)"
-          />
+          >
+            <span className="w-4 h-4 bg-surface border-2 border-primary rounded-sm shadow-lg" />
+          </div>
           <div
             data-handle="se"
             onPointerDown={(e) => handleResizePointerDown(e, "se")}
-            className="absolute -bottom-2 -right-2 w-4 h-4 bg-surface border-2 border-primary rounded-sm cursor-nwse-resize shadow-lg hover:scale-125 transition-transform"
+            className="absolute -bottom-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize"
             title="ปรับขนาด (ล่าง-ขวา)"
-          />
+          >
+            <span className="w-4 h-4 bg-surface border-2 border-primary rounded-sm shadow-lg" />
+          </div>
         </div>,
         activeContainer,
       )

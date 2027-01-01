@@ -150,7 +150,7 @@ export function WorkspaceHeaderHost({
       {/* Desktop Header: 3-Group Studio Bar (Status+History | View | Act) */}
       <div
         data-workspace-header-desktop
-        className={`hidden lg:flex flex-1 min-w-0 items-center ${
+        className={`hidden lg:flex flex-1 min-w-0 items-center overflow-x-auto no-scrollbar ${
           pages.length === 0 ? "justify-end" : "justify-between"
         } gap-2 flex-nowrap`}
       >

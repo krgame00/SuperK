@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useModalDialogA11y } from "@/hooks/useModalDialogA11y";
 import type { PageCleaningResult } from "@/hooks/useCleaning";
 import type { PageReviewInfo } from "@/lib/export/reviewGate";
 import { normalizePageExportSource, type PageExportSource } from "@/lib/export/pageSource";
@@ -50,8 +51,12 @@ export function WorkspaceExportReviewModal({
   onApproveAllPagesInPlace,
   onProceedWithExport,
 }: WorkspaceExportReviewModalProps): ReactNode {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialogA11y(true, onCancelReview, dialogRef);
+
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"

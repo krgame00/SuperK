@@ -423,7 +423,7 @@ export function SettingsStoryContextSection({
                 <button
                   type="button"
                   onClick={handleConfirmDraft}
-                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
+                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-content hover:bg-primary-hover"
                 >
                   <Check className="h-3 w-3" />
                   บันทึกเรื่องย่อนี้

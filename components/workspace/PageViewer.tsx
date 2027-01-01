@@ -556,6 +556,13 @@ export function PageViewer({
             </button>
           )}
 
+          {/* Screen-reader text alternative for canvas-rendered translations (WCAG 1.1.1 / ACC-F06) */}
+          {workspaceLayer === "translated" && currentPageItem && getBubblesForPage && (
+            <div className="sr-only" aria-label={`คำแปลหน้า ${currentPage + 1}`}>
+              {getBubblesForPage(currentPageItem.url).filter((b) => !b.deleted && (b.t || b.translated || b.translated_text)?.trim()).map((b, idx) => <p key={b.id || idx}>{b.t || b.translated || b.translated_text}</p>)}
+            </div>
+          )}
+
           {/* Floating Page Badge — small, pinned top-left so it never covers the artwork */}
           <div
             className="absolute top-2 left-2 bg-black/60 text-white/90 text-xs font-medium px-2 py-0.5 rounded-md pointer-events-none z-30 tabular-nums"

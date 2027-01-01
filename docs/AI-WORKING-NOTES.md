@@ -1,5 +1,21 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Accessibility Audit Remediation (`ACC-F01`–`ACC-F06`) + CI `53137062812` Fix — 2027-01-01
+
+### Status: VERIFIED WORKING (Vitest `8/8` (`48/48`) PASS, `chrome-extension/background.js` syntax PASS, `446 files < 600`, `tsc=0`, `eslint=0`, `madge 392 files / 0 cycles`)
+
+1) **CI `53137062812` Extension Cache TTL Guard:**
+   - Updated `chrome-extension/background.js:pruneTranslationCache()` to apply the 7-day TTL (`EXTENSION_CACHE_TTL_MS`) only to real epoch-ms timestamps (`ts >= 1_000_000_000_000`), fixing `tests/chrome-extension/bidirectionalPublishing.test.ts` which seeds synthetic sequence timestamps `1..20`.
+
+2) **Dialog Focus Management, Keyboard Alternatives & Target Sizes (`ACC-F01`, `ACC-F02`):**
+   - Created shared `hooks/useModalDialogA11y.ts` (initial focus entry, `Tab`/`Shift+Tab` trap including `textarea`, `Escape` dismiss, trigger focus restore) and wired it into `DuplicatePagesModal`, `BookReadinessSummaryModal`, `ExportReportModal`, `WorkspaceExportReviewModal`, `SystemLogsModal`, `TranslationDiagnosticModal`, and `MobileMenuDrawer`.
+   - Added keyboard-focusable page buttons in `ExportReportModal` rows, added `textarea` to `useSettingsForm.ts`, added `role="dialog"` to `isShutdownComplete` in `SettingsModal.tsx`, and added `html { scroll-padding-top: 4rem; }` in `src/app/globals.css`.
+   - Added single-pointer/keyboard move-up/move-down buttons in `PageFilmstrip.tsx` & `PageFilmstripItem.tsx`, keyboard move/resize + `24x24px` handles in `OcrAreaTool.tsx`, and `>= 24px` targets across `SettingsModal` switches/slider/chips, `DuplicatePagesModal`, and `chrome-extension/popup.html`.
+
+3) **WCAG AA Contrast, Header Resize, Heading Hierarchy, Forced Colors & Canvas SR Text (`ACC-F03`–`ACC-F06`):**
+   - Updated `src/app/globals.css` (`--primary-hover: oklch(0.49 0.22 352)`, `--border: oklch(0.38 0 0)`, `@media (forced-colors: active)`), replaced undefined `text-primary-foreground` with `text-primary-content` across 7 components, and replaced low-contrast `text-primary` text with `text-primary-text`.
+   - Added `overflow-x-auto no-scrollbar` in `WorkspaceHeaderHost.tsx`, fixed skipped headings (`h4->h3` in `SettingsRemoteCleanerCard`, `h3->h2` with `aria-labelledby` in `BookReadinessSummaryModal`), added sr-only translated bubble list in `PageViewer.tsx`, and added `tests/unit/accessibilityRemediation.test.tsx` (7 tests).
+
 ## Privacy & Data Protection Audit Remediation (`PRIV-F01`–`PRIV-F06`) — 2027-01-01
 
 ### Status: VERIFIED WORKING (Vitest `10/10` (`80/80`) PASS, `chrome-extension/*.js` syntax PASS, `445 files < 600`, `tsc=0`, `eslint=0`, `madge 391 files / 0 cycles`)

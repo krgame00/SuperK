@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { AlertTriangle, CheckCircle2, ExternalLink, X } from "lucide-react";
+import { useModalDialogA11y } from "@/hooks/useModalDialogA11y";
 import {
   normalizePageExportSource,
   type ExportImageFormat,
@@ -52,19 +53,13 @@ export function ExportReportModal({
 }: ExportReportModalProps): ReactElement | null {
   const [filterMode, setFilterMode] = useState<"all" | "issues" | "untranslated">("all");
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  const dialogRef = useRef<HTMLDivElement>(null);
   if (isOpen !== prevIsOpen) {
     setPrevIsOpen(isOpen);
     if (!isOpen) setFilterMode("all");
   }
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  useModalDialogA11y(isOpen, onClose, dialogRef);
 
   if (!isOpen) return null;
 
@@ -107,6 +102,7 @@ export function ExportReportModal({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
@@ -218,23 +214,41 @@ export function ExportReportModal({
                   const hasIssue = isRowFlagged(row) || isRowUntranslated(row);
                   const breakdown = summarizeReadabilityKinds(row.readabilityFindings);
                   const firstFinding = row.readabilityFindings?.[0];
+                  const handleActivateRow = () => {
+                    if (firstFinding && onSelectFinding) {
+                      onSelectFinding(firstFinding);
+                    } else if (onSelectPage) {
+                      onSelectPage(row.pageIndex);
+                    }
+                  };
+                  const canActivate = Boolean(firstFinding || onSelectPage);
                   return (
                     <tr
                       key={row.pageIndex}
-                      onClick={() => {
-                        if (firstFinding && onSelectFinding) {
-                          onSelectFinding(firstFinding);
-                        } else if (onSelectPage) {
-                          onSelectPage(row.pageIndex);
-                        }
-                      }}
+                      onClick={canActivate ? handleActivateRow : undefined}
                       className={`transition-colors ${
                         hasIssue
                           ? "bg-amber-500/[0.04] hover:bg-amber-500/[0.09]"
                           : "hover:bg-surface-hover/50"
-                      } ${firstFinding || onSelectPage ? "cursor-pointer" : ""}`}
+                      } ${canActivate ? "cursor-pointer" : ""}`}
                     >
-                      <td className="py-2 pr-3 font-semibold">{row.pageIndex + 1}</td>
+                      <td className="py-2 pr-3 font-semibold">
+                        {canActivate ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleActivateRow();
+                            }}
+                            aria-label={`ไปยังหน้า ${row.pageIndex + 1}`}
+                            className="inline-flex min-h-6 min-w-6 items-center justify-center rounded px-1.5 font-semibold text-foreground hover:text-primary-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                          >
+                            {row.pageIndex + 1}
+                          </button>
+                        ) : (
+                          row.pageIndex + 1
+                        )}
+                      </td>
                       <td className="py-2 pr-3">
                         {normalizePageExportSource(row.exportSource) !== "translated" ? (
                           <span className="rounded bg-surface px-2 py-0.5 text-muted border border-border/60">

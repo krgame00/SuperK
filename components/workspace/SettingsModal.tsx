@@ -208,12 +208,17 @@ export function SettingsModal({
       </div>
 
       {isShutdownComplete && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shutdown-complete-title"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200"
+        >
           <div className="max-w-md w-full rounded-2xl bg-surface border border-surface-hover p-6 text-center space-y-4 shadow-2xl">
             <div className="w-14 h-14 mx-auto rounded-full bg-red-500/15 text-red-400 flex items-center justify-center">
-              <Power className="w-7 h-7" />
+              <Power className="w-7 h-7" aria-hidden="true" />
             </div>
-            <h3 className="text-lg font-bold text-foreground">ปิดระบบ SuperK เรียบร้อยแล้ว</h3>
+            <h3 id="shutdown-complete-title" className="text-lg font-bold text-foreground">ปิดระบบ SuperK เรียบร้อยแล้ว</h3>
             <p className="text-sm text-muted leading-relaxed">
               ระบบได้สั่งหยุดการทำงานของทั้ง Backend และ Frontend ในพื้นหลังเพื่อคืน RAM และ CPU ให้เครื่องเรียบร้อยแล้วครับ
             </p>

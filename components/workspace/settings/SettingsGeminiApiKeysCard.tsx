@@ -76,7 +76,7 @@ export function SettingsGeminiApiKeysCard({
           href="https://aistudio.google.com/app/apikey"
           target="_blank"
           rel="noreferrer"
-          className="text-primary hover:underline"
+          className="text-primary-text hover:underline"
         >
           Google AI Studio
         </a>
@@ -88,7 +88,7 @@ export function SettingsGeminiApiKeysCard({
             type="button"
             onClick={() => void onValidateApiKey()}
             disabled={apiKeyValidation.status === "checking"}
-            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60"
+            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-content hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60"
           >
             {apiKeyValidation.status === "checking"
               ? "กำลังตรวจสอบ API Key..."

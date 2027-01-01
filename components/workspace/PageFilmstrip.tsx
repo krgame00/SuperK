@@ -187,6 +187,22 @@ export function PageFilmstrip({
     setDragPosition(null);
   };
 
+  /** Single-pointer / keyboard alternative to drag-and-drop page reordering (WCAG 2.5.7 / ACC-F02). */
+  const handleMovePage = (fromIndex: number, toIndex: number): void => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || toIndex >= pages.length) return;
+    const updated = [...pages];
+    const [moved] = updated.splice(fromIndex, 1);
+    updated.splice(toIndex, 0, moved);
+    onReorderPages(updated);
+    if (currentPage === fromIndex) {
+      onSelectPage(toIndex);
+    } else if (fromIndex < currentPage && toIndex >= currentPage) {
+      onSelectPage(currentPage - 1);
+    } else if (fromIndex > currentPage && toIndex <= currentPage) {
+      onSelectPage(currentPage + 1);
+    }
+  };
+
   if (pages.length === 0) return null;
 
   const isLeftRail = layout === "left-rail";
@@ -474,6 +490,7 @@ export function PageFilmstrip({
                     duplicateInfo={duplicateInfoByIndex?.[i]}
                     onSelect={onSelectPage}
                     onDelete={onDeletePage}
+                    onMovePage={handleMovePage}
                     onDragStart={handleItemDragStart}
                     onDragOver={handleItemDragOver}
                     onDragLeave={handleItemDragLeave}

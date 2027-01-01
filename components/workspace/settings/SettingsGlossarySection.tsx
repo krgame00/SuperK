@@ -79,7 +79,7 @@ export function SettingsGlossarySection({
                 onGlossaryChange?.([...glossary, archetype]);
               }
             }}
-            className="rounded bg-surface px-1.5 py-0.5 text-[10px] text-foreground border border-surface-hover hover:border-primary/40 hover:text-primary transition-colors cursor-pointer"
+            className="inline-flex min-h-6 items-center rounded bg-surface px-2 py-1 text-[10px] text-foreground border border-surface-hover hover:border-primary/40 hover:text-primary-text transition-colors cursor-pointer"
           >
             +{archetype.source} ({archetype.target})
           </button>
@@ -102,13 +102,13 @@ export function SettingsGlossarySection({
           aria-checked={autoLearnGlossary}
           aria-label="เปิดปิดการบันทึกชื่อตัวละครอัตโนมัติ"
           onClick={() => onAutoLearnGlossaryChange?.(!autoLearnGlossary)}
-          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-1 focus:ring-primary ${
+          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
             autoLearnGlossary ? "bg-primary" : "bg-muted/40"
           }`}
         >
           <span
-            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-              autoLearnGlossary ? "translate-x-4" : "translate-x-0"
+            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+              autoLearnGlossary ? "translate-x-5" : "translate-x-0"
             }`}
           />
         </button>
@@ -122,7 +122,7 @@ export function SettingsGlossarySection({
               className="flex items-center justify-between rounded bg-surface px-2 py-1 text-foreground"
             >
               <div className="truncate flex-1">
-                <span className="font-medium text-primary">{entry.source}</span>
+                <span className="font-medium text-primary-text">{entry.source}</span>
                 <span className="mx-1 text-muted">➔</span>
                 <span>{entry.target}</span>
                 {entry.note && (
@@ -134,7 +134,7 @@ export function SettingsGlossarySection({
               <button
                 type="button"
                 onClick={() => handleRemoveGlossary(idx)}
-                className="ml-1 text-muted hover:text-red-400"
+                className="ml-1 inline-flex min-h-6 min-w-6 items-center justify-center rounded text-muted hover:text-red-400 cursor-pointer"
                 title="ลบคำศัพท์"
                 aria-label={`ลบคำศัพท์ ${entry.source}`}
               >
@@ -193,7 +193,7 @@ export function SettingsGlossarySection({
             type="button"
             aria-label="สกัดคำศัพท์จากหน้าที่แปลแล้ว"
             onClick={onAutoExtractGlossary}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/20 transition-colors cursor-pointer"
+            className="inline-flex min-h-6 w-full items-center justify-center gap-1.5 rounded border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary-text hover:bg-primary/20 transition-colors cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>สกัดชื่อเฉพาะ/คำศัพท์จากหน้าที่แปลแล้ว</span>

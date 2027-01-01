@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactElement } from "react";
+import { useRef, type ReactElement } from "react";
 import { AlertTriangle, Copy, Link2, Split, Trash2, X } from "lucide-react";
+import { useModalDialogA11y } from "@/hooks/useModalDialogA11y";
 import type {
   DuplicatePageGroup,
   PageDuplicateInfo,
@@ -28,7 +29,11 @@ export function DuplicatePagesModal({
   onSeparateTranslation,
   onDeleteDuplicatePage,
 }: DuplicatePagesModalProps): ReactElement | null {
-  if (!isOpen || groups.length === 0) return null;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const visible = isOpen && groups.length > 0;
+  useModalDialogA11y(visible, onClose, dialogRef);
+
+  if (!visible) return null;
 
   const totalDuplicatePages = groups.reduce(
     (sum, group) => sum + group.duplicateIndices.length,
@@ -37,11 +42,15 @@ export function DuplicatePagesModal({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="duplicate-pages-modal-title"
       data-testid="duplicate-pages-modal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-amber-500/35 bg-surface shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-border/80 bg-amber-500/10 px-5 py-4">
@@ -79,7 +88,7 @@ export function DuplicatePagesModal({
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
                 <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <span className="rounded-md bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">
+                  <span className="rounded-md bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary-text">
                     หน้าหลัก: หน้า {group.canonicalIndex + 1}
                   </span>
                   <span className="truncate text-xs font-normal text-muted">
@@ -92,7 +101,7 @@ export function DuplicatePagesModal({
                     onJumpToPage(group.canonicalIndex);
                     onClose();
                   }}
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="inline-flex min-h-6 items-center px-1.5 text-xs font-medium text-primary-text hover:underline cursor-pointer"
                 >
                   ไปที่หน้า {group.canonicalIndex + 1}
                 </button>
@@ -119,7 +128,7 @@ export function DuplicatePagesModal({
                               onJumpToPage(dupIdx);
                               onClose();
                             }}
-                            className="text-sm font-semibold text-foreground hover:text-primary hover:underline"
+                            className="inline-flex min-h-6 items-center text-sm font-semibold text-foreground hover:text-primary-text hover:underline cursor-pointer"
                           >
                             หน้า {dupIdx + 1} ซ้ำกับ หน้า {group.canonicalIndex + 1}
                           </button>

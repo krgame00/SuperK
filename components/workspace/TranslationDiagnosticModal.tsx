@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactElement } from "react";
+import { useRef, type ReactElement } from "react";
 import {
   AlertTriangle,
   Key,
@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   ScrollText,
 } from "lucide-react";
+import { useModalDialogA11y } from "@/hooks/useModalDialogA11y";
 import type { TranslationFailureGroup } from "@/lib/translation/failureGroups";
 
 export type DiagnosticFailureGroup = TranslationFailureGroup;
@@ -55,19 +56,10 @@ export function TranslationDiagnosticModal({
   onOpenLogs,
 }: TranslationDiagnosticModalProps): ReactElement | null {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const visible = isOpen && failureGroups.length > 0;
+  useModalDialogA11y(visible, onClose, dialogRef);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen || failureGroups.length === 0) return null;
+  if (!visible) return null;
 
   return (
     <div
@@ -175,7 +167,7 @@ export function TranslationDiagnosticModal({
                             await onRetryFailureGroup?.(group.id);
                             onClose();
                           }}
-                          className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover transition-colors shadow-sm"
+                          className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-content hover:bg-primary-hover transition-colors shadow-sm"
                         >
                           <RotateCw className="h-3.5 w-3.5" /> ลองหน้ากลุ่มนี้ใหม่
                         </button>
@@ -187,7 +179,7 @@ export function TranslationDiagnosticModal({
                           onClose();
                           onOpenSettingsApiKey?.(group.id);
                         }}
-                        className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover transition-colors shadow-sm"
+                        className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-content hover:bg-primary-hover transition-colors shadow-sm"
                       >
                         <Key className="h-3.5 w-3.5" />
                         <span>{diagnostic.actionLabel}</span>
@@ -245,7 +237,7 @@ export function TranslationDiagnosticModal({
                               await onRetryFailureGroup?.(group.id);
                               onClose();
                             }}
-                            className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover"
+                            className="inline-flex items-center gap-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-content hover:bg-primary-hover"
                           >
                             <RotateCw className="h-3.5 w-3.5" /> ลองหน้ากลุ่มนี้ใหม่
                           </button>
@@ -255,7 +247,7 @@ export function TranslationDiagnosticModal({
                           type="button"
                           disabled={cleanerBusy}
                           onClick={() => void onRecoverCleaner?.(group.id)}
-                          className="inline-flex items-center gap-2 rounded-md bg-surface-hover px-3 py-1.5 text-xs font-medium text-foreground hover:bg-primary hover:text-primary-foreground disabled:cursor-wait disabled:opacity-60 transition-colors border border-surface-hover"
+                          className="inline-flex items-center gap-2 rounded-md bg-surface-hover px-3 py-1.5 text-xs font-medium text-foreground hover:bg-primary hover:text-primary-content disabled:cursor-wait disabled:opacity-60 transition-colors border border-surface-hover"
                         >
                           <ServerOff className="h-3.5 w-3.5" />
                           <span>
@@ -284,7 +276,7 @@ export function TranslationDiagnosticModal({
                       className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors border shadow-sm ${
                         diagnostic.code === "CLEANING_REVIEW_REQUIRED"
                           ? "bg-amber-600 text-white hover:bg-amber-500 border-amber-500/30"
-                          : "bg-surface-hover text-foreground hover:bg-primary hover:text-primary-foreground border-surface-hover"
+                          : "bg-surface-hover text-foreground hover:bg-primary hover:text-primary-content border-surface-hover"
                       }`}
                     >
                       <RotateCw className="h-3.5 w-3.5" />

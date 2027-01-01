@@ -66,7 +66,7 @@ export function SettingsPronounMatrixSection({
           <Users className="h-4 w-4 text-primary" />
           <span>ตารางความสัมพันธ์สรรพนาม (Pronoun & Relationship Matrix)</span>
         </span>
-        <span className="rounded-full bg-primary/10 border border-primary/30 px-2 py-0.5 text-[10px] font-medium text-primary">
+        <span className="rounded-full bg-primary/10 border border-primary/30 px-2 py-0.5 text-[10px] font-medium text-primary-text">
           {pronounMatrix.length} คู่
         </span>
       </div>
@@ -88,7 +88,7 @@ export function SettingsPronounMatrixSection({
               key={preset.label}
               type="button"
               onClick={() => handleApplyPronounPreset(preset)}
-              className="rounded border border-surface-hover bg-surface/80 hover:bg-surface-hover/80 px-2 py-0.5 text-[10px] text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+              className="inline-flex min-h-6 items-center rounded border border-surface-hover bg-surface/80 hover:bg-surface-hover/80 px-2 py-1 text-[10px] text-muted hover:text-primary-text transition-colors cursor-pointer"
               title={preset.description}
             >
               {preset.label}
@@ -133,9 +133,9 @@ export function SettingsPronounMatrixSection({
                 className="flex items-center justify-between rounded bg-surface px-2.5 py-1.5 text-foreground hover:bg-surface-hover/70 transition-colors"
               >
                 <div className="min-w-0 flex-1 truncate pr-2 text-[11px]">
-                  <span className="font-semibold text-primary">{entry.speaker}</span>
+                  <span className="font-semibold text-primary-text">{entry.speaker}</span>
                   <span className="mx-1 text-muted">พูดกับ</span>
-                  <span className="font-semibold text-primary">{entry.listener}</span>
+                  <span className="font-semibold text-primary-text">{entry.listener}</span>
                   <span className="mx-1.5 text-muted/60">|</span>
                   <span className="text-muted">แทนตัว:</span>
                   <span className="ml-1 font-medium text-foreground">&quot;{entry.firstPerson}&quot;</span>
@@ -149,7 +149,7 @@ export function SettingsPronounMatrixSection({
                 <button
                   type="button"
                   onClick={() => handleRemovePronounRelation(originalIndex)}
-                  className="ml-1 text-muted hover:text-red-400 p-0.5 rounded transition-colors"
+                  className="ml-1 inline-flex min-h-6 min-w-6 items-center justify-center text-muted hover:text-red-400 p-0.5 rounded transition-colors cursor-pointer"
                   title="ลบความสัมพันธ์"
                   aria-label={`ลบความสัมพันธ์ ${entry.speaker} ถึง ${entry.listener}`}
                 >
@@ -218,7 +218,7 @@ export function SettingsPronounMatrixSection({
             type="submit"
             aria-label="เพิ่มความสัมพันธ์ลงในตาราง"
             disabled={!pronounSpeaker.trim() || !pronounListener.trim() || (!pronounFirstPerson.trim() && !pronounSecondPerson.trim())}
-            className="flex items-center gap-1 rounded bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-40 transition-colors cursor-pointer"
+            className="flex items-center gap-1 rounded bg-primary px-3 py-1 text-xs font-semibold text-primary-content hover:bg-primary-hover disabled:opacity-40 transition-colors cursor-pointer"
           >
             <Plus className="h-3 w-3" />
             เพิ่ม

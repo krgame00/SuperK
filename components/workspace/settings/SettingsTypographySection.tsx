@@ -196,7 +196,7 @@ export function SettingsTypographySection({
             <button
               type="button"
               onClick={() => customFontInputRef.current?.click()}
-              className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/20 transition-colors cursor-pointer"
+              className="inline-flex min-h-6 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary-text hover:bg-primary/20 transition-colors cursor-pointer"
               title="อัปโหลดไฟล์ฟอนต์ .ttf, .otf, .woff หรือ .woff2 จากคอมพิวเตอร์ของคุณ"
             >
               <Upload className="h-3 w-3" />
@@ -364,7 +364,7 @@ export function SettingsTypographySection({
                 fontSizeMultiplier: parseFloat(e.target.value),
               }))
             }
-            className="w-full accent-primary"
+            className="h-6 w-full accent-primary cursor-pointer"
           />
         </div>
 
@@ -408,13 +408,13 @@ export function SettingsTypographySection({
             aria-checked={autoFitBubbleContour}
             aria-label="เปิดปิดการปรับขนาดฟอนต์ให้พอดีรูปทรงบอลลูนอัตโนมัติ (Contour Auto-Fit)"
             onClick={() => onAutoFitBubbleContourChange?.(!autoFitBubbleContour)}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-1 focus:ring-primary ${
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               autoFitBubbleContour ? "bg-primary" : "bg-muted/40"
             }`}
           >
             <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                autoFitBubbleContour ? "translate-x-4" : "translate-x-0"
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                autoFitBubbleContour ? "translate-x-5" : "translate-x-0"
               }`}
             />
           </button>
