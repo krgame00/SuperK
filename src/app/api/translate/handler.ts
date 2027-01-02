@@ -10,7 +10,11 @@ import {
 } from "@/lib/server/geminiDispatch";
 import type { TranslationObservabilityMeta } from "@/lib/translation/requestError";
 import { getAutoFallbackImageModels } from "@/lib/translation/imageModelChoices";
-import { recordSessionTokenUsage } from "@/lib/translation/sessionTokenUsage";
+import {
+  checkSessionTokenBudget,
+  getConfiguredSessionTokenBudget,
+  recordSessionTokenUsage,
+} from "@/lib/translation/sessionTokenUsage";
 import { requireLocalRequest } from "@/lib/server/localRequest";
 import { checkAiRouteRateLimit } from "@/lib/server/aiRateLimit";
 import {
@@ -170,6 +174,19 @@ async function handleTranslationRequest(
     const parsedPreference = parseModelPreference(modelPreferenceWire);
     if (!parsedPreference) {
       return NextResponse.json({ error: "Invalid translation payload", code: "INVALID_REQUEST" }, { status: 400 });
+    }
+    const configuredBudget = getConfiguredSessionTokenBudget();
+    if (configuredBudget > 0) {
+      const budgetCheck = checkSessionTokenBudget(configuredBudget);
+      if (budgetCheck.exceeded) {
+        return NextResponse.json(
+          {
+            error: `Session token budget exceeded (${budgetCheck.totalTokens}/${configuredBudget})`,
+            code: "SESSION_TOKEN_BUDGET_EXCEEDED",
+          },
+          { status: 429 },
+        );
+      }
     }
     if (parsedPreference.engine === "local") {
       if (!imageBase64 || !mimeType) {

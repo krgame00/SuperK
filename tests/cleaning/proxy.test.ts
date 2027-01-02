@@ -306,3 +306,19 @@ test("falls back to default cleaner on HTTP 530 and network error only when x-su
     delete process.env.SUPERK_CLEANER_SECRET;
   }
 });
+
+test("resolveProxyUpstreamTimeoutMs caps cleaner proxy timeout to 55s in Cloud Mode (RA2-F06)", async () => {
+  const { resolveProxyUpstreamTimeoutMs } = await import("@/src/app/api/clean/[...path]/handler");
+  const prev = process.env.SUPERK_DEPLOY_MODE;
+  try {
+    delete process.env.SUPERK_DEPLOY_MODE;
+    expect(resolveProxyUpstreamTimeoutMs()).toBe(120_000);
+
+    process.env.SUPERK_DEPLOY_MODE = "cloud";
+    expect(resolveProxyUpstreamTimeoutMs()).toBe(55_000);
+    expect(resolveProxyUpstreamTimeoutMs()).toBeLessThan(60_000);
+  } finally {
+    if (prev === undefined) delete process.env.SUPERK_DEPLOY_MODE;
+    else process.env.SUPERK_DEPLOY_MODE = prev;
+  }
+});

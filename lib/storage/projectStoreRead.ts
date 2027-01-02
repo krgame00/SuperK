@@ -52,6 +52,12 @@ export const MAX_EAGER_TRANSLATED_BYTES = 32 * 1024 * 1024;
 export interface LoadProjectSessionOptions {
   maxEagerTranslatedPages?: number;
   maxEagerTranslatedBytes?: number;
+  /**
+   * When true (used by background disk backups / `.superk` exports), avoid
+   * overwriting live `pageBlobStore` entries whose `blob:` URLs are currently
+   * referenced by the active workspace UI.
+   */
+  preserveLiveBlobs?: boolean;
 }
 
 function assetToBlob(asset: StoredAsset | StoredSourceAsset): Blob | undefined {
@@ -162,7 +168,9 @@ export const loadProjectSession = async (
     for (const [index, page] of data.pages.entries()) {
       const id = page.id ?? legacyPageId(page.url, index);
       const sourceBlob = sourceById.get(id);
-      if (sourceBlob) pageBlobStore.set(id, sourceBlob, sourceBlob.type);
+      if (sourceBlob && !(options.preserveLiveBlobs && pageBlobStore.has(id))) {
+        pageBlobStore.set(id, sourceBlob, sourceBlob.type);
+      }
       const url = sourceBlob
         ? (useObjectUrlsForSources
             ? pageBlobStore.getOrCreateObjectUrl(id)

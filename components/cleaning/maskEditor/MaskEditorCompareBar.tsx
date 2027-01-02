@@ -79,7 +79,7 @@ export function MaskEditorCompareBar({
             className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               aiAudit
                 ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
-                : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+                : "border-primary/40 bg-primary/10 text-primary-text hover:bg-primary/20"
             } disabled:opacity-40 disabled:cursor-not-allowed`}
           >
             {isAuditingAi ? (
@@ -108,7 +108,7 @@ export function MaskEditorCompareBar({
                 : "ส่งภาพจุดนี้ให้ Gemini Vision วิเคราะห์"
             }
             aria-label="ให้ Gemini วิเคราะห์จุดนี้"
-            className="flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary-text transition-colors hover:bg-primary/20 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {isRequestingGeminiMask ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

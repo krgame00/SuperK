@@ -72,7 +72,7 @@ export function ColorMatchStatus({
         <div className="flex flex-col">
           <div className="flex items-center gap-1 font-medium text-[11px]">
             {isManual ? (
-              <span className="text-primary font-semibold">ปรับแต่งเอง (Manual)</span>
+              <span className="text-primary-text font-semibold">ปรับแต่งเอง (Manual)</span>
             ) : profile.ownershipMode === "readable" ? (
               <>
                 <Palette className="w-3 h-3 text-sky-400" />

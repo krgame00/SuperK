@@ -1,4 +1,4 @@
-import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
+import { FIXED_IMAGE_MODELS, PAID_ONLY_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
 import {
   GeminiRoutingError,
   routeKey,
@@ -120,8 +120,12 @@ export function planGeminiRoutes(
     return routes;
   }
 
+  const allowPaidTierAuto =
+    typeof process !== "undefined" &&
+    process.env?.SUPERK_ALLOW_PAID_TIER_AUTO === "1";
   const candidates = catalog.snapshot.models.filter((entry) => {
     if (entry.compatibility[options.workflow] === "incompatible") return false;
+    if (!allowPaidTierAuto && PAID_ONLY_IMAGE_MODELS.has(entry.id)) return false;
     return options.allowPreview || entry.releaseChannel === "stable";
   });
   const lastKnownGood = state.lastKnownGood[options.workflow];

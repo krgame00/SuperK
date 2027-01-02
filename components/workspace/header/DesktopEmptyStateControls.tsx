@@ -19,7 +19,7 @@ export function DesktopEmptyStateControls({
               aria-label="เปิดหน้าต่างตั้งค่า"
               className={`h-8.5 px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors duration-150 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isSettingsOpen
-                  ? "text-primary bg-primary/10 border-primary/30"
+                  ? "text-primary-text bg-primary/10 border-primary/30"
                   : "text-foreground border-border hover:bg-surface-hover"
               }`}
               title="ตั้งค่า API & ฟอนต์"

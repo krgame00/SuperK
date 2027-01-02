@@ -319,7 +319,7 @@ export function SettingsAiModelSection({
             aria-label="รีเฟรชรายการโมเดล"
             onClick={() => void loadGeminiCatalog(true)}
             disabled={catalogStatus === "loading"}
-            className="inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-medium text-primary hover:bg-surface-hover disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-medium text-primary-text hover:bg-surface-hover disabled:cursor-wait disabled:opacity-60 cursor-pointer"
           >
             {catalogStatus === "loading" ? (
               <>
@@ -407,7 +407,7 @@ export function SettingsAiModelSection({
                     }}
                     className={`flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
                       modelPreference.engine === "auto"
-                        ? "bg-primary/15 text-primary"
+                        ? "bg-primary/15 text-primary-text"
                         : "text-foreground hover:bg-surface-hover"
                     }`}
                   >
@@ -429,7 +429,7 @@ export function SettingsAiModelSection({
                     onClick={selectLocalPreference}
                     className={`flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
                       modelPreference.engine === "local"
-                        ? "bg-primary/15 text-primary"
+                        ? "bg-primary/15 text-primary-text"
                         : "text-foreground hover:bg-surface-hover"
                     }`}
                   >
@@ -457,7 +457,7 @@ export function SettingsAiModelSection({
                     }}
                     className={`flex w-full min-w-0 items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors ${
                       modelPreference.engine === "gemini" && modelPreference.model === model.id
-                        ? "bg-primary/15 text-primary"
+                        ? "bg-primary/15 text-primary-text"
                         : "text-foreground hover:bg-surface-hover"
                     }`}
                   >

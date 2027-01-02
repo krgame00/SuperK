@@ -146,7 +146,7 @@ export function TextPropertiesPanel({
               className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${
                 layer.speakerConfirmed
                   ? "bg-green-500/15 text-green-400 border border-green-500/30"
-                  : "bg-primary/15 text-primary border border-primary/30"
+                  : "bg-primary/15 text-primary-text border border-primary/30"
               }`}
             >
               {layer.speakerConfirmed ? "ยืนยันแล้ว" : "AI ระบุ"}
@@ -170,7 +170,7 @@ export function TextPropertiesPanel({
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-medium text-muted">สไตล์คำพูดสำเร็จรูป</span>
           {activePreset && (
-            <span className="text-[10px] text-primary font-medium flex items-center gap-1">
+            <span className="text-[10px] text-primary-text font-medium flex items-center gap-1">
               <span>{activePreset.emoji}</span>
               <span>{activePreset.nameTh}</span>
             </span>
@@ -198,7 +198,7 @@ export function TextPropertiesPanel({
                 aria-pressed={isSelected}
                 className={`flex flex-col items-center justify-center py-1.5 px-0.5 rounded-lg border transition-all cursor-pointer text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   isSelected
-                    ? "border-primary bg-primary/15 text-primary shadow-xs font-semibold ring-1 ring-primary/40"
+                    ? "border-primary bg-primary/15 text-primary-text shadow-xs font-semibold ring-1 ring-primary/40"
                     : "border-surface-hover bg-background/60 hover:bg-surface-hover text-muted hover:text-foreground"
                 }`}
               >
@@ -293,7 +293,7 @@ export function TextPropertiesPanel({
                   isItalic: layer.isItalic,
                 })
               }
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-primary/20 hover:bg-primary/30 active:scale-98 text-primary border border-primary/40 font-semibold text-xs transition-all cursor-pointer shadow-xs"
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-primary/20 hover:bg-primary/30 active:scale-98 text-primary-text border border-primary/40 font-semibold text-xs transition-all cursor-pointer shadow-xs"
               title="กระจายแบบอักษรและสไตล์ตัวหนา/เอียงของกล่องนี้ไปยังทุกบับเบิลในทุกหน้าทั้งเล่ม"
             >
               <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

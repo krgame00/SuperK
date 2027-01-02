@@ -312,7 +312,7 @@ export function OcrAreaTool({
           <div>
             <div className="font-semibold text-foreground flex items-center gap-1.5">
               <span>โหมดเลือกพื้นที่ OCR</span>
-              <span className="text-[10px] text-primary bg-primary/10 border border-primary/20 px-1.5 py-0.2 rounded font-normal">
+              <span className="text-[10px] text-primary-text bg-primary/10 border border-primary/20 px-1.5 py-0.2 rounded font-normal">
                 {Math.round(rect.width)} × {Math.round(rect.height)}
               </span>
             </div>

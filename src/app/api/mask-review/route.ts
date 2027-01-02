@@ -12,7 +12,8 @@ import {
   executeGeminiTranslation,
   geminiRoutingHttpStatus,
 } from "@/lib/server/geminiTranslationRouter";
-import { FIXED_IMAGE_MODELS } from "@/lib/translation/imageModelChoices";
+import { getAutoFallbackImageModels } from "@/lib/translation/imageModelChoices";
+import { recordSessionTokenUsage } from "@/lib/translation/sessionTokenUsage";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { requireLocalRequest } from "@/lib/server/localRequest";
@@ -356,6 +357,9 @@ async function handleMaskReviewPost(req: Request, requestId: string): Promise<Re
               );
             }
             const parsed = parseMaskReviewJson(choice?.message?.content);
+            if (compatResult.meta) {
+              recordSessionTokenUsage(compatResult.meta);
+            }
             writeServerLog({
               level: "info",
               category: "clean",
@@ -420,7 +424,7 @@ async function handleMaskReviewPost(req: Request, requestId: string): Promise<Re
         const useFixedRouter = process.env.SUPERK_GEMINI_IMAGE_ROUTER !== "dynamic";
         if (useFixedRouter && keyPool.length > 0) {
           const models =
-            resolvedModelPref !== "auto" ? [resolvedModelPref] : [...FIXED_IMAGE_MODELS];
+            resolvedModelPref !== "auto" ? [resolvedModelPref] : getAutoFallbackImageModels();
           const res = await requestGemini<GeminiData>({
             apiKeys: keyPool,
             models,
@@ -432,6 +436,9 @@ async function handleMaskReviewPost(req: Request, requestId: string): Promise<Re
           });
           throwIfRequestAborted(signal);
           const parsed = parseMaskReviewJson(extractGeminiText(res.data));
+          if (res.meta) {
+            recordSessionTokenUsage(res.meta);
+          }
           writeServerLog({
             level: "info",
             category: "clean",
@@ -462,6 +469,9 @@ async function handleMaskReviewPost(req: Request, requestId: string): Promise<Re
         });
         throwIfRequestAborted(signal);
         const parsed = parseMaskReviewJson(extractGeminiText(res.data));
+        if (res.meta) {
+          recordSessionTokenUsage(res.meta);
+        }
         writeServerLog({
           level: "info",
           category: "clean",

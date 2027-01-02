@@ -559,7 +559,7 @@ export function WorkspaceCanvasHost({
 
           {isDragging && (
             <div className="fixed inset-0 z-[100] bg-background/80 flex items-center justify-center">
-              <div className="text-xl text-primary font-medium flex items-center gap-3">
+              <div className="text-xl text-primary-text font-medium flex items-center gap-3">
                 <Upload className="w-6 h-6" /> Drop images to add
               </div>
             </div>

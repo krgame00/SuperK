@@ -153,7 +153,7 @@ export function SettingsWhitelistAndSfxSection({
         <div className="rounded-xl border border-border/70 bg-background/45 p-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-medium text-muted">โหมดเสียงเอฟเฟกต์ (SFX Policy)</span>
-            <span className="text-[10px] text-primary font-semibold">
+            <span className="text-[10px] text-primary-text font-semibold">
               {sfxMode === "translate" ? "แปลเป็นไทย (*ตู้ม*)" : sfxMode === "preserve" ? "คงต้นฉบับ" : "ข้าม SFX"}
             </span>
           </div>
@@ -170,7 +170,7 @@ export function SettingsWhitelistAndSfxSection({
                 onClick={() => onSfxModeChange(opt.id)}
                 className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                   sfxMode === opt.id
-                    ? "border-primary bg-primary/15 text-primary"
+                    ? "border-primary bg-primary/15 text-primary-text"
                     : "border-surface-hover bg-surface text-muted hover:text-foreground"
                 }`}
               >

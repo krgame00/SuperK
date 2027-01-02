@@ -178,7 +178,7 @@ export function TranscriptModal({
                 แก้ไขบทแปลทั้งตอน &amp; ส่งออกแยกเลเยอร์ (Batch Transcript &amp; Layered Export)
               </h2>
               <p className="text-[11px] text-muted">
-                แก้ไขคำแปลหลังบรรทัด <code className="text-primary">#ลำดับ [TRAN]:</code> แล้วกดนำเข้าเพื่ออัปเดตทุกบอลลูนรวดเดียว
+                แก้ไขคำแปลหลังบรรทัด <code className="text-primary-text">#ลำดับ [TRAN]:</code> แล้วกดนำเข้าเพื่ออัปเดตทุกบอลลูนรวดเดียว
               </p>
             </div>
           </div>
@@ -241,7 +241,7 @@ export function TranscriptModal({
                 type="button"
                 onClick={onExportLayeredArchive}
                 title="ส่งออกไฟล์ ZIP แยกเลเยอร์ (Original + Clean Inpainted + Text Layers JSON + PSD Script)"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-primary/40 bg-primary/15 hover:bg-primary/25 text-primary font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-primary/40 bg-primary/15 hover:bg-primary/25 text-primary-text font-semibold transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>ส่งออก Layered Pack (สำหรับ Photoshop)</span>

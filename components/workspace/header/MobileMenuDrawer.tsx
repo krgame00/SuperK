@@ -148,7 +148,7 @@ export function MobileMenuDrawer({
               {isTranslatingAll ? (
                 <div className="flex flex-col gap-2 p-2.5 bg-primary/5 rounded-lg border border-primary/15">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-primary font-semibold flex items-center gap-1.5">
+                    <span className="text-primary-text font-semibold flex items-center gap-1.5">
                       <span className="animate-spin h-3 w-3 border-2 border-primary border-t-transparent rounded-full" />
                       {translateAllProgress?.message ?? "กำลังเตรียม..."}
                     </span>
@@ -174,7 +174,7 @@ export function MobileMenuDrawer({
                     />
                   </div>
                   {translateAllProgress?.secondaryMessage && (
-                    <span className="text-[10px] text-primary/80">
+                    <span className="text-[10px] text-primary-text">
                       {translateAllProgress.secondaryMessage}
                     </span>
                   )}
@@ -339,7 +339,7 @@ export function MobileMenuDrawer({
                   disabled={pages.length === 0}
                   className={`p-2.5 rounded-lg text-xs font-medium flex flex-col items-center justify-center gap-1.5 transition-all duration-150 border ${
                     viewLayout === "scroll"
-                      ? "text-primary bg-primary/10 border-primary/20"
+                      ? "text-primary-text bg-primary/10 border-primary/20"
                       : "bg-surface text-foreground border-transparent"
                   }`}
                 >
@@ -362,7 +362,7 @@ export function MobileMenuDrawer({
                   disabled={pages.length === 0}
                   className={`p-2.5 rounded-lg text-xs font-medium flex flex-col items-center justify-center gap-1.5 transition-all duration-150 border ${
                     isSplitView
-                      ? "text-primary bg-primary/10 border-primary/20"
+                      ? "text-primary-text bg-primary/10 border-primary/20"
                       : "bg-surface text-foreground border-transparent"
                   }`}
                 >
@@ -380,7 +380,7 @@ export function MobileMenuDrawer({
                   className={`p-2.5 rounded-lg text-xs font-medium flex flex-col items-center justify-center gap-1.5 transition-all duration-150 border ${
                     workspaceLayer === "original"
                       ? "bg-surface text-foreground border-transparent"
-                      : "text-primary bg-primary/10 border-primary/20"
+                      : "text-primary-text bg-primary/10 border-primary/20"
                   }`}
                 >
                   {workspaceLayer === "original" ? (

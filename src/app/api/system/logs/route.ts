@@ -8,6 +8,7 @@ import {
   clearServerLogs,
 } from "@/lib/logger/serverLogger";
 import { redactLogText } from "@/lib/logger/sanitize";
+import { getSessionTokenUsageSnapshot } from "@/lib/translation/sessionTokenUsage";
 
 const DEFAULT_LOGS_LIMIT = 300;
 const MAX_LOGS_LIMIT = 1000;
@@ -104,6 +105,7 @@ export async function GET(request: Request) {
         serverTime: new Date().toISOString(),
         ocrHealthy,
         ocrRecentErrors,
+        sessionTokenUsage: getSessionTokenUsageSnapshot(),
       },
       { headers: { "cache-control": "no-store" } },
     );

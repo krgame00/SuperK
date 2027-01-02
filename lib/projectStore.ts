@@ -110,12 +110,13 @@ export const exportPortableProjectBundle = async (
 
   const session = await loadProjectSession(
     metadataOnly
-      ? { maxEagerTranslatedPages: 0, maxEagerTranslatedBytes: 0 }
+      ? { maxEagerTranslatedPages: 0, maxEagerTranslatedBytes: 0, preserveLiveBlobs: true }
       : typeof maxRawBytes === "number"
-        ? {}
+        ? { preserveLiveBlobs: true }
         : {
             maxEagerTranslatedPages: Number.POSITIVE_INFINITY,
             maxEagerTranslatedBytes: Number.POSITIVE_INFINITY,
+            preserveLiveBlobs: true,
           },
   );
   if (!session || session.pages.length === 0) return null;

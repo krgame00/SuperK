@@ -18,7 +18,7 @@
   /* Brand (SuperK Crimson-Magenta — WCAG AA >= 5.0:1 with --primary-content) */
   --primary: oklch(0.55 0.22 352);
   --primary-hover: oklch(0.49 0.22 352); /* >= 6.0:1 with --primary-content on hover */
-  --primary-text: oklch(0.70 0.19 352); /* >= 6.7:1 foreground on dark bg/surface */
+  --primary-text: oklch(0.73 0.17 352); /* >= 7.5:1 on surface, >= 5.0:1 on bg-primary/20, >= 4.6:1 on bg-primary/25 */
   --primary-rgb: 224, 36, 108;
   --primary-content: oklch(0.99 0 0); /* Pure crisp white */
 

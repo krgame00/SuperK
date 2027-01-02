@@ -60,7 +60,7 @@ export function StudioToolbar({
         title="เครื่องมือเลือก / ย้าย (V)"
         className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           activeTool === "select"
-            ? "text-primary bg-primary/10 shadow-xs border border-primary/30 font-semibold"
+            ? "text-primary-text bg-primary/10 shadow-xs border border-primary/30 font-semibold"
             : "text-muted hover:text-foreground hover:bg-surface-hover"
         } disabled:opacity-30`}
       >
@@ -79,7 +79,7 @@ export function StudioToolbar({
         title="เพิ่มกล่องข้อความใหม่ (T)"
         className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           activeTool === "text"
-            ? "text-primary bg-primary/10 shadow-xs border border-primary/30 font-semibold"
+            ? "text-primary-text bg-primary/10 shadow-xs border border-primary/30 font-semibold"
             : "text-muted hover:text-foreground hover:bg-surface-hover"
         } disabled:opacity-30`}
       >
@@ -113,7 +113,7 @@ export function StudioToolbar({
         title="แก้ไข Mask (B)"
         className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           activeTool === "mask"
-            ? "text-primary bg-primary/10 shadow-xs border border-primary/30 font-semibold"
+            ? "text-primary-text bg-primary/10 shadow-xs border border-primary/30 font-semibold"
             : "text-muted hover:text-foreground hover:bg-surface-hover"
         } disabled:opacity-30`}
       >
@@ -129,7 +129,7 @@ export function StudioToolbar({
         title="ตีกรอบสแกนข้อความ OCR เฉพาะจุด (O)"
         className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           activeTool === "ocr"
-            ? "text-primary bg-primary/10 shadow-xs border border-primary/30 font-semibold"
+            ? "text-primary-text bg-primary/10 shadow-xs border border-primary/30 font-semibold"
             : "text-muted hover:text-foreground hover:bg-surface-hover"
         } disabled:opacity-30`}
       >

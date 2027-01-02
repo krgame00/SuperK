@@ -224,7 +224,7 @@ export function TextBlocksPanel({
       >
         <ListOrdered className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
         <span>ข้อความ</span>
-        <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-primary/15 px-1.5 text-[11px] font-bold text-primary">
+        <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-primary/15 px-1.5 text-[11px] font-bold text-primary-text">
           {items.length}
         </span>
       </button>
@@ -258,7 +258,7 @@ export function TextBlocksPanel({
           <h2 className="text-xs font-semibold text-foreground truncate">
             รายการข้อความ · หน้า {activePageIndex + 1}
           </h2>
-          <span className="inline-flex h-5 items-center rounded-full bg-primary/15 px-2 text-[11px] font-bold text-primary shrink-0">
+          <span className="inline-flex h-5 items-center rounded-full bg-primary/15 px-2 text-[11px] font-bold text-primary-text shrink-0">
             {items.length}
           </span>
         </div>
@@ -376,7 +376,7 @@ export function TextBlocksPanel({
                     }}
                     title={`ชี้ตำแหน่งกล่อง #${item.displayNumber} บนภาพ`}
                     aria-label={`ชี้ตำแหน่งกล่อง #${item.displayNumber} บนภาพ`}
-                    className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-surface-hover hover:text-primary transition-colors cursor-pointer shrink-0"
+                    className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted hover:bg-surface-hover hover:text-primary-text transition-colors cursor-pointer shrink-0"
                   >
                     <Crosshair className="h-3 w-3" aria-hidden="true" />
                     <span>ดูบนภาพ</span>

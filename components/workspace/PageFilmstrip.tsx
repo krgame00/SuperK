@@ -507,10 +507,10 @@ export function PageFilmstrip({
           <label
             className={`flex flex-shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors duration-150 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-1 ${
               isLeftRail
-                ? "h-7 w-full flex-row gap-1 border border-border bg-background px-2 hover:border-primary hover:bg-surface-hover hover:text-primary"
+                ? "h-7 w-full flex-row gap-1 border border-border bg-background px-2 hover:border-primary hover:bg-surface-hover hover:text-primary-text"
                 : isResponsive
-                  ? "h-15 min-w-[52px] flex-col border-2 border-dashed border-border bg-surface/50 hover:border-primary hover:text-primary lg:h-7 lg:min-w-0 lg:w-full lg:flex-row lg:gap-1 lg:border lg:border-solid lg:bg-background lg:px-2 lg:hover:bg-surface-hover"
-                  : "h-15 min-w-[52px] flex-col border-2 border-dashed border-border bg-surface/50 hover:border-primary hover:text-primary"
+                  ? "h-15 min-w-[52px] flex-col border-2 border-dashed border-border bg-surface/50 hover:border-primary hover:text-primary-text lg:h-7 lg:min-w-0 lg:w-full lg:flex-row lg:gap-1 lg:border lg:border-solid lg:bg-background lg:px-2 lg:hover:bg-surface-hover"
+                  : "h-15 min-w-[52px] flex-col border-2 border-dashed border-border bg-surface/50 hover:border-primary hover:text-primary-text"
             }`}
             title="เพิ่มหน้ามังงะ"
             aria-label="เพิ่มรูปภาพมังงะ"

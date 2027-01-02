@@ -326,7 +326,7 @@ export function RemnantReviewPanel({
               emitWorkspaceEvent("superk:remnant-toggle", { open: true });
               setIsCollapsed(false);
             }}
-            className="inline-flex items-center gap-1 rounded-xl bg-primary/15 hover:bg-primary/25 active:scale-95 text-primary px-2.5 py-0.5 font-semibold text-xs transition-all cursor-pointer ml-1"
+            className="inline-flex items-center gap-1 rounded-xl bg-primary/15 hover:bg-primary/25 active:scale-95 text-primary-text px-2.5 py-0.5 font-semibold text-xs transition-all cursor-pointer ml-1"
             aria-label="ขยายพาเนล"
           >
             <span>แสดง</span>

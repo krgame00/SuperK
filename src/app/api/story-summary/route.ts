@@ -19,6 +19,7 @@ import {
   redactLocalSecrets,
 } from "@/lib/server/localEngine";
 import { getAutoFallbackImageModels } from "@/lib/translation/imageModelChoices";
+import { recordSessionTokenUsage } from "@/lib/translation/sessionTokenUsage";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
 import { clampStorySummary } from "@/lib/storyContextStore";
 import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
@@ -342,6 +343,9 @@ async function handleStorySummaryPost(req: Request, requestId: string) {
         if (!parsed.summary) {
           return NextResponse.json({ error: "โมเดลไม่ได้ส่งข้อความสรุปกลับมา" }, { status: 502 });
         }
+        if (result.meta) {
+          recordSessionTokenUsage(result.meta);
+        }
         writeServerLog({
           level: "info",
           category: "translate",
@@ -438,6 +442,9 @@ async function handleStorySummaryPost(req: Request, requestId: string) {
       const parsed = parseStorySummaryResponse(rawText);
       if (!parsed.summary) {
         return NextResponse.json({ error: "Gemini ไม่ได้ส่งข้อความสรุปกลับมา" }, { status: 502 });
+      }
+      if (result.meta) {
+        recordSessionTokenUsage(result.meta);
       }
       writeServerLog({
         level: "info",

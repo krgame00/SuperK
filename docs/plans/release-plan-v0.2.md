@@ -75,13 +75,15 @@
 | QA / Product Owner | `@krgame00` | `4990525` (Vitest + Pytest + E2E + Cargo + Win scripts + A11y/Privacy/BL/Cost) | **Approved** | `2027-01-01` |
 | Operations / Release Owner | `@krgame00` | `4990525` (tag `v0.2.1` Latest Release + Bounded Exceptions `WA-F02`/`WA-F03`) | **Approved** | `2027-01-01` |
 
+> **Post-`4990525` Delta Status (`8fd47fc` + `2027-01-02` working tree):** Delta SCR Round 3 recorded in `SECURITY-CODE-AUDIT.md` §13 (`RA2-F01`–`RA2-F07` remediated locally). Fresh GitHub Actions CI `6/6` verification for `8fd47fc` (`@v7` actions) and the `2027-01-02` fixes is pending next push.
+
 ---
 
 ## 6. Security & Operational Evidence Renewal Schedule (`SEC-F05`)
 
 | Control / Evidence | Owner | Latest Verified Date | Renewal Cadence / Trigger | Next Scheduled Review |
 | :--- | :---: | :---: | :--- | :---: |
-| **Security Code Review / Delta SCR** (`SECURITY-CODE-AUDIT.md`) | `@krgame00` | `2027-01-01` (`4990525` / `v0.2.1`) | Every minor release or security-boundary PR | Next minor release |
+| **Security Code Review / Delta SCR** (`SECURITY-CODE-AUDIT.md`) | `@krgame00` | `2027-01-02` (Delta §13 local; baseline `4990525` / `v0.2.1`) | Every minor release or security-boundary PR | Next push / minor release |
 | **3-Ecosystem Dependency Audit** (`ci.yml` + `CVE-2026-137940` exception) | `@krgame00` | `2027-01-01` (CI `53147247625`) | Every code push + monthly exception review | **`2027-02-01`** |
 | **Backup & Restore Drill** (`restoreDrill.test.ts` + `test_restore_drill.py`) | `@krgame00` | `2027-01-01` | Every minor release & schema change | Next minor release |
 | **Bounded Exceptions (`WA-F02`, `WA-F03`)** | `@krgame00` | `2026-12-31` | Hard max `30` days (renew or remediate) | **`2027-01-30`** |

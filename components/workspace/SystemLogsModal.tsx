@@ -500,7 +500,7 @@ export function SystemLogsModal({
                 <button
                   type="button"
                   onClick={() => void handleCopyLogs()}
-                  className="flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-primary hover:bg-surface-hover transition-colors"
+                  className="flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-primary-text hover:bg-surface-hover transition-colors"
                   title="คัดลอกบันทึกทั้งหมดเพื่อส่งตรวจสอบ"
                 >
                   <Copy className="h-3.5 w-3.5" />
@@ -546,7 +546,7 @@ export function SystemLogsModal({
           <p className="inline-flex items-center gap-1.5 text-muted">
             <Info className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span>
-              กด <span className="text-primary font-semibold">&ldquo;คัดลอก&rdquo;</span> เพื่อนำข้อมูล Log ส่งให้ AI หรือทีมพัฒนาวิเคราะห์แก้บั๊กได้ทันที
+              กด <span className="text-primary-text font-semibold">&ldquo;คัดลอก&rdquo;</span> เพื่อนำข้อมูล Log ส่งให้ AI หรือทีมพัฒนาวิเคราะห์แก้บั๊กได้ทันที
             </span>
           </p>
           <button

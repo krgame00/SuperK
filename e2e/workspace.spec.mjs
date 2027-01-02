@@ -209,4 +209,74 @@ test.describe("SuperK Workspace Real-Browser UI & Layout Invariants", () => {
     await restoreBtn.click();
     await expect(page.locator("#pageContainer img")).toBeVisible();
   });
+
+  test("8. desktop header menus render unclipped via portal, blob fonts pass CSP, and Settings stays fixed", async ({ page }) => {
+    const cspViolations = [];
+    await page.exposeFunction("reportE2ECsp", (v) => cspViolations.push(v));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await page.evaluate(() => {
+      document.addEventListener("securitypolicyviolation", (e) => {
+        window.reportE2ECsp(`${e.violatedDirective} blocked ${e.blockedURI}`);
+      });
+    });
+
+    const fileInput = page.locator('input[type="file"]').first();
+    await fileInput.setInputFiles({
+      name: "e2e-menus-01.png",
+      mimeType: "image/png",
+      buffer: TINY_PNG_BUFFER,
+    });
+    await expect(page.locator("#pageContainer img")).toBeVisible();
+
+    const desktopHeader = page.locator("[data-workspace-header-desktop]");
+    for (const label of ["ตัวเลือกการแปล", "ส่งออก", "เครื่องมือ"]) {
+      await desktopHeader.getByRole("button", { name: label, exact: true }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      const box = await menu.boundingBox();
+      expect(box, label).not.toBeNull();
+      expect(box.height, label).toBeGreaterThanOrEqual(120);
+      expect(box.y + box.height, label).toBeGreaterThan(160);
+      const hitInside = await page.evaluate(
+        ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('[role="menu"]')),
+        { x: box.x + box.width / 2, y: box.y + Math.min(box.height - 16, 100) },
+      );
+      expect(hitInside, label).toBe(true);
+      if (label === "เครื่องมือ") {
+        await page.getByRole("menuitem", { name: "ตั้งค่า API, ฟอนต์, คำศัพท์" }).click();
+        const dialog = page.getByRole("dialog").first();
+        await expect(dialog).toBeVisible();
+        const position = await dialog.evaluate((el) => getComputedStyle(el).position);
+        expect(position).toBe("fixed");
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+      } else {
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeHidden();
+      }
+    }
+
+    await desktopHeader.getByRole("button", { name: "ขนาดข้อความ", exact: true }).click();
+    const sizeSelect = page.getByRole("combobox", { name: "เลือกจุดปรับขนาด" });
+    await expect(sizeSelect).toBeVisible();
+    const sizeBox = await sizeSelect.boundingBox();
+    expect(sizeBox).not.toBeNull();
+    expect(sizeBox.y).toBeGreaterThan(40);
+    await page.keyboard.press("Escape");
+
+    await page.evaluate(() => {
+      const blob = new Blob([new Uint8Array([0, 1, 0, 0])], { type: "font/ttf" });
+      const url = URL.createObjectURL(blob);
+      const st = document.createElement("style");
+      st.textContent = `@font-face { font-family: "E2ECspProbe"; src: url("${url}"); } .e2e-csp-probe { font-family: "E2ECspProbe"; }`;
+      document.head.appendChild(st);
+      const el = document.createElement("div");
+      el.className = "e2e-csp-probe";
+      el.textContent = "A";
+      document.body.appendChild(el);
+    });
+    await page.waitForTimeout(300);
+    expect(cspViolations).toEqual([]);
+  });
 });

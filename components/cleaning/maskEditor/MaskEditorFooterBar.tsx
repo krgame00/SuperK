@@ -277,7 +277,7 @@ export function MaskEditorFooterBar({
               type="button"
               disabled={isSubmitting || !regionId || selectedRegion?.textConfirmed !== true}
               onClick={() => submit("force-clean")}
-              className="h-7 rounded-md bg-primary/20 border border-primary/40 px-2.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/30 disabled:opacity-40"
+              className="h-7 rounded-md bg-primary/20 border border-primary/40 px-2.5 text-[11px] font-semibold text-primary-text transition-colors hover:bg-primary/30 disabled:opacity-40"
             >
               อนุมัติ Mask และลบ
             </button>

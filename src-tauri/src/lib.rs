@@ -29,12 +29,16 @@ fn desktop_ping() -> DesktopRuntimeInfo {
 }
 
 #[tauri::command]
-fn desktop_status(services: tauri::State<'_, ServiceManager>) -> DesktopServiceStatus {
-    services.status()
+async fn desktop_status(
+    services: tauri::State<'_, ServiceManager>,
+) -> Result<DesktopServiceStatus, String> {
+    Ok(services.status())
 }
 
 #[tauri::command]
-fn desktop_restart_ocr(services: tauri::State<'_, ServiceManager>) -> Result<(), String> {
+async fn desktop_restart_ocr(
+    services: tauri::State<'_, ServiceManager>,
+) -> Result<(), String> {
     services.restart_ocr()
 }
 

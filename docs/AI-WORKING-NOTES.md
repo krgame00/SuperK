@@ -1,5 +1,60 @@
 # AI Working Notes — SuperK / Manga Translator
 
+## Re-Audit Findings Remediation (`RA2-F01`–`RA2-F07`) — 2027-01-02
+
+### Status: VERIFIED WORKING (Full Vitest `357 passed | 1 skipped (358)`, `2846 passed | 4 skipped (2850)` in `246.20s`, `cargo test` `12/12`, `ruff` PASS, `check-file-size` `448 files < 600`, `tsc=0`, `eslint=0`, `madge` `394 files / 0 cycles`)
+
+1) **Portal Menu Focus, Scroll, Left-Edge Clamp & Tests (`RA2-F01`, `RA2-F02`):**
+   - Added pure positioning helper `lib/workspace/portalMenuPosition.ts` (`computeAnchoredPortalPosition`) clamping `right` so `left >= 8px` even near narrow/left viewport edges.
+   - Extended `hooks/useDismissable.ts` with optional `restoreFocusRef` (restoring focus on `Escape` only, never stealing focus on outside click).
+   - Updated `components/workspace/SavedTextSizeControls.tsx` (auto-focus select/popover on open, Escape focus return, `max-h-[calc(100dvh-5rem)] overflow-y-auto`, clamped positioning) and `components/workspace/WorkspaceMenu.tsx` (clamped positioning).
+   - Updated `tests/workspace/SavedTextSizeControls.test.tsx` (4/4 passing) covering click-to-open, Escape focus restore, and left-edge viewport clamping.
+
+2) **Tier 3 Paid-Only Auto Guard, Session Token Tracking & Clean Proxy Cloud Timeout (`RA2-F03`, `RA2-F04`, `RA2-F06`):**
+   - Switched `src/app/api/mask-review/route.ts` from `[...FIXED_IMAGE_MODELS]` to `getAutoFallbackImageModels()`, and filtered `PAID_ONLY_IMAGE_MODELS` inside `lib/server/geminiCatalogRouting.ts:planGeminiRoutes()` unless `SUPERK_ALLOW_PAID_TIER_AUTO=1` (manual selection preserved).
+   - Added `getConfiguredSessionTokenBudget()` in `lib/translation/sessionTokenUsage.ts`, wired `recordSessionTokenUsage()` across all 4 AI routes (`translate`, `story-summary`, `translation-review`, `mask-review`), added optional `SUPERK_SESSION_TOKEN_BUDGET` soft cap (`429 SESSION_TOKEN_BUDGET_EXCEEDED`) in `src/app/api/translate/handler.ts`, exposed `sessionTokenUsage` in local-only `GET /api/system/logs`, and updated `.env.example` + `docs/COST-BASELINE.md`.
+   - Added `resolveProxyUpstreamTimeoutMs()` (`resolveCloudSafeBudgetMs(PROXY_UPSTREAM_TIMEOUT_MS)` = `55s` in Cloud Mode, `120s` local) in `src/app/api/clean/[...path]/handler.ts`.
+
+3) **WCAG 2.1 AA Primary Text Contrast & Governance Records (`RA2-F05`, `RA2-F07`):**
+   - Raised `--primary-text` in `src/app/globals.css` to `oklch(0.73 0.17 352)` (`7.58:1` on `--surface`, `5.00:1` on `bg-primary/20`, `4.61:1` on `bg-primary/25`) and migrated non-icon standalone `text-primary` text usages to `text-primary-text` across UI components; added regression guard in `tests/unit/accessibilityRemediation.test.tsx`.
+   - Extended `tests/cleaning/proxy.test.ts` and `tests/server/costAndSecurityGovernance.test.ts`, recorded Delta SCR Round 3 in `SECURITY-CODE-AUDIT.md` §13, and added post-`4990525` delta status note in `docs/plans/release-plan-v0.2.md`.
+
+## Live UI/CSP/Settings Regression Fixes & Standalone Rebuild — 2027-01-02
+
+### Status: VERIFIED WORKING (Vitest `5/5` (`82/82`), `tsc`/`eslint`/`check-file-size` (`447 files < 600`)/`madge` (`393 files, 0 cycles`) PASS, `npm run build` `22/22` routes `BUILD_ID=GRUHFV54Zpaa1KPGl6vgr`, live Chromium probe `CSP_VIOLATIONS=[]`, `CONSOLE_ERRORS=[]`, `FAILED_REQS=[]`)
+
+1) **Header Dropdown Clipping Fix (`hooks/useDismissable.ts`, `components/workspace/WorkspaceMenu.tsx`, `components/workspace/SavedTextSizeControls.tsx`):**
+   - Portaled open `WorkspaceMenu` (`role="menu"`) and `SavedTextSizeControls` popover to `document.body` using viewport-anchored `fixed z-[110]` positioning synced on `resize` and capturing `scroll`, keeping `WorkspaceHeaderHost`'s `overflow-x-auto` intact for `ACC-F03` 200% zoom scrollability while eliminating `overflow-y` clipping.
+   - Extended `useDismissable` with optional `extraRef` so clicking inside portaled popovers never triggers premature outside-click dismissal.
+
+2) **Custom Font CSP, Settings Modal Positioning & Badge Wrap (`lib/server/securityHeaders.ts`, `src-tauri/tauri.conf.json`, `components/workspace/SettingsModal.tsx`, `components/workspace/settings/SettingsSystemAndExportSection.tsx`):**
+   - Added `blob:` to `font-src` CSP (`font-src 'self' data: blob:;`) in both Next.js headers and Tauri config so user-uploaded `@font-face` fonts load without CSP violations; updated `tests/server/securityHardening.test.ts`.
+   - Removed `sm:absolute` from `SettingsModal.tsx` so the dialog stays `fixed` on desktop even when scrolled down in Scroll View.
+   - Added `gap-2` and `shrink-0 whitespace-nowrap` to the `{parallelPages} หน้าพร้อมกัน` badge.
+
+3) **Regression Coverage & Live Verification:**
+   - Added E2E test #8 in `e2e/workspace.spec.mjs` covering unclipped portaled desktop header menus, `SettingsModal` `position: fixed`, and `blob:` font CSP.
+   - Rebuilt `.next/standalone` (`BUILD_ID=GRUHFV54Zpaa1KPGl6vgr`, rollback `.next/standalone.prev` promoted) and restarted `:3000` (`PID 28264`) while preserving OCR `:8765` (`PID 25444`, `ready: true`).
+   - Live Chromium check verified `ตัวเลือกการแปล` (`height: 234`), `ส่งออก` (`height: 352`), `เครื่องมือ` (`height: 362`), `ขนาดข้อความ` (`top: 83`, unclipped), `SettingsModal` (`position: fixed`), badge (`whiteSpace: nowrap`, `height: 21`), `CSP_VIOLATIONS=[]`, `CONSOLE_ERRORS=[]`, `FAILED_REQS=[]`.
+
+## Desktop Startup Mutex Deadlock Fix (`superk-desktop.exe`) — 2027-01-02
+
+### Status: VERIFIED WORKING (`cargo test` `12/12` PASS, `cargo build --release` exit `0`, live `superk-desktop.exe` `PID 27400` `Responding: True` with `:3000` and `:8765` already running)
+
+1) **Root Cause (Reproduced Live on `PID 13224`):**
+   - When `:3000` (`PID 5960`, `/manifest.webmanifest` `200 OK` containing `"SuperK"`) and `:8765` (`PID 25444`, `/v1/ready` `ready: true`) were already running, `ServiceManager::ensure_started()` in `src-tauri/src/services.rs:104-109` acquired `self.inner.lock()` and then called `self.set_error(None)`, which locked the same non-reentrant `std::sync::Mutex` on the same thread (permanent self-deadlock).
+   - Consequently `win.navigate(url)` never executed, and `splash/index.html` invoked synchronous `desktop_status`, freezing the Windows main UI thread forever (`Responding: False`).
+
+2) **Fix & Regression Coverage (`src-tauri/src/services.rs`, `src-tauri/src/lib.rs`):**
+   - Cleared `guard.last_error = None` directly inside the existing lock in `ensure_started_on_ports()`, dropped `self.inner` lock before calling HTTP/TCP probes in `status()`, and kept `ensure_started(start_web)` public signature intact.
+   - Converted `desktop_status` and `desktop_restart_ocr` in `src-tauri/src/lib.rs` to `async fn` so IPC polling and OCR restarts do not block the UI thread.
+   - Added `ensure_started_reuses_ready_web_server_without_deadlocking` in `src-tauri/src/services.rs` (`services.rs` `507` non-blank lines).
+
+3) **Verification Evidence:**
+   - `cargo test --manifest-path src-tauri/Cargo.toml` -> **`12 passed; 0 failed; 0 ignored`** (`0.78s`, exit `0`).
+   - `cargo build --release --manifest-path src-tauri/Cargo.toml` -> **`CARGO_BUILD_EXIT=0`** (`33.07s`, `11,966,976` bytes).
+   - Stopped deadlocked `PID 13224`, launched rebuilt `superk-desktop.exe` via `explorer.exe` while `:3000` (`PID 5960`) and `:8765` (`PID 25444`) remained running -> **`PID 27400`**, **`MainWindowHandle: 658114`**, **`MainWindowTitle: SuperK — Manga & Webtoon Studio`**, **`Responding: True`**.
+
 ## Cost & Security Governance Audit Remediation (`COST-F01`–`COST-F04`, `SEC-F01`–`SEC-F05`) — 2027-01-01
 
 ### Status: VERIFIED WORKING (Vitest `7/7` (`122/122`) PASS, `ruff check modal_app.py` PASS, `447 files < 600`, `tsc=0`, `eslint=0`, `madge 393 files / 0 cycles`; prior CI Run `53145656933` on `7397f38` passed 6/6 jobs)

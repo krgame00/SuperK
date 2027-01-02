@@ -50,7 +50,7 @@ export function TextPropertiesTypographyTab({
           <button
             type="button"
             onClick={() => fontUploadInputRef.current?.click()}
-            className="text-[10px] text-primary hover:underline flex items-center gap-1 cursor-pointer"
+            className="text-[10px] text-primary-text hover:underline flex items-center gap-1 cursor-pointer"
             title="ติดตั้งฟอนต์ของคุณ (.ttf, .otf)"
             aria-label="เพิ่มแบบอักษรใหม่"
           >
@@ -108,7 +108,7 @@ export function TextPropertiesTypographyTab({
           onClick={onAutoFitBubble}
           aria-label="ปรับพอดีบอลลูนอัตโนมัติ"
           title="คำนวณและปรับขนาดฟอนต์ให้พอดีรูปทรงบอลลูนอัตโนมัติ (Contour Auto-Fit)"
-          className="flex items-center justify-center gap-1.5 w-full py-1.5 px-2 rounded-lg border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex items-center justify-center gap-1.5 w-full py-1.5 px-2 rounded-lg border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary-text text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <Zap className="w-3.5 h-3.5" aria-hidden="true" />
           <span>ปรับพอดีบอลลูน (Auto Fit)</span>
@@ -220,7 +220,7 @@ export function TextPropertiesTypographyTab({
             onClick={() => onChange({ align: "left" })}
             aria-label="ชิดซ้าย"
             className={`p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:z-10 cursor-pointer ${
-              layer.align === "left" ? "bg-primary/20 text-primary" : "text-muted hover:text-foreground"
+              layer.align === "left" ? "bg-primary/20 text-primary-text" : "text-muted hover:text-foreground"
             }`}
           >
             <AlignLeft className="w-3.5 h-3.5" />
@@ -231,7 +231,7 @@ export function TextPropertiesTypographyTab({
             aria-label="กึ่งกลาง"
             className={`p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:z-10 cursor-pointer ${
               (layer.align ?? "center") === "center"
-                ? "bg-primary/20 text-primary"
+                ? "bg-primary/20 text-primary-text"
                 : "text-muted hover:text-foreground"
             }`}
           >
@@ -242,7 +242,7 @@ export function TextPropertiesTypographyTab({
             onClick={() => onChange({ align: "right" })}
             aria-label="ชิดขวา"
             className={`p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:z-10 cursor-pointer ${
-              layer.align === "right" ? "bg-primary/20 text-primary" : "text-muted hover:text-foreground"
+              layer.align === "right" ? "bg-primary/20 text-primary-text" : "text-muted hover:text-foreground"
             }`}
           >
             <AlignRight className="w-3.5 h-3.5" />
@@ -255,7 +255,7 @@ export function TextPropertiesTypographyTab({
             onClick={() => onChange({ isBold: !layer.isBold })}
             aria-label="ตัวหนา"
             className={`p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:z-10 cursor-pointer ${
-              layer.isBold ? "bg-primary/20 text-primary" : "text-muted hover:text-foreground"
+              layer.isBold ? "bg-primary/20 text-primary-text" : "text-muted hover:text-foreground"
             }`}
           >
             <Bold className="w-3.5 h-3.5" />
@@ -265,7 +265,7 @@ export function TextPropertiesTypographyTab({
             onClick={() => onChange({ isItalic: !layer.isItalic })}
             aria-label="ตัวเอียง"
             className={`p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:z-10 cursor-pointer ${
-              layer.isItalic ? "bg-primary/20 text-primary" : "text-muted hover:text-foreground"
+              layer.isItalic ? "bg-primary/20 text-primary-text" : "text-muted hover:text-foreground"
             }`}
           >
             <Italic className="w-3.5 h-3.5" />

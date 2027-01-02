@@ -88,7 +88,7 @@ export function ImageLayerPanel({
               onClick={() => onChange({ flipX: !layer.flipX })}
               aria-label="กลับด้านแนวนอน"
               className={`p-1.5 rounded border border-surface-hover transition-colors ${
-                layer.flipX ? "bg-primary/20 text-primary" : "text-muted hover:text-foreground bg-background"
+                layer.flipX ? "bg-primary/20 text-primary-text" : "text-muted hover:text-foreground bg-background"
               }`}
               title="กลับด้านแนวนอน (Flip Horizontal)"
             >
@@ -99,7 +99,7 @@ export function ImageLayerPanel({
               onClick={() => onChange({ flipY: !layer.flipY })}
               aria-label="กลับด้านแนวตั้ง"
               className={`p-1.5 rounded border border-surface-hover transition-colors ${
-                layer.flipY ? "bg-primary/20 text-primary" : "text-muted hover:text-foreground bg-background"
+                layer.flipY ? "bg-primary/20 text-primary-text" : "text-muted hover:text-foreground bg-background"
               }`}
               title="กลับด้านแนวตั้ง (Flip Vertical)"
             >

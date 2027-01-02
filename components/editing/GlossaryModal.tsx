@@ -281,7 +281,7 @@ export function GlossaryModal({
                 <button
                   type="button"
                   onClick={onAutoExtractGlossary}
-                  className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary-text border border-primary/30 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="สกัดชื่อตัวละครและคำเฉพาะจากคำแปลในเล่มอัตโนมัติ"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -327,11 +327,11 @@ export function GlossaryModal({
                     {entry.source}
                   </span>
                   <span className="text-muted">→</span>
-                  <span className="font-semibold text-primary truncate max-w-[180px]">
+                  <span className="font-semibold text-primary-text truncate max-w-[180px]">
                     {entry.target}
                   </span>
                   {entry.persona && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 border border-primary/20 text-primary truncate">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 border border-primary/20 text-primary-text truncate">
                       {[
                         entry.persona.selfPronoun && `แทนตัว: ${entry.persona.selfPronoun}`,
                         entry.persona.otherPronoun && `เรียก: ${entry.persona.otherPronoun}`,

@@ -66,7 +66,7 @@ export function SettingsLocalEnginePanel({
           aria-label="รีเฟรชสถานะ Local Engine"
           onClick={onCommitLocalBaseUrl}
           disabled={localEngineStatus.state === "checking"}
-          className="rounded px-2 py-1 text-[10px] font-medium text-primary hover:bg-surface-hover disabled:cursor-wait disabled:opacity-60"
+          className="rounded px-2 py-1 text-[10px] font-medium text-primary-text hover:bg-surface-hover disabled:cursor-wait disabled:opacity-60"
         >
           {localEngineStatus.state === "checking" ? "กำลังตรวจสอบ..." : "รีเฟรช"}
         </button>

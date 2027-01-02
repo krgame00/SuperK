@@ -122,7 +122,7 @@ export function PageZoomToolbar({
               title={isFocusMode ? "Exit Focus Mode (Esc / F)" : "Focus Mode (F)"}
               className={`flex h-7.5 w-7.5 sm:h-8 sm:w-8 items-center justify-center rounded-lg transition-[color,background-color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isFocusMode
-                  ? "text-primary bg-primary/20 font-semibold"
+                  ? "text-primary-text bg-primary/20 font-semibold"
                   : "text-muted hover:text-foreground hover:bg-white/10"
               }`}
             >
@@ -206,7 +206,7 @@ export function PageZoomToolbar({
                   }}
                   className={`flex items-center justify-between px-2.5 py-1 text-xs rounded-lg transition-colors cursor-pointer text-left ${
                     isSelected
-                      ? "bg-primary/20 text-primary font-semibold"
+                      ? "bg-primary/20 text-primary-text font-semibold"
                       : "text-foreground hover:bg-white/10"
                   }`}
                 >
@@ -241,7 +241,7 @@ export function PageZoomToolbar({
         title="พอดีหน้าจอ (0)"
         className={`flex h-7.5 w-7.5 sm:h-8 sm:w-8 items-center justify-center rounded-lg transition-[color,background-color,transform] duration-150 active:scale-95 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           isFit
-            ? "text-primary bg-primary/15 font-semibold"
+            ? "text-primary-text bg-primary/15 font-semibold"
             : "text-muted hover:text-foreground hover:bg-white/10"
         }`}
       >
@@ -259,7 +259,7 @@ export function PageZoomToolbar({
             title={isFocusMode ? "Exit Focus Mode (Esc / F)" : "Focus Mode (F)"}
               className={`flex h-7.5 w-7.5 sm:h-8 sm:w-8 items-center justify-center rounded-lg transition-[color,background-color,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isFocusMode
-                  ? "text-primary bg-primary/20 font-semibold"
+                  ? "text-primary-text bg-primary/20 font-semibold"
                   : "text-muted hover:text-foreground hover:bg-white/10"
               }`}
             >

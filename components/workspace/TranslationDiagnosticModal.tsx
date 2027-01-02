@@ -301,7 +301,7 @@ export function TranslationDiagnosticModal({
                   onClose();
                   onOpenLogs();
                 }}
-                className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:bg-surface-hover transition-colors flex items-center gap-1.5"
+                className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-primary-text hover:bg-surface-hover transition-colors flex items-center gap-1.5"
               >
                 <ScrollText className="h-3.5 w-3.5" />
                 <span>ดูบันทึกข้อผิดพลาด (Logs)</span>

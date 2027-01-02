@@ -9,6 +9,7 @@ import {
 } from "@/lib/translation/imageModelChoices";
 import {
   checkSessionTokenBudget,
+  getConfiguredSessionTokenBudget,
   getSessionTokenUsageSnapshot,
   recordSessionTokenUsage,
   resetSessionTokenUsage,
@@ -17,6 +18,9 @@ import {
   CLOUD_SERVERLESS_BUDGET_CAP_MS,
   resolveCloudSafeBudgetMs,
 } from "@/lib/server/geminiDispatch";
+import { planGeminiRoutes } from "@/lib/server/geminiCatalogRouting";
+import type { GeminiCatalogResult, PoolState } from "@/lib/server/geminiCatalogTypes";
+import { resolveProxyUpstreamTimeoutMs } from "@/src/app/api/clean/[...path]/handler";
 
 const repoRoot = process.cwd();
 const readRepo = (rel: string) => readFileSync(path.join(repoRoot, rel), "utf8");
@@ -139,5 +143,94 @@ describe("Cost & Security Controls Governance Remediation (COST-F01..F04 & SEC-F
     expect(releasePlan).toContain("4990525");
     expect(releasePlan).toContain("53147247625");
     expect(releasePlan).toContain("Evidence Renewal Schedule");
+  });
+
+  it("RA2-F03: planGeminiRoutes excludes Tier 3 paid-only models in Auto mode by default and honors opt-in and manual selection", () => {
+    const keyId = "key-test";
+    const makeModel = (id: string) => ({
+      id,
+      displayName: id,
+      releaseChannel: "stable" as const,
+      supportedGenerationMethods: ["generateContent"],
+      keyIds: [keyId],
+      availabilityCount: 1,
+      totalKeys: 1,
+      compatibility: { text: "unverified" as const, image: "unverified" as const },
+    });
+    const catalog: GeminiCatalogResult = {
+      pool: {
+        id: "user-pool",
+        owner: "user",
+        keys: [{ id: keyId, slot: 1, apiKey: "test-placeholder", owner: "user" }],
+      },
+      snapshot: {
+        poolId: "user-pool",
+        owner: "user",
+        models: [
+          makeModel("gemini-3.5-flash-lite"),
+          makeModel("gemini-4-carbon"),
+          makeModel("gemini-3.1-pro-preview"),
+        ],
+        keys: [{ id: keyId, slot: 1, owner: "user", valid: true, modelCount: 3 }],
+        source: "live",
+        stale: false,
+        discoveredAt: 1,
+        expiresAt: 1000,
+      },
+    };
+    const state: PoolState = {
+      compatibility: {},
+      lastKnownGood: {},
+      latency: {},
+      cooldowns: {},
+    };
+    const noOverload = () => undefined;
+
+    vi.stubEnv("SUPERK_ALLOW_PAID_TIER_AUTO", "");
+    const defaultIds = planGeminiRoutes(catalog, { workflow: "text", modelPreference: "auto" }, state, 10, noOverload).map(
+      (r) => r.model,
+    );
+    expect(defaultIds).toEqual(["gemini-3.5-flash-lite"]);
+
+    const manualIds = planGeminiRoutes(
+      catalog,
+      { workflow: "text", modelPreference: "gemini-4-carbon" },
+      state,
+      10,
+      noOverload,
+    ).map((r) => r.model);
+    expect(manualIds).toEqual(["gemini-4-carbon"]);
+
+    vi.stubEnv("SUPERK_ALLOW_PAID_TIER_AUTO", "1");
+    const optInIds = planGeminiRoutes(catalog, { workflow: "text", modelPreference: "auto" }, state, 10, noOverload).map(
+      (r) => r.model,
+    );
+    expect(optInIds).toContain("gemini-4-carbon");
+    expect(optInIds).toContain("gemini-3.1-pro-preview");
+  });
+
+  it("RA2-F03, RA2-F04 & RA2-F06: mask-review uses auto guard, all 4 AI routes record token usage, logs expose snapshot, and clean proxy caps cloud timeout", () => {
+    const maskReview = readRepo("src/app/api/mask-review/route.ts");
+    expect(maskReview).toContain("getAutoFallbackImageModels()");
+    expect(maskReview).not.toContain("[...FIXED_IMAGE_MODELS]");
+    expect(maskReview).toContain("recordSessionTokenUsage");
+
+    const storySummary = readRepo("src/app/api/story-summary/route.ts");
+    expect(storySummary).toContain("recordSessionTokenUsage");
+
+    const translationReview = readRepo("src/app/api/translation-review/route.ts");
+    expect(translationReview).toContain("recordSessionTokenUsage");
+
+    const systemLogs = readRepo("src/app/api/system/logs/route.ts");
+    expect(systemLogs).toContain("sessionTokenUsage: getSessionTokenUsageSnapshot()");
+
+    expect(getConfiguredSessionTokenBudget("")).toBe(0);
+    expect(getConfiguredSessionTokenBudget("invalid")).toBe(0);
+    expect(getConfiguredSessionTokenBudget("50000")).toBe(50_000);
+
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "");
+    expect(resolveProxyUpstreamTimeoutMs()).toBe(120_000);
+    vi.stubEnv("SUPERK_DEPLOY_MODE", "cloud");
+    expect(resolveProxyUpstreamTimeoutMs()).toBe(CLOUD_SERVERLESS_BUDGET_CAP_MS);
   });
 });

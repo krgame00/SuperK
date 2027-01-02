@@ -173,7 +173,7 @@ export function SettingsFontPickerDropdown({
                     onClick={() => setFontCategoryFilter(pill.id)}
                     className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
                       active
-                        ? "border-primary/60 bg-primary/15 text-primary"
+                        ? "border-primary/60 bg-primary/15 text-primary-text"
                         : "border-border/70 bg-background/60 text-muted hover:bg-surface-hover hover:text-foreground"
                     }`}
                   >
@@ -211,7 +211,7 @@ export function SettingsFontPickerDropdown({
                       }}
                       className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors cursor-pointer ${
                         isSelected
-                          ? "bg-primary/15 text-primary"
+                          ? "bg-primary/15 text-primary-text"
                           : "text-foreground hover:bg-surface-hover"
                       }`}
                     >
@@ -269,7 +269,7 @@ export function SettingsFontPickerDropdown({
                         }}
                         className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? "bg-primary/15 text-primary"
+                            ? "bg-primary/15 text-primary-text"
                             : "text-foreground hover:bg-surface-hover"
                         }`}
                       >

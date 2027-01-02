@@ -175,13 +175,13 @@ export function ActionableReviewListModal({
                 <div className="flex items-center gap-1.5">
                   {page.targetUnconfirmed && onConfirmLegacyTargetFromReview && (
                     <>
-                      <span className="px-1.5 py-0.5 rounded bg-primary/15 text-primary text-[10px] font-medium">
+                      <span className="px-1.5 py-0.5 rounded bg-primary/15 text-primary-text text-[10px] font-medium">
                         ยืนยันภาษาของหน้าก่อน
                       </span>
                       <button
                         type="button"
                         onClick={onConfirmLegacyTargetFromReview}
-                        className="px-2 py-1 rounded border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-medium transition-colors cursor-pointer"
+                        className="px-2 py-1 rounded border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary-text text-[11px] font-medium transition-colors cursor-pointer"
                       >
                         ยืนยันภาษา
                       </button>

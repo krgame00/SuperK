@@ -75,7 +75,7 @@ export function RightStudioPane({
           aria-label={`เปิดแท็บข้อความ (${textCount})`}
           className={`relative inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors cursor-pointer ${
             activeTab === "text"
-              ? "bg-primary/15 text-primary border border-primary/30"
+              ? "bg-primary/15 text-primary-text border border-primary/30"
               : "text-muted hover:bg-surface-hover hover:text-foreground"
           }`}
         >
@@ -94,7 +94,7 @@ export function RightStudioPane({
           aria-label="เปิดแท็บคุณสมบัติ"
           className={`relative inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors cursor-pointer ${
             activeTab === "inspector"
-              ? "bg-primary/15 text-primary border border-primary/30"
+              ? "bg-primary/15 text-primary-text border border-primary/30"
               : "text-muted hover:bg-surface-hover hover:text-foreground"
           }`}
         >
@@ -111,7 +111,7 @@ export function RightStudioPane({
           aria-label={`เปิดแท็บจุดสงสัย (${openRemnantCount})`}
           className={`relative inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors cursor-pointer ${
             activeTab === "remnants"
-              ? "bg-primary/15 text-primary border border-primary/30"
+              ? "bg-primary/15 text-primary-text border border-primary/30"
               : "text-muted hover:bg-surface-hover hover:text-foreground"
           }`}
         >
@@ -161,7 +161,7 @@ export function RightStudioPane({
                 className={`inline-flex min-w-4 h-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
                   activeTab === "text"
                     ? "bg-white/20 text-white"
-                    : "bg-primary/15 text-primary"
+                    : "bg-primary/15 text-primary-text"
                 }`}
               >
                 {textCount}

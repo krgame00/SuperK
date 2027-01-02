@@ -12,9 +12,14 @@ import { getPinnedDispatcher, type PinnedRequestInit } from "@/lib/server/pinned
 import { REQUEST_ID_HEADER, resolveRequestId } from "@/lib/server/requestId";
 import { computeJitteredDelayMs } from "@/lib/server/geminiRetryPolicy";
 import { writeServerLog } from "@/lib/logger/serverLogger";
+import { resolveCloudSafeBudgetMs } from "@/lib/server/geminiDispatch";
 
 export const MAX_PROXY_BODY_BYTES = 80 * 1024 * 1024;
 export const PROXY_UPSTREAM_TIMEOUT_MS = 120_000;
+
+export function resolveProxyUpstreamTimeoutMs(): number {
+  return resolveCloudSafeBudgetMs(PROXY_UPSTREAM_TIMEOUT_MS);
+}
 export const CLEANER_URL_HEADER = "x-superk-cleaner-url";
 export { CLEANER_SECRET_HEADER, REQUEST_ID_HEADER };
 export const CLEANER_FALLBACK_HEADER = "x-superk-cleaner-fallback";
@@ -273,7 +278,7 @@ async function forward(
     if (idempotencyKey) fallbackHeaders.set("idempotency-key", idempotencyKey.slice(0, 128));
     if (rangeHeader) fallbackHeaders.set("range", rangeHeader);
     if (ifNoneMatch) fallbackHeaders.set("if-none-match", ifNoneMatch);
-    const fallbackTimeout = createUpstreamSignal(request.signal, PROXY_UPSTREAM_TIMEOUT_MS);
+    const fallbackTimeout = createUpstreamSignal(request.signal, resolveProxyUpstreamTimeoutMs());
     try {
       const fallbackUpstream = await fetch(fallbackTarget.toString(), {
         method: request.method,
@@ -306,7 +311,7 @@ async function forward(
         { status: 499, headers: { "cache-control": "no-store", [REQUEST_ID_HEADER]: requestId } },
       );
     }
-    const upstreamGuard = createUpstreamSignal(request.signal, PROXY_UPSTREAM_TIMEOUT_MS);
+    const upstreamGuard = createUpstreamSignal(request.signal, resolveProxyUpstreamTimeoutMs());
     try {
       const fetchInit: PinnedRequestInit & { duplex?: "half" } = {
         method: request.method,

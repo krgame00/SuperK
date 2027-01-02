@@ -182,7 +182,7 @@ export function SettingsExportDirectoryCard({
                       toast.error(`ไม่สามารถเปิดโฟลเดอร์ได้: ${message}`);
                     }
                   }}
-                  className="rounded bg-surface-hover hover:bg-surface-active px-2.5 py-1 text-[11px] font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
+                  className="rounded bg-surface-hover hover:bg-surface-active px-2.5 py-1 text-[11px] font-medium text-foreground hover:text-primary-text transition-colors cursor-pointer"
                   title="เปิดโฟลเดอร์นี้ใน File Explorer"
                 >
                   เปิดโฟลเดอร์
@@ -216,7 +216,7 @@ export function SettingsExportDirectoryCard({
                     }
                   }
                 }}
-                className="rounded bg-surface-hover hover:bg-surface-active px-2.5 py-1 text-[11px] font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
+                className="rounded bg-surface-hover hover:bg-surface-active px-2.5 py-1 text-[11px] font-medium text-foreground hover:text-primary-text transition-colors cursor-pointer"
                 title={!isDirSupported ? (isBrave ? "Brave ต้องเปิด flag ก่อน" : "เบราว์เซอร์นี้ไม่รองรับ") : undefined}
               >
                 {rememberedDirName ? "เปลี่ยนโฟลเดอร์" : "เลือกโฟลเดอร์"}

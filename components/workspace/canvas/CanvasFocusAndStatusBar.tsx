@@ -106,7 +106,7 @@ export function CanvasFocusAndStatusBar({
                   event.stopPropagation();
                   onSwitchToAutoModel();
                 }}
-                className="shrink-0 rounded border border-primary/40 px-2 py-0.5 text-primary hover:bg-primary/10"
+                className="shrink-0 rounded border border-primary/40 px-2 py-0.5 text-primary-text hover:bg-primary/10"
               >
                 เปลี่ยนเป็น Auto
               </button>

@@ -59,20 +59,37 @@ impl ServiceManager {
     }
 
     pub fn status(&self) -> DesktopServiceStatus {
-        let guard = self.inner.lock().expect("ServiceManager mutex poisoned");
-        let web_port = guard.web_port;
+        let (project_root, web_port, web_managed, ocr_managed, last_error) = {
+            let guard = self.inner.lock().expect("ServiceManager mutex poisoned");
+            (
+                guard.project_root.as_ref().map(|p| p.display().to_string()),
+                guard.web_port,
+                guard.web_child.is_some(),
+                guard.ocr_child.is_some(),
+                guard.last_error.clone(),
+            )
+        };
         DesktopServiceStatus {
-            project_root: guard.project_root.as_ref().map(|p| p.display().to_string()),
+            project_root,
             web_url: format!("http://127.0.0.1:{web_port}"),
             web_ready: is_superk_web_ready(web_port),
             ocr_ready: is_port_open(OCR_PORT),
-            web_managed: guard.web_child.is_some(),
-            ocr_managed: guard.ocr_child.is_some(),
-            last_error: guard.last_error.clone(),
+            web_managed,
+            ocr_managed,
+            last_error,
         }
     }
 
     pub fn ensure_started(&self, start_web: bool) -> Result<(), String> {
+        self.ensure_started_on_ports(start_web, WEB_PORT, OCR_PORT)
+    }
+
+    fn ensure_started_on_ports(
+        &self,
+        start_web: bool,
+        web_port: u16,
+        ocr_port: u16,
+    ) -> Result<(), String> {
         let root = {
             let mut guard = self.inner.lock().expect("ServiceManager mutex poisoned");
             if guard.project_root.is_none() {
@@ -90,25 +107,25 @@ impl ServiceManager {
         let log_dir = project_root.join(".superk-runtime");
         let _ = fs::create_dir_all(&log_dir);
 
-        // Start OCR sidecar if available and port 8765 is not already listening.
-        if !is_port_open(OCR_PORT) {
+        // Start OCR sidecar if available and ocr_port is not already listening.
+        if !is_port_open(ocr_port) {
             if let Some(child) = spawn_ocr_service(&project_root, &log_dir) {
                 let mut guard = self.inner.lock().expect("ServiceManager mutex poisoned");
                 guard.ocr_child = Some(child);
             }
         }
 
-        // Start Next.js standalone server in release mode unless SuperK is already serving on WEB_PORT.
-        let mut chosen_port = WEB_PORT;
+        // Start Next.js standalone server in release mode unless SuperK is already serving on web_port.
+        let mut chosen_port = web_port;
         if start_web {
-            if is_superk_web_ready(WEB_PORT) {
+            if is_superk_web_ready(web_port) {
                 let mut guard = self.inner.lock().expect("ServiceManager mutex poisoned");
-                guard.web_port = WEB_PORT;
-                self.set_error(None);
+                guard.web_port = web_port;
+                guard.last_error = None;
                 return Ok(());
             }
 
-            chosen_port = match find_available_web_port(WEB_PORT) {
+            chosen_port = match find_available_web_port(web_port) {
                 Ok(port) => port,
                 Err(err) => {
                     self.set_error(Some(err.clone()));
@@ -514,5 +531,42 @@ mod tests {
         assert_eq!(entries.len(), 5);
         assert!(entries.iter().any(|(k, v)| *k == "SUPERK_CACHE_DIR" && v.ends_with("ocr-jobs")));
         assert!(entries.iter().all(|(k, _)| *k != "SUPERK_ENABLE_ADAPTIVE_ROI_V2"));
+    }
+
+    #[test]
+    fn ensure_started_reuses_ready_web_server_without_deadlocking() {
+        let ocr_listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind mock ocr");
+        let ocr_port = ocr_listener.local_addr().unwrap().port();
+
+        let web_listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind mock web");
+        let web_port = web_listener.local_addr().unwrap().port();
+        let web_thread = std::thread::spawn(move || {
+            let body = "HTTP/1.1 200 OK\r\nContent-Type: application/manifest+json\r\nConnection: close\r\n\r\n{\"name\":\"SuperK Manga Translator\"}";
+            for _ in 0..2 {
+                if let Ok((mut stream, _)) = web_listener.accept() {
+                    let mut req_buf = [0u8; 512];
+                    let _ = stream.read(&mut req_buf);
+                    let _ = stream.write_all(body.as_bytes());
+                    let _ = stream.flush();
+                }
+            }
+        });
+
+        let manager = std::sync::Arc::new(ServiceManager::new());
+        let worker_manager = std::sync::Arc::clone(&manager);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(worker_manager.ensure_started_on_ports(true, web_port, ocr_port));
+        });
+
+        let result = rx
+            .recv_timeout(Duration::from_secs(3))
+            .expect("ensure_started_on_ports deadlocked");
+        assert!(result.is_ok(), "expected Ok(()), got {result:?}");
+        assert_eq!(manager.web_url(), format!("http://127.0.0.1:{web_port}"));
+        assert!(manager.status().last_error.is_none());
+
+        drop(ocr_listener);
+        let _ = web_thread.join();
     }
 }

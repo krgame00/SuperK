@@ -129,6 +129,16 @@ export function subscribeSessionTokenUsage(listener: TokenUsageListener): () => 
   };
 }
 
+export function getConfiguredSessionTokenBudget(
+  rawEnv: string | undefined = typeof process !== "undefined"
+    ? process.env?.SUPERK_SESSION_TOKEN_BUDGET
+    : undefined,
+): number {
+  if (!rawEnv) return 0;
+  const parsed = Number.parseInt(rawEnv.trim(), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
 export function checkSessionTokenBudget(
   maxTotalTokens: number,
 ): { exceeded: boolean; totalTokens: number; remainingTokens: number } {

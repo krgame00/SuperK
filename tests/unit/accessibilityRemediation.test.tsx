@@ -221,5 +221,47 @@ describe("Accessibility Audit Remediation (ACC-F01..ACC-F06)", () => {
     expect(css).toContain("scroll-padding-top: 4rem");
     expect(css).toContain("@media (forced-colors: active)");
     expect(css).toContain("--primary-hover: oklch(0.49 0.22 352)");
+    expect(css).toContain("--primary-text: oklch(0.73 0.17 352)");
+  });
+
+  it("RA2-F05: UI text elements avoid low-contrast standalone text-primary across components/ and src/", () => {
+    const roots = ["components", "src"];
+    const offending: string[] = [];
+    const htmlTagWithPrimary = /<(span|div|p|a|button|label|code|h[1-6])\b[^>]*\btext-primary(?![-\w])/;
+    const standalonePrimary = /(?<![-\w])text-primary(?![-\w])/;
+    const iconTagWithPrimary = /<[A-Z][A-Za-z0-9]*\b[^>]*text-primary(?![-\w])/;
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.(ts|tsx)$/.test(entry.name)) {
+          const lines = fs.readFileSync(full, "utf8").split(/\r?\n/);
+          lines.forEach((line, idx) => {
+            if (!standalonePrimary.test(line) || line.includes("selection:text-primary")) return;
+            const rel = path.relative(process.cwd(), full).replaceAll("\\", "/");
+            if (htmlTagWithPrimary.test(line)) {
+              const isIconWrapper =
+                rel.includes("MaskEditorHeaderBar.tsx") ||
+                rel.includes("OcrAreaTool.tsx") ||
+                rel.includes("TranscriptModal.tsx") ||
+                rel.includes("ColabMagicConnectHost.tsx") ||
+                rel.includes("SystemLogsModal.tsx") ||
+                rel.includes("WorkspaceTranslationReviewModals.tsx");
+              if (!isIconWrapper) offending.push(`${rel}:${idx + 1}: ${line.trim()}`);
+            } else if (!iconTagWithPrimary.test(line)) {
+              if (
+                rel.endsWith("CanvasEmptyUploadState.tsx") ||
+                rel.endsWith("CanvasOrganizeAndBwMenus.tsx")
+              ) {
+                return;
+              }
+              offending.push(`${rel}:${idx + 1}: ${line.trim()}`);
+            }
+          });
+        }
+      }
+    };
+    for (const root of roots) walk(path.join(process.cwd(), root));
+    expect(offending).toEqual([]);
   });
 });

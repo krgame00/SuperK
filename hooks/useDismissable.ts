@@ -10,6 +10,8 @@ export function useDismissable(
   isOpen: boolean,
   onClose: () => void,
   containerRef?: RefObject<HTMLElement | null>,
+  extraRef?: RefObject<HTMLElement | null>,
+  restoreFocusRef?: RefObject<HTMLElement | null>,
 ): void {
   useEffect(() => {
     if (!isOpen || typeof document === "undefined") return;
@@ -18,12 +20,15 @@ export function useDismissable(
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
+        restoreFocusRef?.current?.focus();
       }
     };
 
     const handlePointerDown = (event: MouseEvent) => {
-      if (!containerRef?.current) return;
-      if (!containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const inPrimary = containerRef?.current?.contains(target) ?? false;
+      const inExtra = extraRef?.current?.contains(target) ?? false;
+      if (containerRef?.current && !inPrimary && !inExtra) {
         onClose();
       }
     };
@@ -39,5 +44,5 @@ export function useDismissable(
         document.removeEventListener("mousedown", handlePointerDown);
       }
     };
-  }, [isOpen, onClose, containerRef]);
+  }, [isOpen, onClose, containerRef, extraRef, restoreFocusRef]);
 }

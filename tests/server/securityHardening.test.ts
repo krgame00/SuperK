@@ -66,7 +66,7 @@ describe("security guard consistency and baseline HTTP headers", () => {
     expect(headerMap.get("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=()");
     const csp = headerMap.get("Content-Security-Policy") ?? "";
     expect(csp).toBe(
-      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: ipc: http://ipc.localhost; worker-src 'self' blob:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' blob: data: ipc: http://ipc.localhost; worker-src 'self' blob:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
     );
     const connectSrc = csp
       .split(";")

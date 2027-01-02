@@ -2,9 +2,11 @@
 
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -13,7 +15,9 @@ import {
   type Ref,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
+import { computeAnchoredPortalPosition } from "@/lib/workspace/portalMenuPosition";
 
 export interface WorkspaceMenuItem {
   id: string;
@@ -62,9 +66,35 @@ export const WorkspaceMenu = forwardRef<WorkspaceMenuHandle, WorkspaceMenuProps>
     const menuId = useId();
     const ownTriggerRef = useRef<HTMLButtonElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
     const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const prevOpenRef = useRef(false);
-    const getTrigger = () => triggerRef?.current || ownTriggerRef.current;
+    const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+    const getTrigger = useCallback(
+      () => triggerRef?.current || ownTriggerRef.current,
+      [triggerRef],
+    );
+
+    const updateMenuPosition = useCallback(() => {
+      const trigger = getTrigger();
+      if (!trigger || typeof window === "undefined") return;
+      const rect = trigger.getBoundingClientRect();
+      const panelWidth = menuRef.current?.getBoundingClientRect().width || 288;
+      setMenuPos(
+        computeAnchoredPortalPosition(rect, window.innerWidth, window.innerHeight, panelWidth),
+      );
+    }, [getTrigger]);
+
+    useLayoutEffect(() => {
+      if (!open) return;
+      updateMenuPosition();
+      window.addEventListener("resize", updateMenuPosition);
+      window.addEventListener("scroll", updateMenuPosition, true);
+      return () => {
+        window.removeEventListener("resize", updateMenuPosition);
+        window.removeEventListener("scroll", updateMenuPosition, true);
+      };
+    }, [open, updateMenuPosition]);
 
     useImperativeHandle(
       ref,
@@ -89,7 +119,10 @@ export const WorkspaceMenu = forwardRef<WorkspaceMenuHandle, WorkspaceMenuProps>
 
     useEffect(() => {
       const handleOutsideClick = (e: MouseEvent) => {
-        if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        const target = e.target as Node;
+        const inTrigger = containerRef.current?.contains(target) ?? false;
+        const inMenu = menuRef.current?.contains(target) ?? false;
+        if (!inTrigger && !inMenu) {
           setOpen(false);
         }
       };
@@ -203,50 +236,59 @@ export const WorkspaceMenu = forwardRef<WorkspaceMenuHandle, WorkspaceMenuProps>
           )}
         </button>
 
-        {open && (
-          <div
-            className="absolute right-0 z-[100] mt-1.5 w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto origin-top-right rounded-lg border border-border bg-surface p-1.5 shadow-lg [scrollbar-width:thin]"
-            role="menu"
-            aria-labelledby={menuId}
-          >
-            {header}
-            {items.map((item, idx) => (
-              <div key={item.id} role="none">
-              {item.section && item.section !== items[idx - 1]?.section && (
-                <div
-                  role="presentation"
-                  className={`px-2.5 pb-1 text-[11px] font-medium text-muted ${idx > 0 ? "mt-1.5 border-t border-border/70 pt-2" : "pt-1"}`}
+        {open && (() => {
+          const menuNode = (
+            <div
+              ref={menuRef}
+              onKeyDown={handleKeyDown}
+              style={{
+                top: `${menuPos?.top ?? 54}px`,
+                right: `${menuPos?.right ?? 16}px`,
+              }}
+              className="fixed z-[110] w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto origin-top-right rounded-lg border border-border bg-surface p-1.5 shadow-lg [scrollbar-width:thin]"
+              role="menu"
+              aria-labelledby={menuId}
+            >
+              {header}
+              {items.map((item, idx) => (
+                <div key={item.id} role="none">
+                {item.section && item.section !== items[idx - 1]?.section && (
+                  <div
+                    role="presentation"
+                    className={`px-2.5 pb-1 text-[11px] font-medium text-muted ${idx > 0 ? "mt-1.5 border-t border-border/70 pt-2" : "pt-1"}`}
+                  >
+                    {item.section}
+                  </div>
+                )}
+                <button
+                  ref={(el) => {
+                    itemRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={() => {
+                    setOpen(false);
+                    getTrigger()?.focus();
+                    item.onSelect();
+                  }}
+                  className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                    item.disabled
+                      ? "opacity-40 cursor-not-allowed text-muted"
+                      : activeIndex === idx
+                      ? "bg-surface-hover text-foreground"
+                      : "text-foreground hover:bg-surface-hover"
+                  }`}
                 >
-                  {item.section}
+                  {item.icon && <span className="h-4 w-4 shrink-0">{item.icon}</span>}
+                  <span>{item.label}</span>
+                </button>
                 </div>
-              )}
-              <button
-                ref={(el) => {
-                  itemRefs.current[idx] = el;
-                }}
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => {
-                  setOpen(false);
-                  getTrigger()?.focus();
-                  item.onSelect();
-                }}
-                className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors ${
-                  item.disabled
-                    ? "opacity-40 cursor-not-allowed text-muted"
-                    : activeIndex === idx
-                    ? "bg-surface-hover text-foreground"
-                    : "text-foreground hover:bg-surface-hover"
-                }`}
-              >
-                {item.icon && <span className="h-4 w-4 shrink-0">{item.icon}</span>}
-                <span>{item.label}</span>
-              </button>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          );
+          return typeof document !== "undefined" ? createPortal(menuNode, document.body) : menuNode;
+        })()}
       </div>
     );
   },

@@ -15,6 +15,7 @@ import { readJsonBodyWithLimit } from "@/lib/server/jsonBodyLimit";
 import { resolveEffectiveTranslationContext } from "@/lib/server/geminiDispatch";
 import { writeServerLog } from "@/lib/logger/serverLogger";
 import { parseModelPreference } from "@/lib/translation/modelPreference";
+import { recordSessionTokenUsage } from "@/lib/translation/sessionTokenUsage";
 import {
   QUALITY_REVIEW_PROMPT_VERSION,
   QUALITY_REVIEW_SYSTEM_INSTRUCTION,
@@ -196,6 +197,9 @@ async function handleTranslationReviewPost(req: Request, requestId: string): Pro
         const choice = result.data?.choices?.[0];
         if (choice?.message?.refusal || ["content_filter", "safety"].includes(choice?.finish_reason ?? "")) throw new ReviewResponseError(400, "SAFETY_BLOCKED");
         const parsedRows = parseProviderReviews(choice?.message?.content, body.items);
+        if (result.meta) {
+          recordSessionTokenUsage(result.meta);
+        }
         writeServerLog({
           level: "info",
           category: "translate",
@@ -228,6 +232,9 @@ async function handleTranslationReviewPost(req: Request, requestId: string): Pro
       });
       throwIfRequestAborted(signal);
       const parsedRows = parseProviderReviews(geminiText(result.data), body.items);
+      if (result.meta) {
+        recordSessionTokenUsage(result.meta);
+      }
       writeServerLog({
         level: "info",
         category: "translate",

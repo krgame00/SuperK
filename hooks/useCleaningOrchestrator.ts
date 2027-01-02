@@ -19,6 +19,7 @@ import type {
 } from "@/lib/cleaning/types";
 import { translationScope } from "@/lib/cleaning/textAuthorization";
 import type { PromilleBox } from "@/lib/cleaning/residueMask";
+import { pageBlobStore } from "@/lib/lifecycle/pageBlobStore";
 import { workspaceResourceManager } from "@/lib/lifecycle/workspaceResourceManager";
 
 function resolveImageMimeType(blob: Blob, filename?: string): string {
@@ -29,6 +30,22 @@ function resolveImageMimeType(blob: Blob, filename?: string): string {
   if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
   if (ext === "webp") return "image/webp";
   return "image/png";
+}
+
+async function loadPageSourceBlob(
+  pageUrl: string,
+  pageId: string | undefined,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  if (pageUrl.startsWith("blob:") && pageId) {
+    const stored = pageBlobStore.get(pageId);
+    if (stored) return stored;
+  }
+  const response = await fetch(pageUrl, signal ? { signal } : undefined);
+  if (!response.ok) {
+    throw new Error(`Failed to load page for cleaning (${response.status}).`);
+  }
+  return await response.blob();
 }
 
 export interface UseCleaningOrchestratorOptions {
@@ -232,11 +249,7 @@ export function useCleaningOrchestrator(
     if (uiOperationLockRef) uiOperationLockRef.current = true;
     setIsUiOperationBusy?.(true);
     try {
-      const response = await fetch(page.url);
-      if (!response.ok) {
-        throw new Error(`Failed to load page for cleaning (${response.status}).`);
-      }
-      const rawBlob = await response.blob();
+      const rawBlob = await loadPageSourceBlob(page.url, page.id);
       const mime = resolveImageMimeType(rawBlob, page.name);
       const typedBlob = rawBlob.type === mime ? rawBlob : new Blob([rawBlob], { type: mime });
       const cleanResult = await cleanCurrentPage(typedBlob);
@@ -274,11 +287,7 @@ export function useCleaningOrchestrator(
         const page = pages[i];
         if (!page) continue;
         try {
-          const response = await fetch(page.url);
-          if (!response.ok) {
-            throw new Error(`Failed to load page ${i + 1} for cleaning (${response.status}).`);
-          }
-          const rawBlob = await response.blob();
+          const rawBlob = await loadPageSourceBlob(page.url, page.id);
           const mime = resolveImageMimeType(rawBlob, page.name);
           const typedBlob = rawBlob.type === mime ? rawBlob : new Blob([rawBlob], { type: mime });
           const cleanResult = await cleanPage(page.url, typedBlob, false);
@@ -333,11 +342,7 @@ export function useCleaningOrchestrator(
         throw new Error("Page is no longer available for cleaning.");
       }
 
-      const response = await fetch(pageUrl, { signal });
-      if (!response.ok) {
-        throw new Error(`Failed to load page for cleaning (${response.status}).`);
-      }
-      const rawBlob = await response.blob();
+      const rawBlob = await loadPageSourceBlob(pageUrl, page.id, signal);
       const mime = resolveImageMimeType(rawBlob, page.name);
       const typedBlob = rawBlob.type === mime ? rawBlob : new Blob([rawBlob], { type: mime });
       const result = await cleanPage(pageUrl, typedBlob, false, signal);
@@ -353,8 +358,12 @@ export function useCleaningOrchestrator(
         typeof window !== "undefined" && typeof localStorage !== "undefined"
           ? ((localStorage.getItem("superk:sfx-policy") as "ignore" | "preserve" | "translate" | null) ?? "ignore")
           : "ignore";
+      const liveRecognitionUrl =
+        pageUrl.startsWith("blob:") && page.id && pageBlobStore.has(page.id)
+          ? (pageBlobStore.getOrCreateObjectUrl(page.id) ?? pageUrl)
+          : pageUrl;
       return {
-        recognitionUrl: pageUrl,
+        recognitionUrl: liveRecognitionUrl,
         textScope: translationScope(result, activeSfxMode),
         backgroundUrl: result.cleanUrl,
         maskUrl: result.maskUrl,

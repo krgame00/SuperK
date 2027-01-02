@@ -341,7 +341,7 @@ export function SettingsSystemAndExportSection({
                   setTimeout(() => setIsCopiedToken(false), 2000);
                 }
               }}
-              className="shrink-0 rounded bg-primary/20 hover:bg-primary/30 text-primary px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+              className="shrink-0 rounded bg-primary/20 hover:bg-primary/30 text-primary-text px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
             >
               {isCopiedToken ? "คัดลอกแล้ว!" : "คัดลอก"}
             </button>
@@ -350,12 +350,12 @@ export function SettingsSystemAndExportSection({
       </div>
 
       <div className="rounded-xl border border-border/70 bg-background/45 p-3">
-        <div className="flex items-center justify-between mb-1.5">
+        <div className="flex items-center justify-between gap-2 mb-1.5">
           <label htmlFor="settings-parallel-pages" className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-            <Layers className="h-3.5 w-3.5 text-primary" />
+            <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
             <span>การแปลหลายหน้าแบบคู่ขนาน (Bounded Parallel Translation)</span>
           </label>
-          <span className="rounded-full bg-primary/10 border border-primary/30 px-2 py-0.5 text-[10px] font-medium text-primary">
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-primary/10 border border-primary/30 px-2 py-0.5 text-[10px] font-medium text-primary-text">
             {parallelPages} หน้าพร้อมกัน
           </span>
         </div>
