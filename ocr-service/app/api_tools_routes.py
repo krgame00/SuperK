@@ -26,6 +26,7 @@ from app.settings import Settings
 
 LOGGER = logging.getLogger(__name__)
 MAX_BUBBLE_BOXES = 500
+CROP_ROI_PADDING_PX = 64
 
 
 def register_tool_routes(
@@ -145,10 +146,12 @@ def register_tool_routes(
                 def _run_deep(img: np.ndarray, msk: np.ndarray) -> np.ndarray:
                     if chosen_cleaner is None:
                         return cv2.inpaint(img, msk, 5, cv2.INPAINT_NS)
-                    if hasattr(chosen_cleaner, "_run"):
-                        return chosen_cleaner._run(img, msk)
-                    elif hasattr(chosen_cleaner, "clean_full_image"):
+                    # Prefer clean_full_image() over private _run() so DirectML
+                    # dimension caps (SUPERK_DML_MAX_DIM) are always respected.
+                    if hasattr(chosen_cleaner, "clean_full_image"):
                         return chosen_cleaner.clean_full_image(img, msk)
+                    elif hasattr(chosen_cleaner, "_run"):
+                        return chosen_cleaner._run(img, msk)
                     else:
                         from app.mask_refiner import MaskRegion
                         from app.schemas import PixelRect
@@ -162,12 +165,25 @@ def register_tool_routes(
                         )
                         return chosen_cleaner.clean(img, msk, dummy_region)
 
+                # Crop to the active mask bounding box (+ context padding) so
+                # full-page residue cleanups never run full-page neural inpainting
+                # when only a small region is masked.
+                ys, xs = np.nonzero(binary_mask)
+                img_h, img_w = binary_mask.shape[:2]
+                y0 = max(0, int(ys.min()) - CROP_ROI_PADDING_PX)
+                y1 = min(img_h, int(ys.max()) + 1 + CROP_ROI_PADDING_PX)
+                x0 = max(0, int(xs.min()) - CROP_ROI_PADDING_PX)
+                x1 = min(img_w, int(xs.max()) + 1 + CROP_ROI_PADDING_PX)
+                roi_img = np.ascontiguousarray(image_rgb[y0:y1, x0:x1])
+                roi_mask = np.ascontiguousarray(binary_mask[y0:y1, x0:x1])
+
                 if cleaner in ("auto", "hybrid"):
                     from app.cleaners.hybrid_inpainter import HybridInpainter
 
                     hybrid = HybridInpainter()
-                    inpaint_res = hybrid.inpaint(image_rgb, binary_mask, deep_cleaner_fn=_run_deep)
-                    result = inpaint_res.image_rgb
+                    inpaint_res = hybrid.inpaint(roi_img, roi_mask, deep_cleaner_fn=_run_deep)
+                    result = image_rgb.copy()
+                    result[y0:y1, x0:x1] = inpaint_res.image_rgb
                     headers["X-Inpaint-Tier"] = inpaint_res.tier.value
                     headers["X-Inpaint-Latency-Ms"] = f"{inpaint_res.elapsed_ms:.2f}"
                     if inpaint_res.has_dominant_bg_color and inpaint_res.dominant_color_rgb:
@@ -176,10 +192,11 @@ def register_tool_routes(
                 else:
                     if chosen_cleaner is None:
                         raise HTTPException(status_code=503, detail="No cleaner available.")
-                    repaired = _run_deep(image_rgb, binary_mask)
+                    repaired_roi = _run_deep(roi_img, roi_mask)
                     result = image_rgb.copy()
-                    support = binary_mask > 0
-                    result[support] = repaired[support]
+                    roi_target = result[y0:y1, x0:x1]
+                    support = roi_mask > 0
+                    roi_target[support] = repaired_roi[support]
                     headers["X-Inpaint-Tier"] = "deep"
                     headers["X-Inpaint-Latency-Ms"] = f"{(perf_counter() - t0) * 1000.0:.2f}"
 

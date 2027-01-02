@@ -241,3 +241,71 @@ def test_clean_crop_supports_stroke_hints_and_feather_blend(
     assert response.headers.get("x-stroke-hints-applied") == "true"
     assert response.headers.get("x-feather-blend-applied") == "true"
 
+
+class _DualEntrypointCleaner:
+    """Cleaner exposing both clean_full_image() and private _run() like LamaLargeCleaner."""
+
+    def __init__(self, fill_color: tuple[int, int, int] = (40, 180, 90)):
+        self.fill_color = fill_color
+        self.clean_full_image_shapes: list[tuple[int, int]] = []
+        self.private_run_called = False
+
+    def _run(self, image_rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
+        self.private_run_called = True
+        raise AssertionError("clean_crop must call clean_full_image() instead of bypassing it via _run()")
+
+    def clean_full_image(self, image_rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
+        self.clean_full_image_shapes.append((int(mask.shape[0]), int(mask.shape[1])))
+        repaired = image_rgb.copy()
+        repaired[mask > 0] = self.fill_color
+        return repaired
+
+
+def test_clean_crop_prefers_clean_full_image_and_crops_to_mask_roi(tmp_path) -> None:
+    dual_cleaner = _DualEntrypointCleaner(fill_color=(40, 180, 90))
+    app = create_app(
+        settings=Settings(cache_dir=tmp_path, max_workers=1),
+        pipeline_factory=lambda: _MockPipelineWithCleaners(dual_cleaner),  # type: ignore[arg-type]
+    )
+
+    # Simulate full-page residue cleanup (1200x1600 page with a small 40x40 masked region)
+    rng = np.random.default_rng(7)
+    img_arr = rng.integers(0, 256, size=(1600, 1200, 3), dtype=np.uint8)
+    mask_arr = np.zeros((1600, 1200), dtype=np.uint8)
+    mask_arr[600:640, 500:540] = 255
+
+    with TestClient(app) as test_client:
+        response = test_client.post(
+            "/v1/clean/crop",
+            files={
+                "image": ("full_page.png", _image_to_png_bytes(Image.fromarray(img_arr)), "image/png"),
+                "mask": ("full_mask.png", _image_to_png_bytes(Image.fromarray(mask_arr)), "image/png"),
+            },
+            data={"cleaner": "hybrid", "dilation": 0},
+        )
+
+    assert response.status_code == 200
+    assert response.headers["x-inpaint-tier"] == "deep"
+    assert not dual_cleaner.private_run_called
+    assert len(dual_cleaner.clean_full_image_shapes) == 1
+    # 40x40 mask + 64px context padding on each side = 168x168 ROI (far smaller than 1600x1200)
+    assert dual_cleaner.clean_full_image_shapes[0] == (168, 168)
+
+    result_arr = np.asarray(Image.open(io.BytesIO(response.content)).convert("RGB"))
+    assert result_arr.shape == (1600, 1200, 3)
+    assert np.all(result_arr[600:640, 500:540] == [40, 180, 90])
+    # Pixels outside the masked area must remain untouched
+    assert np.array_equal(result_arr[0:100, 0:100], img_arr[0:100, 0:100])
+    assert np.array_equal(result_arr[1400:1600, 1000:1200], img_arr[1400:1600, 1000:1200])
+
+
+def test_ort_utils_has_single_inference_lock_definition() -> None:
+    from pathlib import Path
+
+    from app import ort_utils
+
+    src = Path(ort_utils.__file__).read_text(encoding="utf-8")
+    assert src.count("_INFERENCE_LOCK = threading.RLock()") == 1
+    assert ort_utils.get_inference_lock() is ort_utils._INFERENCE_LOCK
+
+

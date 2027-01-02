@@ -68,7 +68,6 @@ def reset_gpu_suspended() -> None:
     """Reset the GPU suspension flag (used by tests or manual re-initialization)."""
     global _GPU_DEVICE_SUSPENDED
     _GPU_DEVICE_SUSPENDED = False
-_INFERENCE_LOCK = threading.RLock()
 
 
 def _ensure_cuda_path() -> None:
